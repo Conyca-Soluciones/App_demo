@@ -10,7 +10,8 @@ import { DesperdicioDialog } from "@/components/desperdicio-dialog"
 import { ModalidadesDialog } from "@/components/modalidades-dialog"
 import * as XLSX from "xlsx"
 import ExcelJS from "exceljs"
-import { useEffect, useRef, useState } from "react"
+import { Suspense, useEffect, useRef, useState } from "react"
+import { useSearchParams, type ReadonlyURLSearchParams } from "next/navigation"
 import { useProyectoActual } from "@/components/proyecto-provider"
 import { Button } from "@/components/ui/button"
 import { ExportTemplateButton } from "@/components/export-template-button"
@@ -574,14 +575,30 @@ function sumarReutilizados(a: ResultadoReutilizarItems, b: ResultadoReutilizarIt
   }
 }
 
+// useSearchParams pide un <Suspense> alrededor (si no, el build falla al
+// prerenderizar la ruta), igual que en admin-insumos.
 export default function Presupuestos() {
+  return (
+    <Suspense fallback={null}>
+      <PresupuestosConParametros />
+    </Suspense>
+  )
+}
+
+// Lo que piden los enlaces de otras pantallas (?item=, ?apu=1, ?revisar=1,
+// ?convertir=, ?conversion=1). Se lee con useSearchParams y no con
+// window.location: al llegar con router.push (Mis pendientes, campanita,
+// detalle de una requisición) la página se dibuja antes de que cambie la
+// dirección del navegador, y window.location todavía decía la pantalla anterior.
+function PresupuestosConParametros() {
   // key: al cambiar de proyecto la página empieza de cero (presupuesto,
   // versiones, diálogos y avisos), sin limpiar el estado a mano.
   const { proyecto } = useProyectoActual()
-  return <PresupuestoDeProyecto key={proyecto?.id ?? "ninguno"} />
+  const parametros = useSearchParams()
+  return <PresupuestoDeProyecto key={proyecto?.id ?? "ninguno"} parametros={parametros} />
 }
 
-function PresupuestoDeProyecto() {
+function PresupuestoDeProyecto({ parametros }: { parametros: URLSearchParams | ReadonlyURLSearchParams }) {
   // El proyecto se elige en /inicio (landing) o en la barra de arriba; acá solo se lee.
   const { proyecto: proyectoActual } = useProyectoActual()
   const proyectoId = proyectoActual?.id ?? null
@@ -606,23 +623,34 @@ function PresupuestoDeProyecto() {
   // ?conversion=1: viene de Mis pendientes ("Conversión de unidad pendiente",
   // 20270101005400): se listan las líneas sin conversión con su ítem para abrir el APU.
   const [conversionPedida] = useState<boolean>(() =>
-    typeof window === "undefined" ? false : new URLSearchParams(window.location.search).get("conversion") === "1"
+    parametros.get("conversion") === "1"
   )
   const [conversionesPendientes, setConversionesPendientes] = useState<LineaConversionPendiente[] | null>(null)
   const [itemResaltadoId, setItemResaltadoId] = useState<string | null>(null)
   // ?item=<código>: viene del detalle de una requisición (Aprobación, Registro):
   // al cargar el presupuesto se va a ese ítem y se resalta. Se lee una vez de la
-  // URL (sin useSearchParams, que pide un Suspense en la página).
+  // URL (ver PresupuestosConParametros).
   const [itemPedidoCodigo] = useState<string | null>(() =>
-    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("item")
+    parametros.get("item")
   )
   const itemPedidoHecho = useRef(false)
+  // ?apu=1 junto con ?item=: además de ir al ítem, abre su APU (avisos de
+  // insumo nuevo aprobado o rechazado, vía /presupuestos/ir).
+  const [apuPedido] = useState<boolean>(() =>
+    parametros.get("apu") === "1"
+  )
   // ?revisar=1: viene del aviso "Insumo aprobado: falta la conversión" (campanita
   // y Mis pendientes): al cargar el presupuesto se abre Revisar pendientes.
   const [revisarPedido] = useState<boolean>(() =>
-    typeof window === "undefined" ? false : new URLSearchParams(window.location.search).get("revisar") === "1"
+    parametros.get("revisar") === "1"
   )
   const revisarPedidoHecho = useRef(false)
+  // ?convertir=<insumo>: el pendiente es de UN insumo (Mis pendientes, "Insumo
+  // aprobado: falta la conversión"): la revisión muestra solo su tarjeta.
+  const [convertirPedido] = useState<string | null>(() =>
+    parametros.get("convertir")
+  )
+  const [soloConvertirInsumo, setSoloConvertirInsumo] = useState<string | null>(null)
   // Controla el pliegue del árbol de navegación (PresupuestoTree) desde
   // acá -- así el <aside> que lo envuelve puede achicar su propio ancho
   // cuando se pliega, y el <main> de al lado (flex-1, contenedor
@@ -893,6 +921,7 @@ function PresupuestoDeProyecto() {
   // no hace falta volver a consultar todo el presupuesto.
   function handleCerrarDialogoRevision() {
     setDialogoRevisionAbierto(false)
+    setSoloConvertirInsumo(null)
   }
 
   useEffect(() => {
@@ -2059,21 +2088,23 @@ function PresupuestoDeProyecto() {
       setItemResaltadoId(item.id)
       document.getElementById(`item-${item.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })
       setTimeout(() => setItemResaltadoId((actual) => (actual === item.id ? null : actual)), 5000)
+      if (apuPedido) setItemApuAbierto(item)
       window.history.replaceState(null, "", window.location.pathname)
     }, 300)
     return () => clearTimeout(t)
-  }, [presupuesto, itemPedidoCodigo])
+  }, [presupuesto, itemPedidoCodigo, apuPedido])
 
   // Abrir Revisar pendientes si lo pide la URL, apenas haya algo pendiente.
   useEffect(() => {
     if (!revisarPedido || revisarPedidoHecho.current || idsConAlgoPendiente.length === 0) return
     revisarPedidoHecho.current = true
+    setSoloConvertirInsumo(convertirPedido)
     setModoGeneralRevision(true)
     setItemIdsParaRevisar(idsConAlgoPendiente)
     setTabInicialRevision("insumos")
     setDialogoRevisionAbierto(true)
     window.history.replaceState(null, "", window.location.pathname)
-  }, [revisarPedido, idsConAlgoPendiente])
+  }, [revisarPedido, idsConAlgoPendiente, convertirPedido])
 
   // Ítem YA guardado en la base -- necesita su propio round-trip (ver
   // comentario en actualizarCantidadPresupuestoItem, actions.ts) en vez de
@@ -2715,6 +2746,8 @@ function PresupuestoDeProyecto() {
         onCambio={(itemIds) => refrescarEstadosYValores(itemIds)}
         presupuestoId={viendoVersionActual ? presupuestoDbId : null}
         onModalidadCambiada={alCambiarModalidad}
+        soloConvertirInsumoId={soloConvertirInsumo}
+        onVerTodo={() => setSoloConvertirInsumo(null)}
       />
     </>
   )

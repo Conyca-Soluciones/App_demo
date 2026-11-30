@@ -1,0 +1,31 @@
+-- Reversa de 20270101008400_pendiente_conversion_por_insumo.sql: el pendiente
+-- "Insumo aprobado: falta la conversión" vuelve a llevar a la revisión de todo
+-- el presupuesto.
+
+begin;
+set local lock_timeout = '10s';
+
+create or replace function pg_temp._parche(p_fn regprocedure, p_a text, p_b text)
+returns void
+language plpgsql
+as $f$
+declare
+  d text := replace(pg_get_functiondef(p_fn), E'\r\n', E'\n');
+begin
+  p_a := replace(p_a, E'\r\n', E'\n');
+  p_b := replace(p_b, E'\r\n', E'\n');
+  if position(p_b in d) > 0 then
+    return;
+  end if;
+  if position(p_a in d) = 0 then
+    raise exception '% no tiene el texto esperado: %', p_fn, left(p_a, 120);
+  end if;
+  execute replace(d, p_a, p_b);
+end;
+$f$;
+
+select pg_temp._parche('public._pendientes_de(uuid)'::regprocedure,
+  'null::date, ''/presupuestos?revisar=1&convertir='' || m.id',
+  'null::date, ''/presupuestos?revisar=1''');
+
+commit;
