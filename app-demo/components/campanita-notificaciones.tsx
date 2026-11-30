@@ -1,7 +1,7 @@
 "use client"
 
 import { formatearFechaHora } from "@/lib/fechas"
-import { rutaNotificacion } from "@/lib/notificaciones-rutas"
+import { RUTA_IR_APU, rutaNotificacion } from "@/lib/notificaciones-rutas"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Bell, X } from "lucide-react"
@@ -68,7 +68,11 @@ export function CampanitaNotificaciones() {
       setNotificaciones((prev) => prev?.map((x) => (x.id === n.id ? { ...x, leida: true } : x)) ?? prev)
       void marcarNotificacionLeida(n.id).catch(() => {})
     }
-    router.push(rutaDestino(n))
+    const destino = rutaDestino(n)
+    // El APU de un insumo aprobado pasa por un route handler que puede cambiar
+    // el proyecto actual (cookie): recarga completa.
+    if (destino.startsWith(RUTA_IR_APU)) window.location.assign(destino)
+    else router.push(destino)
   }
 
   // No leídas arriba y leídas al final (la base ya las manda así; esto lo

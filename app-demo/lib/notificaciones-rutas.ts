@@ -2,7 +2,26 @@
 // "Abrir en 360" de los correos (/notificaciones/<id>). Archivo plano, sin
 // dependencias: lo usan el componente y la ruta del servidor.
 
-export type AvisoParaRuta = { tipo: string; entidadTipo: string; entidadId: string }
+export type AvisoParaRuta = { tipo: string; entidadTipo: string; entidadId: string; mensaje?: string | null }
+
+// Código del ítem en el texto de un aviso de insumo nuevo aprobado o rechazado:
+// '"<insumo>" (ítem 1.9 de <proyecto>) fue aprobado...' (lo arman
+// _notificar_insumo_aprobado / _notificar_insumo_rechazado). Busca desde el
+// final, por si el nombre del insumo o del proyecto trae paréntesis. Null si no hay ítem.
+export function codigoItemDeAviso(mensaje: string | null | undefined): string | null {
+  if (!mensaje) return null
+  const marca = "(ítem "
+  for (let i = mensaje.lastIndexOf(marca); i >= 0; i = i > 0 ? mensaje.lastIndexOf(marca, i - 1) : -1) {
+    const m = /^([^\s()]+)(?: de .*)?\) fue (?:aprobado|rechazado)/.exec(mensaje.slice(i + marca.length))
+    if (m) return m[1]
+  }
+  return null
+}
+
+// Ruta que cambia al proyecto del presupuesto y abre el APU del ítem
+// (app/(app)/presupuestos/ir/route.ts). Es un route handler: navegar con
+// recarga completa, no con router.push.
+export const RUTA_IR_APU = "/presupuestos/ir"
 
 // A dónde navega cada tipo de notificación al hacer click: las órdenes de
 // compra a su detalle, y las requisiciones al registro de requisiciones.
@@ -76,9 +95,15 @@ export function rutaNotificacion(n: AvisoParaRuta): string {
       : `/ayf/pagos-administrativos?caja_menor=${n.entidadId}`
   // Requisición administrativa aprobada o rechazada: a quien la hizo.
   if (n.entidadTipo === "requisicion_admin") return `/ayf/pagos-administrativos?ver=${n.entidadId}`
-  // Insumo nuevo aprobado o rechazado: al presupuesto (del proyecto actual).
+  // Insumo nuevo aprobado o rechazado: al APU del ítem que lo pidió, en el
+  // proyecto de ese presupuesto; sin ítem en el aviso, al presupuesto.
   // Aprobado en otra unidad: además abre Revisar pendientes ("Falta conversión").
-  if (n.entidadTipo === "presupuesto")
-    return n.tipo === "insumo_por_convertir" ? "/presupuestos?revisar=1" : "/presupuestos"
+  if (n.entidadTipo === "presupuesto") {
+    if (n.tipo === "insumo_por_convertir") return "/presupuestos?revisar=1"
+    const codigo = codigoItemDeAviso(n.mensaje)
+    if ((n.tipo === "insumo_aprobado" || n.tipo === "insumo_rechazado") && codigo)
+      return `${RUTA_IR_APU}?presupuesto=${encodeURIComponent(n.entidadId)}&item=${encodeURIComponent(codigo)}`
+    return "/presupuestos"
+  }
   return "/almacen/registro-requisiciones"
 }

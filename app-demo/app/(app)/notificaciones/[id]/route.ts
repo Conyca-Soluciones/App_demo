@@ -14,11 +14,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const supabase = await createClient()
   const { data } = await supabase
     .from("notificaciones")
-    .select("id, tipo, entidad_tipo, entidad_id")
+    .select("id, tipo, entidad_tipo, entidad_id, mensaje")
     .eq("id", id)
     .maybeSingle()
   if (!data) return NextResponse.redirect(inicio)
   await supabase.from("notificaciones").update({ leida: true }).eq("id", id)
-  const destino = rutaNotificacion({ tipo: data.tipo, entidadTipo: data.entidad_tipo, entidadId: data.entidad_id })
+  const destino = rutaNotificacion({
+    tipo: data.tipo,
+    entidadTipo: data.entidad_tipo,
+    entidadId: data.entidad_id,
+    mensaje: data.mensaje,
+  })
   return NextResponse.redirect(new URL(destino, req.url), { headers: { "Cache-Control": "no-store" } })
 }
