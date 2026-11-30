@@ -62,12 +62,13 @@ function tipoArchivo(b: Uint8Array): "pdf" | "imagen" | null {
   return null
 }
 
-// ---------------------------------------------------------------- responsable
-export async function miCajaMenor(): Promise<CajaMenor | null> {
+// ---------------------------------------------------------------- responsable y encargados
+/** Las cajas abiertas que maneja quien consulta: la suya y donde es encargado (20270101008700). */
+export async function misCajasMenores(): Promise<CajaMenor[]> {
   const supabase = await clienteResponsable()
-  const { data, error } = await supabase.rpc("mi_caja_menor")
+  const { data, error } = await supabase.rpc("mis_cajas_menores")
   if (error) throw new Error(error.message)
-  return data ? mapCajaMenor(data) : null
+  return ((data ?? []) as any[]).map(mapCajaMenor)
 }
 
 export async function listarMisLegalizaciones(): Promise<LegalizacionFila[]> {
@@ -78,7 +79,7 @@ export async function listarMisLegalizaciones(): Promise<LegalizacionFila[]> {
 }
 
 /** Envía (id null) o corrige y reenvía una devuelta. Los soportes ya van subidos. */
-async function enviarLegalizacionLanza(id: string | null, gastos: GastoForm[]): Promise<string> {
+async function enviarLegalizacionLanza(cajaId: string, id: string | null, gastos: GastoForm[]): Promise<string> {
   const errores = validarLegalizacion(gastos, hoyColombia())
   if (errores.length > 0) {
     const e = errores[0]
@@ -86,6 +87,7 @@ async function enviarLegalizacionLanza(id: string | null, gastos: GastoForm[]): 
   }
   const supabase = await clienteResponsable()
   const { data, error } = await supabase.rpc("enviar_legalizacion_caja_menor", {
+    p_caja_id: cajaId,
     p_id: id,
     p_gastos: gastos.map(gastoParaGuardar),
   })
@@ -97,22 +99,25 @@ async function enviarLegalizacionLanza(id: string | null, gastos: GastoForm[]): 
  * Guarda el borrador (todos los gastos que lleva, ya con sus soportes subidos;
  * reemplaza los de antes). Sin gastos, se borra. Financiera no lo ve.
  */
-async function guardarBorradorLanza(gastos: GastoForm[]): Promise<string | null> {
+async function guardarBorradorLanza(cajaId: string, gastos: GastoForm[]): Promise<string | null> {
   const errores = validarLegalizacion(gastos, hoyColombia())
   if (gastos.length > 0 && errores.length > 0) {
     const e = errores[0]
     throw new Error(e.indice >= 0 ? `Gasto ${e.indice + 1}: ${e.mensaje}` : e.mensaje)
   }
   const supabase = await clienteResponsable()
-  const { data, error } = await supabase.rpc("guardar_borrador_caja_menor", { p_gastos: gastos.map(gastoParaGuardar) })
+  const { data, error } = await supabase.rpc("guardar_borrador_caja_menor", {
+    p_caja_id: cajaId,
+    p_gastos: gastos.map(gastoParaGuardar),
+  })
   if (error) throw new Error(error.message)
   return data ? String(data) : null
 }
 
 /** Descarta el borrador y borra sus soportes del bucket. */
-async function descartarBorradorLanza(): Promise<void> {
+async function descartarBorradorLanza(cajaId: string): Promise<void> {
   const supabase = await clienteResponsable()
-  const { data, error } = await supabase.rpc("descartar_borrador_caja_menor")
+  const { data, error } = await supabase.rpc("descartar_borrador_caja_menor", { p_caja_id: cajaId })
   if (error) throw new Error(error.message)
   const rutas = ((data ?? []) as string[]).filter(Boolean)
   if (rutas.length > 0) await supabase.storage.from("cajas_menores").remove(rutas)
@@ -259,7 +264,11 @@ async function guardarCajaMenorLanza(id: string | null, caja: CajaMenorForm): Pr
   const supabase = await clienteAyf()
   const { data, error } = await supabase.rpc("guardar_caja_menor", { p_id: id, p_datos: cajaParaGuardar(caja) })
   if (error) throw new Error(error.message)
-  return String(data)
+  const cajaId = String(data)
+  // Encargados (20270101008700): la lista completa, después de guardar la caja.
+  const { error: e2 } = await supabase.rpc("fijar_encargados_caja_menor", { p_caja_id: cajaId, p_encargados: caja.encargados })
+  if (e2) throw new Error(`La caja se guardó, pero no los encargados: ${e2.message}`)
+  return cajaId
 }
 
 async function cerrarCajaMenorLanza(id: string, motivo: string): Promise<void> {
@@ -380,14 +389,14 @@ async function resultado<T>(f: () => Promise<T>): Promise<ResultadoAccion<T>> {
   }
 }
 
-export async function enviarLegalizacion(id: string | null, gastos: GastoForm[]): Promise<ResultadoAccion<string>> {
-  return resultado(() => enviarLegalizacionLanza(id, gastos))
+export async function enviarLegalizacion(cajaId: string, id: string | null, gastos: GastoForm[]): Promise<ResultadoAccion<string>> {
+  return resultado(() => enviarLegalizacionLanza(cajaId, id, gastos))
 }
-export async function guardarBorrador(gastos: GastoForm[]): Promise<ResultadoAccion<string | null>> {
-  return resultado(() => guardarBorradorLanza(gastos))
+export async function guardarBorrador(cajaId: string, gastos: GastoForm[]): Promise<ResultadoAccion<string | null>> {
+  return resultado(() => guardarBorradorLanza(cajaId, gastos))
 }
-export async function descartarBorrador(): Promise<ResultadoAccion<void>> {
-  return resultado(() => descartarBorradorLanza())
+export async function descartarBorrador(cajaId: string): Promise<ResultadoAccion<void>> {
+  return resultado(() => descartarBorradorLanza(cajaId))
 }
 export async function cancelarLegalizacion(id: string, motivo: string): Promise<ResultadoAccion<void>> {
   return resultado(() => cancelarLegalizacionLanza(id, motivo))

@@ -43,7 +43,7 @@ import {
   enviarLegalizacion,
   guardarBorrador,
   listarMisLegalizaciones,
-  miCajaMenor,
+  misCajasMenores,
   obtenerLegalizacion,
 } from "@/app/(app)/ayf/cajas-menores/actions"
 
@@ -55,30 +55,40 @@ type Edicion = { id: string; codigo: string; gastos: GastoForm[] }
 // consulta las suyas. `abrir` = id de una legalización (aviso o Mis pendientes)
 // o "nueva" (abre el formulario).
 export function CajaMenorResponsable({ abrir }: { abrir: string | null }) {
-  const [caja, setCaja] = useState<CajaMenor | null | undefined>(undefined)
+  // Las cajas abiertas que maneja: la suya y donde es encargado (20270101008700).
+  const [cajas, setCajas] = useState<CajaMenor[] | undefined>(undefined)
+  const [cajaId, setCajaId] = useState<string | null>(null)
   const [proyectos, setProyectos] = useState<ProyectoCajaMenor[]>([])
   const [error, setError] = useState<string | null>(null)
   const [pestana, setPestana] = useState<Pestana>(abrir && abrir !== "nueva" ? "mias" : "nueva")
   const [edicion, setEdicion] = useState<Edicion | null>(null)
   const [version, setVersion] = useState(0)
   const [verId, setVerId] = useState<string | null>(abrir && abrir !== "nueva" ? abrir : null)
-  // Los gastos guardados en el borrador (se cargan al entrar).
-  const [borrador, setBorrador] = useState<GastoForm[] | null>(null)
+  // Los gastos guardados en el borrador de cada caja (se cargan al entrar).
+  const [borradores, setBorradores] = useState<Record<string, GastoForm[] | null>>({})
 
   useEffect(() => {
     let vigente = true
-    Promise.all([miCajaMenor(), opcionesRequisicionAdmin()])
-      .then(async ([c, o]: [CajaMenor | null, OpcionesReqAdmin]) => {
-        const lista: ProyectoCajaMenor[] = o.proyectos.map((p) => ({ id: p.id, codigo: p.codigo, nombre: p.nombre }))
-        if (c && !lista.some((p) => p.id === c.proyectoId))
-          lista.unshift({ id: c.proyectoId, codigo: c.proyectoCodigo, nombre: c.proyectoNombre })
-        const gastosBorrador = c?.borrador
-          ? (await obtenerLegalizacion(c.borrador.id)).gastos.map(gastoFormDesdeDetalle)
-          : null
+    Promise.all([misCajasMenores(), opcionesRequisicionAdmin()])
+      .then(async ([lista, o]: [CajaMenor[], OpcionesReqAdmin]) => {
+        const proyectosLista: ProyectoCajaMenor[] = o.proyectos.map((p) => ({ id: p.id, codigo: p.codigo, nombre: p.nombre }))
+        const conProyecto = new Set(proyectosLista.map((p) => p.id))
+        for (const c of lista) {
+          if (conProyecto.has(c.proyectoId)) continue
+          conProyecto.add(c.proyectoId)
+          proyectosLista.unshift({ id: c.proyectoId, codigo: c.proyectoCodigo, nombre: c.proyectoNombre })
+        }
+        // Borrador de cada caja (casi siempre una o dos), en paralelo.
+        const gastosBorrador = await Promise.all(
+          lista.map(async (c) =>
+            [c.id, c.borrador ? (await obtenerLegalizacion(c.borrador.id)).gastos.map(gastoFormDesdeDetalle) : null] as const
+          )
+        )
         if (!vigente) return
-        setProyectos(lista)
-        setBorrador(gastosBorrador)
-        setCaja(c)
+        setProyectos(proyectosLista)
+        setBorradores(Object.fromEntries(gastosBorrador))
+        setCajas(lista)
+        setCajaId(lista[0]?.id ?? null)
       })
       .catch((e) => vigente && setError(e instanceof Error ? e.message : "No se pudo cargar tu caja menor."))
     return () => {
@@ -86,22 +96,33 @@ export function CajaMenorResponsable({ abrir }: { abrir: string | null }) {
     }
   }, [])
 
+  const caja = cajas?.find((c) => c.id === cajaId) ?? null
+  const borrador = caja ? (borradores[caja.id] ?? null) : null
+
   function corregir(d: LegalizacionDetalle) {
+    // Se corrige en la caja de la legalización.
+    if (cajas?.some((c) => c.id === d.cajaId)) setCajaId(d.cajaId)
     setEdicion({ id: d.id, codigo: d.codigo, gastos: d.gastos.map(gastoFormDesdeDetalle) })
     setVerId(null)
     setPestana("nueva")
   }
 
   function alEnviar(id: string) {
-    if (!edicion) setBorrador(null)
+    if (!edicion && caja) setBorradores((b) => ({ ...b, [caja.id]: null }))
     setEdicion(null)
     setVersion((v) => v + 1)
     setVerId(id)
     setPestana("mias")
   }
 
+  function elegirCaja(id: string) {
+    if (id === cajaId) return
+    setCajaId(id)
+    setEdicion(null)
+  }
+
   if (error) return <p className="text-sm text-destructive">{error}</p>
-  if (caja === undefined)
+  if (cajas === undefined)
     return (
       <p className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
         <Loader2 className="size-4 animate-spin" /> Cargando…
@@ -110,13 +131,28 @@ export function CajaMenorResponsable({ abrir }: { abrir: string | null }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
+      {cajas.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-muted-foreground">Caja:</span>
+          {cajas.map((c) => (
+            <Button key={c.id} type="button" size="sm" variant={c.id === cajaId ? "default" : "outline"} onClick={() => elegirCaja(c.id)}>
+              N° {c.numero} · {c.soyResponsable ? "mi caja" : c.responsableNombre}
+            </Button>
+          ))}
+        </div>
+      )}
       {caja ? (
         <div className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/30 p-3 text-sm sm:grid-cols-4">
           <div>
-            <p className="text-xs text-muted-foreground">Mi caja menor</p>
+            <p className="text-xs text-muted-foreground">{caja.soyResponsable ? "Mi caja menor" : `Caja menor de ${caja.responsableNombre}`}</p>
             <p className="font-medium">
               N° {caja.numero} · {formatoMoneda(caja.monto)}
             </p>
+            {caja.encargados.length > 0 && (
+              <p className="truncate text-xs text-muted-foreground" title={caja.encargados.map((e) => e.nombre).join(", ")}>
+                Encargados: {caja.encargados.map((e) => e.nombre).join(", ")}
+              </p>
+            )}
           </div>
           <div className="min-w-0">
             <p className="text-xs text-muted-foreground">Proyecto o área</p>
@@ -147,7 +183,7 @@ export function CajaMenorResponsable({ abrir }: { abrir: string | null }) {
       <div className="flex gap-1.5 border-b">
         {(
           [
-            ...(caja ? [{ valor: "nueva" as const, etiqueta: edicion ? `Corregir ${edicion.codigo}` : borrador ? "Mi borrador" : "Nueva legalización" }] : []),
+            ...(caja ? [{ valor: "nueva" as const, etiqueta: edicion ? `Corregir ${edicion.codigo}` : borrador ? "Borrador" : "Nueva legalización" }] : []),
             { valor: "mias" as const, etiqueta: "Mis legalizaciones" },
           ] as const
         ).map((p) => (
@@ -167,12 +203,12 @@ export function CajaMenorResponsable({ abrir }: { abrir: string | null }) {
       <div className="min-h-0 flex-1 overflow-y-auto">
         {pestana === "nueva" && caja ? (
           <FormularioLegalizacion
-            key={`${edicion?.id ?? "nueva"}-${version}`}
+            key={`${caja.id}-${edicion?.id ?? "nueva"}-${version}`}
             caja={caja}
             proyectos={proyectos}
             edicion={edicion}
             borrador={edicion ? null : borrador}
-            onBorradorGuardado={setBorrador}
+            onBorradorGuardado={(g) => setBorradores((b) => ({ ...b, [caja.id]: g }))}
             onEnviada={alEnviar}
             onCancelarEdicion={() => setEdicion(null)}
           />
@@ -330,7 +366,7 @@ function FormularioLegalizacion({
     const subidas: string[] = []
     try {
       const listos = await gastosConSoportes(subidas)
-      valorDe(await guardarBorrador(listos))
+      valorDe(await guardarBorrador(caja.id, listos))
       // Los soportes de los gastos que se quitaron ya no los usa nadie.
       const usadas = new Set(listos.map((g) => g.soporte?.ruta))
       const sobran = (borrador ?? []).map((g) => g.soporte?.ruta).filter((r): r is string => Boolean(r) && !usadas.has(r))
@@ -351,7 +387,7 @@ function FormularioLegalizacion({
     setGuardando(true)
     setError(null)
     try {
-      valorDe(await descartarBorrador())
+      valorDe(await descartarBorrador(caja.id))
       onBorradorGuardado(null)
       setGastos([gastoVacio(caja.proyectoId)])
       setErrores({})
@@ -370,7 +406,7 @@ function FormularioLegalizacion({
     const subidas: string[] = []
     try {
       const listos = await gastosConSoportes(subidas)
-      onEnviada(valorDe(await enviarLegalizacion(edicion?.id ?? null, listos)))
+      onEnviada(valorDe(await enviarLegalizacion(caja.id, edicion?.id ?? null, listos)))
     } catch (e) {
       // Lo que se alcanzó a subir no quedó en ningún gasto: se borra.
       if (subidas.length > 0) await createClient().storage.from("cajas_menores").remove(subidas)

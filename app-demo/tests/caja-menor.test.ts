@@ -93,12 +93,47 @@ describe("avisos (no bloquean)", () => {
 })
 
 describe("caja", () => {
-  const caja = { responsableId: "r", terceroId: "t", terceroNombre: "T", cuentaId: "c", empresaId: "e", proyectoId: "p", monto: "3.000.000", descripcion: " Obra " }
+  const caja = {
+    responsableId: "r",
+    terceroId: "t",
+    terceroNombre: "T",
+    cuentaId: "c",
+    empresaId: "e",
+    proyectoId: "p",
+    monto: "3.000.000",
+    descripcion: " Obra ",
+    encargados: [] as string[],
+  }
   it("valida y arma lo que se guarda", () => {
     expect(validarCajaMenor(caja)).toBeNull()
     expect(validarCajaMenor({ ...caja, cuentaId: null })).toMatch(/cuenta/)
     expect(validarCajaMenor({ ...caja, monto: "0" })).toMatch(/monto/)
     expect(cajaParaGuardar(caja)).toMatchObject({ monto: 3_000_000, descripcion: "Obra" })
+  })
+
+  it("encargados (20270101008700): el responsable no se repite y hay un máximo", () => {
+    expect(validarCajaMenor({ ...caja, encargados: ["a", "b"] })).toBeNull()
+    expect(validarCajaMenor({ ...caja, encargados: ["a", "r"] })).toMatch(/responsable/)
+    expect(validarCajaMenor({ ...caja, encargados: Array.from({ length: 11 }, (_, i) => `p${i}`) })).toMatch(/10/)
+  })
+
+  it("lee los encargados y si quien consulta es el responsable", async () => {
+    const { mapCajaMenor, textoQuienesManejan } = await import("@/lib/caja-menor")
+    const c = mapCajaMenor({
+      id: "c",
+      numero: 2,
+      responsable_nombre: "Edinson",
+      soy_responsable: false,
+      encargados: [{ id: "y", nombre: "Admin Yopal" }],
+    })
+    expect(c.encargados).toEqual([{ id: "y", nombre: "Admin Yopal" }])
+    expect(c.soyResponsable).toBe(false)
+    expect(textoQuienesManejan(c)).toBe("Edinson (y 1 encargado)")
+    // Lo de antes (sin encargados ni soy_responsable): la caja es de quien consulta.
+    const vieja = mapCajaMenor({ id: "c", numero: 1, responsable_nombre: "Edinson" })
+    expect(vieja.encargados).toEqual([])
+    expect(vieja.soyResponsable).toBe(true)
+    expect(textoQuienesManejan(vieja)).toBe("Edinson")
   })
 })
 

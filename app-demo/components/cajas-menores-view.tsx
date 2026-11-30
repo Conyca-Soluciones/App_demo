@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Loader2, Plus } from "lucide-react"
+import { Loader2, Plus, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -22,6 +22,7 @@ import {
   type LegalizacionDetalle,
   type LegalizacionFila,
   type OpcionesCajaMenor,
+  textoQuienesManejan,
 } from "@/lib/caja-menor"
 import { textoCuenta, type CuentaReqAdmin } from "@/lib/requisiciones-admin"
 import {
@@ -300,6 +301,7 @@ function Cajas({ puedeGestionar }: { puedeGestionar: boolean }) {
   const columnas: ColumnaExcel<CajaMenor>[] = [
     { clave: "numero", titulo: "N°", ancho: 60, alinear: "right", texto: (c) => String(c.numero), valorOrden: (c) => c.numero },
     { clave: "responsable", titulo: "Responsable", ancho: 180, texto: (c) => c.responsableNombre },
+    { clave: "encargados", titulo: "Encargados", ancho: 180, texto: (c) => c.encargados.map((e) => e.nombre).join(", ") },
     { clave: "monto", titulo: "Monto", ancho: 130, alinear: "right", texto: (c) => formatoMoneda(c.monto), valorOrden: (c) => c.monto },
     { clave: "proyecto", titulo: "Proyecto o área", ancho: 170, texto: (c) => c.proyectoCodigo || c.proyectoNombre },
     { clave: "empresa", titulo: "Grupo empresarial", ancho: 180, texto: (c) => c.empresaNombre },
@@ -357,7 +359,7 @@ function Cajas({ puedeGestionar }: { puedeGestionar: boolean }) {
           onDobleClickFila={puedeGestionar ? (c) => c.estado === "abierta" && setEditando(c) : undefined}
           tituloFila={puedeGestionar ? "Doble clic para editar" : undefined}
           tarjeta={{
-            titulo: (c) => `N° ${c.numero} · ${c.responsableNombre}`,
+            titulo: (c) => `N° ${c.numero} · ${textoQuienesManejan(c)}`,
             subtitulo: (c) => c.proyectoCodigo || c.proyectoNombre,
             esquina: (c) => <span className="text-sm font-medium tabular-nums">{formatoMoneda(c.monto)}</span>,
             campos: ["empresa", "tercero", "ultima", "estado", "acciones"],
@@ -412,6 +414,7 @@ function DialogoCaja({ caja, onCerrar, onGuardada }: { caja: CajaMenor | null; o
     proyectoId: caja?.proyectoId ?? "",
     monto: caja ? String(caja.monto).replace(".", ",") : "",
     descripcion: caja?.descripcion ?? "",
+    encargados: caja?.encargados.map((e) => e.id) ?? [],
   }))
   const [cuentas, setCuentas] = useState<{ tercero: string; lista: CuentaReqAdmin[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -441,6 +444,11 @@ function DialogoCaja({ caja, onCerrar, onGuardada }: { caja: CajaMenor | null; o
 
   const cuentasTercero = cuentas && cuentas.tercero === form.terceroId ? cuentas.lista : null
   const cambiar = (c: Partial<CajaMenorForm>) => setForm((f) => ({ ...f, ...c }))
+  // Nombres de quienes pueden ser encargados (los ya elegidos también, aunque no estén en la lista).
+  const nombrePersona = new Map<string, string>([
+    ...(caja?.encargados ?? []).map((e) => [e.id, e.nombre] as [string, string]),
+    ...(opciones?.personas ?? []).map((p) => [p.id, p.nombre] as [string, string]),
+  ])
 
   async function guardar() {
     const e = validarCajaMenor(form)
@@ -497,6 +505,43 @@ function DialogoCaja({ caja, onCerrar, onGuardada }: { caja: CajaMenor | null; o
                 ))}
               </select>
               {caja && <p className="text-xs text-muted-foreground">Para cambiar el responsable, cierra esta caja y abre otra.</p>}
+            </div>
+            <div className="grid gap-1">
+              <Label>Encargados (opcional)</Label>
+              {form.encargados.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {form.encargados.map((id) => (
+                    <span key={id} className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-0.5 text-sm">
+                      {nombrePersona.get(id) ?? "—"}
+                      <button
+                        type="button"
+                        className="text-muted-foreground hover:text-foreground"
+                        aria-label="Quitar encargado"
+                        onClick={() => cambiar({ encargados: form.encargados.filter((x) => x !== id) })}
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <select
+                className={claseSelect}
+                value=""
+                onChange={(e) => e.target.value && cambiar({ encargados: [...form.encargados, e.target.value] })}
+              >
+                <option value="">Agregar encargado…</option>
+                {opciones.personas
+                  .filter((p) => p.id !== form.responsableId && !form.encargados.includes(p.id))
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.nombre}
+                    </option>
+                  ))}
+              </select>
+              <p className="text-xs text-muted-foreground">
+                También manejan la caja: ven el borrador, agregan gastos, envían y corrigen las legalizaciones. El responsable no cambia.
+              </p>
             </div>
             <div className="grid gap-1">
               <Label>Se reembolsa a (tercero)</Label>

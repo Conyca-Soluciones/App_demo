@@ -789,5 +789,10 @@ select * from (
   select '20270101008600_registro_pagos_admin_y_rut_nomina',
          exists (select 1 from pg_proc where proname = 'crear_tercero' and prosrc like '%rut_opcional%')
          and exists (select 1 from pg_proc where proname = '_ve_requisiciones_admin' and prosrc like '%ayf.registro_pagos_administrativos%')
+  union all
+  select '20270101008700_encargados_caja_menor',
+         exists (select 1 from information_schema.tables where table_name = 'caja_menor_encargados')
+         and exists (select 1 from pg_proc where proname = 'mis_cajas_menores')
+         and exists (select 1 from pg_proc where proname = '_pendientes_de' and prosrc like '%_cajas_a_cargo(p_uid)%')
 ) t
 order by 1;
