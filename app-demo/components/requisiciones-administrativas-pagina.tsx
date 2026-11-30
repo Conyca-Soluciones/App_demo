@@ -19,6 +19,7 @@ import { CampoDireccionEntrega } from "@/components/campo-direccion-entrega"
 import { validarDireccion } from "@/lib/direccion-entrega"
 import { formatearFechaHora, formatearFechaSinHora, hoyColombia } from "@/lib/fechas"
 import { nombreUnidad, UNIDADES_MAESTRO } from "@/lib/unidades"
+import { valorDe } from "@/lib/caja-menor"
 import {
   MAX_LINEAS_REQ_ADMINISTRATIVA,
   etapaReqAdministrativa,
@@ -133,8 +134,9 @@ export function RequisicionesAdministrativasPagina({
 
 // ---------------------------------------------------------------- formulario
 // onEnviada(null): quedó en espera de insumos nuevos (no tiene número todavía).
-// edicion: modificar una requisición pendiente de Subgerencia (20270101005100):
-// mismo formulario lleno, sin cambiar el proyecto ni pedir insumos nuevos.
+// edicion: modificar una requisición pendiente de Subgerencia (20270101005100)
+// o corregir una rechazada, que vuelve a aprobación (20270101008200): mismo
+// formulario lleno, sin pedir insumos nuevos.
 function FormularioReqAdministrativa({
   onEnviada,
   edicion = null,
@@ -147,7 +149,8 @@ function FormularioReqAdministrativa({
   const hoy = hoyColombia()
   const [lineas, setLineas] = useState<LineaFormReqAdministrativa[]>(() =>
     (edicion?.lineas ?? [])
-      .filter((l) => l.estado === "pendiente")
+      // Rechazada: sus insumos (rechazados) se corrigen y vuelven a aprobación.
+      .filter((l) => l.estado === (edicion?.estado === "rechazada" ? "rechazado" : "pendiente"))
       .map((l) => ({
         insumoId: l.insumoId,
         codigo: l.insumoCodigo,
@@ -213,7 +216,7 @@ function FormularioReqAdministrativa({
     setError(null)
     try {
       if (edicion) {
-        await modificarRequisicionAdministrativa(edicion.id, {
+        valorDe(await modificarRequisicionAdministrativa(edicion.id, {
           proyectoId: proyectoId!,
           lineas,
           fechaRequerida,
@@ -221,7 +224,7 @@ function FormularioReqAdministrativa({
           urgente,
           observaciones,
           direccionEntrega: direccion,
-        })
+        }))
         onEnviada(edicion.id)
         return
       }
@@ -278,11 +281,19 @@ function FormularioReqAdministrativa({
     <div className="max-w-5xl space-y-5">
       {edicion && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          <span>
-            Modificando la requisición <span className="font-medium">{edicion.codigo}</span>. Mientras Subgerencia no la
-            apruebe puedes cambiar los insumos, el proyecto, las fechas y la dirección. Si cambias el proyecto, recibe el
-            número del proyecto nuevo.
-          </span>
+          {edicion.estado === "rechazada" ? (
+            <span>
+              Corrigiendo la requisición <span className="font-medium">{edicion.codigo}</span>, rechazada por Subgerencia
+              {edicion.resolucion?.motivo ? <>: «{edicion.resolucion.motivo}»</> : ""}. Al guardarla vuelve a aprobación de
+              Subgerencia con el mismo número (si cambias el proyecto, recibe el número del proyecto nuevo).
+            </span>
+          ) : (
+            <span>
+              Modificando la requisición <span className="font-medium">{edicion.codigo}</span>. Mientras Subgerencia no la
+              apruebe puedes cambiar los insumos, el proyecto, las fechas y la dirección. Si cambias el proyecto, recibe el
+              número del proyecto nuevo.
+            </span>
+          )}
           <Button size="sm" variant="outline" onClick={onCancelarEdicion} disabled={enviando}>
             Cancelar modificación
           </Button>
@@ -364,8 +375,8 @@ function FormularioReqAdministrativa({
           <div className="space-y-2 rounded-lg border border-sky-200 bg-sky-50/50 p-3">
             <p className="text-sm text-sky-900">
               <span className="font-medium">Insumos nuevos (no están en el maestro).</span> Se piden a Aprobación de
-              insumos al enviar. La requisición queda en espera y pasa sola a Subgerencia cuando los aprueben; te avisamos
-              por la campanita y por correo.
+              insumos al enviar. Cada vez que se aprueba alguno, lo aprobado (y los insumos del maestro) pasa solo a
+              Subgerencia como requisición; lo que falta sigue en espera. Te avisamos por la campanita y por correo.
             </p>
             <div className="space-y-1.5">
               {nuevos.map((x) => (
@@ -418,7 +429,13 @@ function FormularioReqAdministrativa({
       <div className="flex justify-end border-t pt-4">
         <Button onClick={enviar} disabled={enviando || lineas.length + nuevos.length === 0 || !proyectoId}>
           {enviando ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}{" "}
-          {edicion ? "Guardar cambios" : nuevos.length > 0 ? "Enviar (espera los insumos nuevos)" : "Enviar a aprobación"}
+          {edicion
+            ? edicion.estado === "rechazada"
+              ? "Guardar y enviar otra vez a aprobación"
+              : "Guardar cambios"
+            : nuevos.length > 0
+              ? "Enviar (espera los insumos nuevos)"
+              : "Enviar a aprobación"}
         </Button>
       </div>
 
@@ -740,7 +757,7 @@ function DetalleDialog({
         <DialogFooter>
           {d?.modificable && !cancelando && (
             <Button variant="outline" onClick={() => onModificar(d)}>
-              <Pencil className="size-4" /> Modificar
+              <Pencil className="size-4" /> {d.estado === "rechazada" ? "Corregir y reenviar" : "Modificar"}
             </Button>
           )}
           {d?.cancelable &&
@@ -848,7 +865,12 @@ export function TarjetaEspera({
             {titulo ?? e.proyecto ?? "Requisición administrativa"} · para el {formatearFechaSinHora(e.fechaRequerida)}
             {e.urgente && <span className="ml-1 text-amber-700">· Urgente</span>}
           </p>
-          <p className="text-xs text-muted-foreground">Hecha el {formatearFechaHora(e.createdAt)} · todavía sin número</p>
+          <p className="text-xs text-muted-foreground">
+            Hecha el {formatearFechaHora(e.createdAt)} ·{" "}
+            {(e.enviadas?.length ?? 0) > 0
+              ? `lo aprobado ya salió en ${e.enviadas!.join(", ")}; lo que falta sale cuando se apruebe`
+              : "todavía sin número"}
+          </p>
         </div>
         <Badge variant="outline" className={`min-h-6 px-3 text-xs ${etapa.clase}`}>
           {etapa.etiqueta}
@@ -857,7 +879,7 @@ export function TarjetaEspera({
 
       {e.estado === "error" && e.error && (
         <p className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-red-800">
-          Ya se aprobaron los insumos nuevos, pero la requisición no se pudo crear: {e.error}
+          Ya se aprobaron insumos nuevos, pero la requisición no se pudo crear: {e.error}
         </p>
       )}
 
@@ -882,7 +904,13 @@ export function TarjetaEspera({
                       : "border-sky-300 bg-sky-50 text-sky-700"
                 }
               >
-                {n.estado === "aprobado" ? `Aprobado${n.codigo ? ` (${n.codigo})` : ""}` : n.estado === "rechazado" ? "Rechazado" : "Por aprobar"}
+                {n.estado === "aprobado"
+                  ? n.enviado && n.requisicionCodigo
+                    ? `Salió en ${n.requisicionCodigo}`
+                    : `Aprobado${n.codigo ? ` (${n.codigo})` : ""}`
+                  : n.estado === "rechazado"
+                    ? "Rechazado"
+                    : "Por aprobar"}
               </Badge>{" "}
               {n.itemCodigo && <span className="mr-1 font-mono text-xs text-muted-foreground">Ítem {n.itemCodigo} ·</span>}
               {n.descripcion} · <span className="tabular-nums">{formatoCantidad(n.cantidad)}</span> {n.unidad}
@@ -942,7 +970,7 @@ export function TarjetaEspera({
             </Button>
           )}
           <Button size="sm" variant="outline" className="text-destructive" disabled={procesando} onClick={() => setCancelando(true)}>
-            <X className="size-4" /> Cancelar requisición
+            <X className="size-4" /> {(e.enviadas?.length ?? 0) > 0 ? "Cancelar lo que falta" : "Cancelar requisición"}
           </Button>
         </div>
       )}

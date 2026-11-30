@@ -852,7 +852,10 @@ Detalle completo en `REPORTE-cambios-y-rendimiento.md`. Lo no obvio:
   `terceros_rut_select` llamaba a `_puede_ver_rut` sin ese permiso y, como las
   políticas de lectura de Storage se juntan para todos los buckets, abrir una
   póliza fallaba con "permission denied for function _puede_ver_rut"
-  (arreglado en `20270101001500`).
+  (arreglado en `20270101001500`). Pasó otra vez el 2026-11-26: `terceros_cuentas_select` empezó a
+  llamar a `_puede_revisar_cuentas` y Terceros dejó de abrir (arreglado en `20270101007300`). Antes de
+  aplicar una política nueva, revisar `has_function_privilege('authenticated', '<función>', 'execute')`
+  de cada función que llame.
 - Permisos fallan CERRADO: si `permisos_rol_usuario` falla, el middleware
   niega el acceso (solo rutas libres) y no lo guarda en su caché de 30 s.
 - Middleware usa `getClaims()` (JWT ES256 validado localmente), no
@@ -1078,7 +1081,7 @@ historia: `unidad_uso` / `contenido` siguen en la tabla (4 insumos) y
   solo hace falta con insumos viejos del maestro en otra unidad; el editor y
   la revisión del import la proponen si el nombre dice cuánto trae ("X 50 KG"). Se quitó
   "Guardar también en el maestro". **OC**: sin cambios ("UM disponible").
-- **Maestra**: sin columna, filtro, editor ni "Revisar sugerencias".
+- **Maestra**: sin columna, filtro, editor ni "Revisar sugerencias" de presentación (editar el insumo sí: ver "Editar un insumo en la Maestra").
 - **Solicitudes repetidas**: "No existe — crear solicitud" guardado línea por
   línea creaba una solicitud por línea (Malecón: 24 de "Repisa ordinario
   3 m"). Ahora `solicitudInsumoParaLinea` reutiliza la pendiente con la misma
@@ -1090,6 +1093,30 @@ historia: `unidad_uso` / `contenido` siguen en la tabla (4 insumos) y
   (con SU cantidad) y la enlaza por el id del insert; antes, el mismo insumo
   dos veces en un APU dejaba las dos revisiones enlazadas a la misma fila.
   `20261231999600` junta las repetidas que ya había (va después).
+
+## Editar un insumo en la Maestra (2026-11-27)
+
+`20270101007800_editar_insumo_maestra.sql` (reversa en `supabase/reversa/`), decisiones del usuario. En
+`/presupuestos/insumos`, doble clic en un insumo abre la ventana (`VentanaDetalle`) con lo que la tabla no
+muestra (valor del maestro sin IVA, IVA, valor con IVA, excluye IVA, IVA descontable, última modificación) y
+el botón **Historial**; quien tiene la acción `aprobar_insumos` (o el Administrador) ve además **Editar**
+(`components/editar-insumo-dialog.tsx`).
+- Se editan nombre, tipo (catálogo `CATEGORIAS_APU`), unidad de compra (`UNIDADES_MAESTRO`), agrupación (de las
+  que ya usa el maestro), valor unitario SIN IVA (formato colombiano o fórmula, más de $ 1), IVA 0/5/19, excluye
+  IVA e IVA descontable: las mismas reglas que al aprobar un insumo nuevo, en `lib/editar-insumo.ts`
+  (`validarEdicionInsumo`, `cambiosInsumo`; pruebas en `tests/editar-insumo.test.ts`), revisadas otra vez en
+  `editarInsumoMaestra` (`app/(app)/presupuestos/insumos/actions.ts`, devuelve `ResultadoAccion`), que además
+  no deja un nombre igual al de OTRO insumo y manda solo lo que cambió (más `usuario_modificacion` = nombre
+  del perfil y `fecha_modificacion`). `vr_neto` lo sigue poniendo `maestro_insumos_vr_neto`.
+- **El código no se cambia**: `trg_insumo_codigo_fijo` lo exige en la base.
+- **Cambiar el precio no toca los APU**: las líneas con precio congelado siguen igual; las que no lo tienen lo
+  toman cuando su APU se recalcula. La tabla sigue mostrando el precio vigente (promedio de compras; el del
+  maestro solo sin compras). Cambiar la unidad avisa que las líneas de APU, requisiciones y compras conservan
+  su unidad y conversión.
+- **Historial** tipo `insumo` (`trg_historial_insumo`, SECURITY DEFINER): `creado` al entrar al maestro y
+  `editado` con los campos que cambiaron (sin `vr_neto` ni quién/cuándo); `datos.descripcion` = "código ·
+  nombre" da la referencia en Admin › Auditoría. Lo ve quien tiene la Maestra, Aprobación de insumos o
+  `aprobar_insumos` (`historial_entidad`, parche por texto).
 
 ## Requisiciones en la unidad de compra (2026-11-23)
 
@@ -1351,6 +1378,53 @@ panel con "Verify JWT" apagado; `GMAIL_SA_JSON`, `GMAIL_USUARIO`, `GMAIL_REMITEN
   8:00) de 002300 se quitaron en `20270101002700_quitar_resumenes_correo.sql`. Por correo solo salen
   avisos puntuales. `perfiles.correo_resumen` queda sin uso.
 
+## Copia de los archivos en Google Drive (2026-11-25)
+
+`20270101006800_copia_drive.sql` (reversa en `supabase/reversa/`) y la función de Supabase **`subir-drive`**
+(`supabase/functions/subir-drive/index.ts`). Decisiones del usuario: Drive es una COPIA (Supabase sigue
+siendo donde vive cada archivo; si Drive falla la app no cambia), en una UNIDAD COMPARTIDA de CONYCA, por
+proyecto, al momento (cola). Sin pestaña en la app por ahora (la idea es mostrar después la carpeta del
+proyecto dentro de la app).
+- `trg_drive_encolar` (AFTER INSERT/UPDATE en `storage.objects`) mete cada archivo nuevo o sobreescrito en
+  `drive_cola` (nunca hace fallar una subida). `_drive_destino(bucket, ruta)` lo ubica por la tabla donde la
+  app lo registró: `Proyectos/<001 - CODIGO>/Contratos/<CJ>/` (documentos, firmado, Pólizas, Otrosí N° n,
+  `Actas/<año> - Semana NN/Acta NN/`), `Órdenes de compra/<año> - Semana NN/<PROVEEDOR>/<OC>/` (soportes,
+  Facturas, Entradas, PDF firmado), `Requisiciones/<año> - Semana NN/<RQ>/`, `Pagos administrativos/<año> -
+  Semana NN/<PA>/`, `SINCO/Cuadro n/`. La semana (`20270101006900`, decisión del usuario) es la ISO en que se
+  CREÓ el registro, en hora de Colombia (`_drive_semana`): una factura que llega después queda en la carpeta de
+  su OC. Sin proyecto: `Terceros/<NOMBRE - documento>/` con TODOS los documentos del tercero (RUT,
+  certificaciones bancarias y los del contratista: cédula, cámara de comercio...), `Pagos/Dispersores/<año> -
+  Semana NN/` y `Pagos/PSE y otros medios/<año> - Semana NN/` (semana del pago), `Balances/`. Lo que
+  no se ubica en 24 h va a `Otros/<bucket>/` (el navegador sube antes de registrar: se reintenta cada 15 min).
+  Un bucket nuevo: agregar su rama en `_drive_destino`.
+- pg_cron `subir-drive` cada minuto llama la función solo si `ajustes_drive.activo` y hay algo por subir;
+  `tomar_drive` / `marcar_drive` (solo service_role), hasta 5 intentos. Carpetas ya creadas en
+  `drive_carpetas` (clave `proyecto:<id>` para la del proyecto: cambiar el código del proyecto no crea otra).
+- Es copia, no espejo: cambiar o borrar un soporte en la app no toca Drive; sobreescribir la MISMA ruta sí
+  actualiza el archivo en Drive.
+- **Requisiciones: Excel semanal, sin anexos** (`20270101007000`, decisión del usuario): los anexos de las
+  requisiciones ya no se copian (el disparador salta el bucket `requisiciones`). Cada lunes 00:30 (Colombia),
+  pg_cron `informe-requisiciones-drive` llama `subir-drive` con `{"informe": "requisiciones"}` y la función arma
+  UN Excel por proyecto con las requisiciones CREADAS la semana anterior (`requisiciones_semana_drive(lunes)`,
+  solo service_role): una fila por insumo, columnas del Excel del Registro (cantidad en unidad de compra) más
+  Anexos (enlace fijo de la app). Va en `Proyectos/<proyecto>/Requisiciones/<año> - Semana NN/Requisiciones
+  <año> - Semana NN.xlsx`; `{"lunes": "AAAA-MM-DD"}` genera otra semana y volver a generarla reemplaza el
+  archivo (`drive_informes`). El estado es el del momento en que se genera.
+- **PDF de la OC**: antes solo se congelaba (y llegaba a Drive) cuando alguien lo abría. Ahora `aprobarPago`
+  (Aprobación de pagos), si el pago es de una OC, llama `congelarPdfOrdenCompra` con `after()`: lo genera con
+  la service role (`cargarOrdenCompraDetalle`, `lib/ordenes-compra-detalle.ts`, la misma lectura de
+  `obtenerOrdenCompraDetalle` con el cliente que se le pase), para que no salga incompleto cuando quien aprueba
+  no ve el proyecto (A&F). Mismo archivo y versión que al abrirlo; sin la firma de quien aprobó no se congela.
+- Google: proyecto **CONYCA 360** de Google Cloud, API de Drive habilitada (2026-11-25). La copia va dentro de
+  la carpeta **CONYCA ERP** de la unidad compartida que ya tenía CONYCA (`ajustes_drive.unidad_id` = id de esa
+  carpeta; también serviría el de una unidad completa). Solo ESA carpeta se comparte con la cuenta de servicio
+  de los correos, `correos-360@conyca-360.iam.gserviceaccount.com` (o la de `DRIVE_SA_JSON`), como
+  Administrador de contenido: no ve el resto de la unidad. `DRIVE_SUB` solo si se quiere subir a nombre de una
+  persona (delegación de dominio). La función se publica con "Verify JWT" apagado.
+- **Nace apagada.** Encender: `update ajustes_drive set unidad_id = '<id de la carpeta CONYCA ERP>', activo = true;` y
+  `select drive_encolar_existentes();` para copiar lo que ya había. Ver cómo va: `select estado, count(*) from
+  drive_cola group by 1` (y `ultimo_error` de los que fallan).
+
 ## Cuadros de SINCO (2026-11-13, temporal)
 
 `20270101002800_cuadros_sinco.sql` (reversa en `supabase/reversa/`). Decisiones del usuario: los
@@ -1413,6 +1487,83 @@ mismo proyecto?", el proyecto llena el grupo empresarial (editable), botón "Cre
 anticipos y/o descuentos por ítem (`requisicion_admin_items.descuentos`; el pago sale por el total y lleva
 `valor_documento` y `descuento_anticipos`). Proyectos del cuadro: los que la persona ve, más FUNCIONAMIENTO.
 Consolidado Gerencia: total de todo lo filtrado (`total_consolidado_gerencia`).
+
+## Caja menor (2026-11-26)
+
+`20270101007400_caja_menor.sql` (reversa en `supabase/reversa/`), procedimiento GF-PR-001 v2. Decisiones del
+usuario: solo gastos y reembolso (el desembolso inicial va por fuera); el responsable va guardando sus gastos en un
+BORRADOR (en las fechas que quiera) y lo envía cuando quiere legalizar; concepto en texto libre; las reglas del procedimiento (70 % y tope) solo
+avisan, nada bloquea; sin recordatorio del corte del 27; las devoluciones vuelven siempre al responsable.
+- **Caja** (`cajas_menores`, pestaña `ayf.cajas_menores` › Cajas): Financiera (acción `gestionar_cajas_menores`) la
+  crea con responsable (`perfiles`), monto, tercero y cuenta a donde se reembolsa (de Terceros, no inactiva), grupo
+  empresarial y proyecto o área (`guardar_caja_menor`; listas con `opciones_caja_menor`, que trae todos los
+  proyectos porque Financiera no tiene proyectos asignados). Una abierta por responsable; para cambiar de
+  responsable se cierra y se abre otra (`cerrar_caja_menor`, no con una legalización en curso).
+- **Legalización** (`caja_menor_legalizaciones` + `caja_menor_gastos`, código `CM-001-0001` = consecutivo del
+  proyecto de la caja, contador 'caja_menor'): en Pagos administrativos, selector "Tipo de pago: Cuadro de pagos |
+  Caja menor" (`components/caja-menor-responsable.tsx`). Por gasto: fecha, proyecto, solicitado por (el usuario),
+  número de factura, NIT o cédula, nombre o razón social, concepto, destino, valor total pagado y soporte
+  obligatorio (bucket privado `cajas_menores`, `<uid>/...`). Tabla en pantalla o plantilla de Excel
+  (`lib/excel-caja-menor.ts`, lectura en `leerFilasCajaMenor`). **Borrador** (estado `borrador`, uno por caja):
+  "Guardar borrador" (`guardar_borrador_caja_menor`, reemplaza todos sus gastos; sin gastos se borra) y "Descartar
+  borrador" (`descartar_borrador_caja_menor`, devuelve las rutas de los soportes para borrarlas); Financiera no lo ve
+  (RLS por `estado <> 'borrador'` y `caja_menor_gastos.borrador`; listas y detalle lo excluyen); el código CM se da
+  al crearlo. `enviar_legalizacion_caja_menor(null, gastos)` envía el borrador (o crea la legalización si no hay);
+  con un id, corrige una devuelta. Se puede tener un borrador mientras otra legalización está en curso, pero no
+  enviarlo hasta que la anterior pase a Gerencia. `cancelar_legalizacion_caja_menor` (por revisar o devuelta).
+- **Flujo**: `por_revisar` (Financiera revisa los soportes, `revisar_legalizacion_caja_menor`) -> `por_aprobar`
+  (rol nuevo **Líder Financiera** `lider_financiera` = Financiera + `aprobar_cajas_menores`, para Yesenia López) ->
+  `en_gerencia`: `aprobarLegalizacionLider` genera la relación de gastos en PDF (`components/relacion-caja-menor-pdf.tsx`),
+  la sube a `requisiciones_admin/<uid>/` y `aprobar_legalizacion_caja_menor` crea un cuadro de pago
+  `requisiciones_admin.tipo = 'caja_menor'` con UN ítem (reembolso al tercero de la caja, código PA, soporte tipo
+  `relacion_caja_menor`, creado_por = el responsable) -> Gerencia lo aprueba en Aprobación de pagos como cualquier
+  cuadro y `trg_caja_menor_sigue_cuadro` deja la legalización `aprobada`; si lo rechaza, vuelve `devuelta`. El
+  cuadro de caja menor no se modifica ni se cancela como cuadro (parche a `modificar_requisicion_admin`,
+  `cancelar_requisicion_admin`, `detalle_requisicion_admin.editable`); su detalle tiene "Ver gastos y soportes"
+  (`GastosDeCuadroCajaMenor`).
+- **Liquidación gasto por gasto** (`20270101007600`, decisiones del usuario: todos los gastos se reembolsan, solo
+  algunos llevan retenciones; Financiera dispersa UN pago). El reembolso sigue siendo un solo pago, pero no se liquida
+  directo (`liquidar_pagos_lote` lo rechaza salvo con la bandera `app.liquidando_caja_menor`; también por Excel). En la
+  ventana del pago del Consolidado, "Liquidar gastos" (`components/liquidar-gastos-caja-menor.tsx`,
+  `liquidar_gastos_caja_menor(pago, filas)`): base, IVA, retefuente, ReteIVA, ReteICA y valor a pagar de cada gasto
+  (`caja_menor_gastos.liq_base`… `valor_a_pagar`), o "Sin retenciones" (valor a pagar = valor del gasto); se puede
+  guardar parcial. Con todos liquidados, la función liquida el pago con la SUMA por `liquidar_pagos_lote` (mismas
+  reglas) y anota `liquidada` en el historial de la caja. Para cambiar un gasto ya liquidado: "Devolver a Por liquidar".
+  **Cada gasto se ve como un pago en el Consolidado** (decisión del usuario): debajo del reembolso sale una fila por
+  gasto con las mismas columnas (quien vendió, valor, retenciones, valor a pagar, soporte); en Por liquidar y
+  Observados salen desplegadas (flecha en la REF para plegar). Son filas de pantalla, no pagos: id
+  `gasto:<pago>:<gasto>` (`lib/caja-menor-consolidado.ts`: `filaDeGasto`, `conFilasDeGastos`; `Pago.cajaMenor` /
+  `Pago.cajaMenorGasto`), cargadas con `gastosCajaMenorDePagos` (RLS de quien consulta). Doble clic = ventana del
+  gasto con Anterior / Siguiente (`components/ventana-gasto-caja-menor.tsx`). Soporte con enlace fijo
+  `/ayf/soporte-pago/gasto/<gasto>`. El total de la página y la dispersión siguen siendo del pago (un solo pago). En el
+  **Excel de liquidación** el reembolso se reemplaza por una fila por gasto (`paraExcelConGastos`); al subir,
+  `separarFilasDeGastos` las guarda con `liquidar_gastos_caja_menor` (un llamado por reembolso), los comentarios de
+  esas filas van como observación del pago, y un reembolso ya liquidado sin cambios cuenta "sin cambios"
+  (`mismaLiquidacionDeGastos`).
+  **Checkbox + «Liquidar sin retenciones»** también sirve para el reembolso: sus gastos sin liquidar pasan sin
+  retenciones (`filasSinRetenciones`; los ya liquidados se dejan) y, con todos, el reembolso queda liquidado.
+- **Soporte del reembolso** (2026-11-26, decisiones del usuario): un solo PDF con la relación de gastos, las firmas
+  registradas del responsable, de quien revisó en Financiera y de quien aprueba (`firmas_caja_menor`,
+  `20270101007700`; sin firma sale el nombre y "Sin firma registrada") y, después, el soporte de cada gasto en el orden
+  de la tabla (imágenes como páginas del PDF; los PDF se pegan con `lib/unir-pdfs.ts`, librería `pdf-lib`, y cada
+  página pegada lleva arriba la marca "Soporte · Gasto N · …"). Un soporte que no es PDF, JPG ni PNG detiene la
+  aprobación con un mensaje.
+- **En la ventana del pago** del reembolso no hay campos de liquidación: solo el recuadro azul con «Ver soporte» y
+  «Liquidar gastos», que cierra la ventana, despliega los gastos en la tabla y abre el primero en su ventana (la de los
+  pagos, con Anterior / Siguiente). Se probó una pantalla completa aparte y se quitó (decisión del usuario: que se vea
+  como los demás pagos).
+- **Errores visibles**: las acciones de la caja menor que cambian algo DEVUELVEN `ResultadoAccion` (`valorDe` lo
+  lanza en el navegador), porque en producción Next.js esconde el mensaje de un error lanzado (pasó al cerrar una caja
+  con una legalización devuelta: no se veía el motivo).
+- **Quién ve** (`_ve_cajas_menores`, con grant a authenticated porque la usan las políticas): el responsable, las dos
+  acciones, Aprobación de pagos y quien ve algún consolidado. Las tablas guardan una copia de `responsable_id` para
+  que la RLS no lea otra tabla; los soportes se leen con `_rutas_cajas_menores_visibles` (INVOKER).
+- Avisos (entidad `caja_menor`), historial (`historial_eventos`, entidad `caja_menor`, se ve en el detalle), Mis
+  pendientes (`caja_menor_por_revisar`, `caja_menor_por_aprobar`, `mi_caja_menor_devuelta`) y Drive (`Proyectos/<proyecto de la caja>/Cajas menores/<semana>/<CM>/`).
+- `contadores_proyecto_tipo_check` lista los tipos de consecutivo por proyecto: un código nuevo por proyecto
+  necesita su tipo ahí (faltó `caja_menor`, se agregó en `20270101007500`).
+- Pendiente (no se hizo): arqueos, retenciones (las sigue haciendo Contabilidad al liquidar), que los gastos sumen
+  por proyecto en Control del proyecto, y otros tipos de pago administrativo (reembolso ordinario).
 
 ## Balances (A&F, 2026-11-12)
 
@@ -2090,8 +2241,8 @@ tabla de rol. Se llega por pasos: 1) crear terceros abierto (hecho), 2)
 contratistas con `tercero_id` (hecho), 3) proveedores con `tercero_id` (hecho), 4) empleados.
 - **Nombre en casillas y contacto en el tercero** (`20270101004300_terceros_nombres_y_contacto.sql`,
   2026-11-17, decisión del usuario). Persona (no NIT): primer nombre y primer apellido obligatorios,
-  segundos opcionales (`terceros.primer_nombre`…); `trg_tercero_nombre` arma `razon_social` = apellidos +
-  nombres (como ya estaba), `nombres`, `apellidos` y `nombre_banco` = nombres + apellidos (40); un NIT
+  segundos opcionales (`terceros.primer_nombre`…); `trg_tercero_nombre` arma `razon_social` = nombres +
+  apellidos (desde `20270101006500`, decisión del usuario 2026-11-25; antes apellidos + nombres), `nombres`, `apellidos` y `nombre_banco` = nombres + apellidos (40); un NIT
   usa la razón social. Ya no se escribe el nombre para el banco a mano (el dispersor sigue leyendo
   `nombre_banco`); los viejos no cambian hasta que se edite su nombre. Correo, teléfono, dirección (calle
   y número) y ciudad viven en `terceros` (obligatorios en `crear_tercero`, `_validar_contacto_tercero`);
@@ -2121,6 +2272,22 @@ contratistas con `tercero_id` (hecho), 3) proveedores con `tercero_id` (hecho), 
   `eliminar_tercero`, `editar_terceros`): solo si no se usa en pagos, proveedor, contratista, OC, contratos, actas,
   otrosí ni pagos administrativos (si no, dice dónde); borra sus cuentas, deja los archivos en el bucket y queda en
   la Auditoría ("Tercero borrado").
+- **Terceros para todos; RUT y certificación los cambia más gente** (`20270101007200`, reversa en
+  `supabase/reversa/`, decisiones del usuario 2026-11-26). La pestaña `ayf.terceros` la tienen todos los
+  roles. Las cuentas completas solo las lee A&F (`terceros_cuentas_select` = editar o verificar terceros,
+  Aprobación de pagos o algún consolidado); los demás las ven ENMASCARADAS con
+  `cuentas_terceros_enmascaradas` (`listarTerceros` / `obtenerTercero` lo deciden en el servidor,
+  `Tercero.cuentasCompletas`) y sin los filtros por cuenta. Acción **`cambiar_documentos_terceros`**
+  ("Cambiar RUT y certificación bancaria"; Compras, Líder Compras, Área Técnica, Líder Técnico, Director de
+  obra y Financiera): en la ficha del tercero, "Certificación" / "Cambiar certificación" en cada cuenta
+  (`components/certificacion-cuenta.tsx`, `guardar_certificacion_cuenta`) y "Cambiar RUT" (`RutTercero`,
+  `guardar_rut_tercero`). Una certificación nueva en una cuenta ACTIVA la deja PENDIENTE (sale en Cuentas
+  por verificar y sus pagos quedan con novedad) salvo que la suba quien verifica. Un RUT nuevo subido por
+  alguien que no es de A&F queda `terceros.rut_por_revisar`: Mis pendientes `rut_por_revisar` a quien
+  verifica (enlace `/ayf/terceros?tercero=<id>`) y botón "Revisado" (`marcar_rut_revisado`); no bloquea las
+  cuentas. El archivo anterior se queda en el bucket. Jurídica (con `ver_datos_bancarios`) ve la
+  certificación vigente de la cuenta en la solicitud de contrato (`CertificacionesContratista`,
+  `components/certificaciones-contratista.tsx`, también en el detalle del contratista), con su estado.
 - **Crear es para todos, editar solo A&F** (`20261221000000_terceros_crear_para_todos.sql`):
   `crear_tercero(p_datos, p_cuenta)` (SECURITY DEFINER, cualquier sesión) valida
   lo mismo que `validarTercero` / `validarCuenta`, crea tercero y cuenta en una
@@ -2247,6 +2414,17 @@ la app NO calcula retenciones, Contabilidad las escribe; dispersores después).
 - **Celular** (2026-11-17): el menú lateral muestra un nivel a la vez con "Volver" y se cierra al elegir
   una pestaña; en Consolidado y Realizar Pagos los filtros van arriba (`PanelFiltros apilarEnCelular`
   + `flex-col md:flex-row` en la página; las demás pantallas con filtros siguen igual).
+- **Pagos › Informes** (`ayf.informes`, `/ayf/informes`, `20270101006600`, 2026-11-25, decisión del usuario):
+  se elige el tipo de informe en los filtros; el primero es **Dispersores generados** (una fila por dispersor,
+  solo el soporte PDF, no los archivos del banco). Dada a Contabilidad y Contabilidad Barranquilla. No cambió
+  permisos de tablas: ven los dispersores con algún pago de sus consolidados (`dispersiones_select`,
+  `dispersores_archivos_select`). Ojo: el soporte PDF trae todos los pagos de la tanda.
+- **Sin scroll de lado** (2026-11-24/25, decisión del usuario): `TablaExcel ajustarAncho` mide el marco
+  (ResizeObserver): las columnas `fija` conservan su `ancho` y las demás se reparten el resto en proporción a
+  su `ancho` (el texto que no cabe se corta, completo en el title). Lo usan el Registro de requisiciones, la
+  pestaña Todos del Consolidado, el Consolidado Gerencia e Informes. **Mostrar anulados** (Consolidado › Todos, apagado por omisión):
+  `FiltrosConsolidado.incluirAnulados`; sin él la lista y el conteo de Todos no traen anulados (salvo
+  filtrando el estado Anulado).
 - **Filtros plegados encima de la tabla** (2026-11-24, todas las pantallas con panel de filtros): al
   plegarse queda un botón "Filtros" arriba a la izquierda (`FiltrosPlegados`, `data-filtros="plegado"`) y
   el contenedor de la página, con la clase `con-filtros`, se pone en columna (regla en `globals.css`), así
@@ -3439,12 +3617,12 @@ la Loseta (15 und) necesita un contrato de FABRICACIÓN y otro de INSTALACIÓN, 
   actividad se guarda "<ítem> — <trabajo>" (minuta, PDF y actas sin cambios). Cupo por cantidad
   (`_contratado_linea`): trabajo X = cantidad − (completa + X); completa = cantidad − (completa + el
   trabajo más contratado); `_contratado_item` es la vista desde la completa. Tope por und de un
-  trabajo (`_tope_linea_contrato`): su valor del catálogo (sin herramienta menor desde `20270101006600`), sin
+  trabajo (`_tope_linea_contrato`): su valor del catálogo (sin herramienta menor desde `20270101008000`), sin
   pasar del valor del ítem; por encima, la autorización de Gerencia de siempre. En un contrato pueden
   ir varios trabajos del mismo ítem, pero no completa y trabajos a la vez. Formulario: selector de
   trabajo en la actividad (`trabajos_items_contrato`, `cupoActividad` / `tieneTrabajos` en
   `lib/contratos.ts`); al elegir el ítem propone el primer trabajo libre.
-- **Un trabajo aprobado se contrata aunque falten otros** (`20270101006500`, 2026-11-27, decisión del
+- **Un trabajo aprobado se contrata aunque falten otros** (`20270101007900`, 2026-11-27, decisión del
   usuario; caso: Loseta 5.3.2 del Malecón, Fabricación aprobada e Instalación en aprobación). Un ítem
   dividido tiene trabajos aunque solo uno esté aprobado (`_trabajos_item`). En un contrato de mano de obra,
   `_motivo_linea_no_lista(item, tipo, trabajo)` (la usa `_guardar_solicitud_contrato` en vez de
@@ -3453,7 +3631,7 @@ la Loseta (15 und) necesita un contrato de FABRICACIÓN y otro de INSTALACIÓN, 
   `trabajos_items_contrato` trae también los trabajos pendientes (`pendiente`, sin categoría ni cupo: en gris
   en el formulario) y `pendientes_items_contrato` trae `mano_obra_pendiente_sin_dividir`. En TS:
   `motivoItemNoListo(item, tipo, trabajoId?)` (undefined = el ítem en el buscador, "" / null = completa).
-- **Tope sin herramienta menor** (`20270101006600`, 2026-11-27, decisión del usuario): en TODO contrato de
+- **Tope sin herramienta menor** (`20270101008000`, 2026-11-27, decisión del usuario): en TODO contrato de
   mano de obra (completa, por trabajo y actividades nuevas de otrosí) el tope es el valor aprobado de la mano
   de obra del catálogo (`_tope_mano_obra_item`), sin el % de herramienta menor del APU. Excepción (decisión
   del usuario): subcontrato de mano de obra SIN insumos sigue con su línea fija completa, 50 % del precio
@@ -3674,9 +3852,34 @@ seguridad social, SOAT, cotización...) van con el contrato, después.
   aparte"), igual en Solicitud de contratos. Funciona porque los enlaces
   firmados de Storage no traen X-Frame-Options ni `Content-Disposition:
   attachment` (revisado).
-- Editar datos y reemplazar o agregar documentos: hecho (botón Editar,
-  `editarContratista` -> `editar_contratista`). **Pendiente**: vencimientos
-  (p. ej. certificación bancaria o cámara de comercio con más de 30 días).
+- Editar datos: botón Editar (`editarContratista` -> `editar_contratista`), solo
+  los datos; los documentos de un contratista que ya existe NO se cambian ahí.
+- **Documentos desde el detalle** (`20270101007100`, decisiones del usuario
+  2026-11-26; reversa en `supabase/reversa/`): en la ventana del contratista
+  (doble clic), quien tiene `gestionar_contratistas` tiene "Reemplazar" /
+  "Adjuntar" en cada documento y "Quitar" solo en los opcionales (hoja de vida;
+  `documentoQuitable`). Cada cambio se guarda solo, sin el formulario completo
+  (un dato de contacto que falte en el tercero ya no lo frena):
+  `guardarDocumentoContratista` -> `guardar_documento_contratista` y
+  `quitarDocumentoContratista` -> `quitar_documento_contratista`. El historial lo
+  escribe el disparador de siempre (subido / reemplazado / quitado).
+  **Mismo tipo de archivo = misma ruta** (`rutaDocumentoNuevo`): el navegador
+  sobrescribe con `upsert` (política `contratistas_archivos_update`, sin leer
+  tablas) para que la copia de Google Drive se actualice en vez de crear otra;
+  `subir-drive` también le pone el nombre nuevo al archivo de Drive (hay que
+  volver a publicar la función). Con otra extensión (PDF -> JPG) va a una ruta
+  nueva, el viejo se borra del bucket y en Drive queda la copia anterior. Si el
+  guardado falla después de sobrescribir, el archivo nuevo ya quedó y volver a
+  intentar corrige sus datos.
+- **La certificación bancaria vive solo en Terceros** (misma migración): ya no
+  es documento del contratista (`DOCUMENTOS_POR_PERSONA` no la trae;
+  `crear_contratista` no la pide y ni crear ni editar la aceptan). Se cambia en
+  la cuenta del tercero (Terceros, acción `cambiar_documentos_terceros`,
+  `20270101007200`) y la nueva queda pendiente de verificar en Financiera. El detalle muestra, a quien tiene
+  `ver_datos_bancarios`, la de cada cuenta (`certificaciones_contratista`; el
+  bucket `terceros` solo lo lee A&F, así que `enlaceCertificacionContratista`
+  firma con la service role) y, como historia, la que el contratista tenía antes.
+- **Pendiente**: vencimientos (p. ej. cámara de comercio con más de 30 días).
 
 
 ## Solicitud de contratos `/contratos/solicitar` (implementado)
@@ -3712,7 +3915,7 @@ de contratos" (pestaña `contratos.contratos`, todavía sin página).
   ítems para que dos solicitudes simultáneas no pasen juntas): cantidad <=
   presupuestada menos lo ya contratado, y valor unitario <= el del
   presupuesto. **Mano de obra** (`20261124000000`, decisión del usuario):
-  el tope es la mano de obra del APU (desde `20270101006600`, 2026-11-27,
+  el tope es la mano de obra del APU (desde `20270101008000`, 2026-11-27,
   SIN herramienta menor: el valor aprobado; `_tope_mano_obra_item`, `_tope_valor_unitario_item`; en TS
   `topeValorUnitario`), porque el ítem completo incluye materiales y
   equipos; si el APU no tiene mano de obra (2026-10-20: solo 11 de 184 ítems
@@ -3730,6 +3933,26 @@ de contratos" (pestaña `contratos.contratos`, todavía sin página).
   devuelta se corrige pasando a valores unitarios); `soloValoresUnitarios` en
   `lib/contratos.ts` y `_guardar_solicitud_contrato` lo exigen. Los contratos ya
   creados no cambian.
+- **Ítems de un suministro a valor global** (`20270101006700`, reversa en
+  `supabase/reversa/`, decisión del usuario 2026-11-25; caso: contrato de ACPM,
+  gasolina y papelería, que no son ítems del presupuesto). En Suministro e
+  instalación con "Valor global" hay una lista OPCIONAL de los ítems que se
+  pueden usar con el contrato ("Especificar ítems del contrato",
+  `ListaItemsGlobales` en el formulario): descripción obligatoria y, si se
+  conocen, unidad, cantidad y valor unitario (la gasolina puede ir sin cantidad
+  ni precio). El valor del contrato sigue siendo el global escrito a mano; lo que
+  tiene cantidad × precio no puede sumar más que ese valor
+  (`validarItemsGlobales` en TS, `_validar_items_globales` en la base). Sin lista
+  = global sin desglose. Tabla `contrato_items_globales` (se escribe solo por
+  `_guardar_solicitud_contrato`, parchado por texto: `p_datos.items_globales`;
+  se lee con `_ids_contratos_visibles()`). Solo suministro
+  (`permiteItemsGlobales`); actas (por % de avance), otrosí y Control del
+  proyecto no cambian. El detalle del contrato los muestra y la minuta de
+  suministro los pone en la tabla de especificaciones con el TOTAL = valor
+  global (`MinutaSuministro.totalEsValorGlobal`). En pantalla, "Valores
+  unitarios" se llama ahora "Valores unitarios del presupuesto"
+  (`ETIQUETA_ANEXO_TIPO`). La migración va ANTES del código (el detalle embebe
+  la tabla).
 - **Números** en formato colombiano con `leerNumero` (`lib/contratos.ts`):
   "1.250,5" = 1250,5; "38.500" = 38500; "2.5" = 2,5.
 - **Permisos**: pestaña `contratos.solicitar` (ver las del proyecto) y acción
@@ -4406,6 +4629,22 @@ rechazan. Quien la hizo la cancela mientras no haya OC vigente.
   Avisos `requisicion_espera_enviada`, `insumo_requisicion_rechazado`, `requisicion_espera_error` (también por
   correo); los de siempre de insumo aprobado/rechazado no salen para estas solicitudes.
 
+- **Lo aprobado sale de una vez** (`20270101008100`, 2026-11-28, decisión del usuario; cambia lo de arriba y el
+  "en espera" de las extraordinarias): cada vez que se aprueba un insumo nuevo (o se cambia un rechazado por uno del
+  maestro), `_enviar_requisicion_espera` crea una requisición con lo que falta por enviar (las líneas del maestro la
+  primera vez y los nuevos aprobados sin enviar) y la manda a Subgerencia (o a Gerencia, extraordinaria); lo pendiente
+  o rechazado sigue en espera y la espera queda `enviada` cuando ya no queda nada. Automático aunque, si se aprueban de
+  a uno, salgan varias requisiciones pequeñas. `requisiciones_admin_espera_nuevos.enviado_at` / `requisicion_id`;
+  `requisiciones_admin_espera.lineas` = lo del maestro que falta, `lineas_enviadas` = lo que salió, `requisicion_id` =
+  la primera. La tarjeta de la espera dice "Salió en RQ-…" por insumo y "Cancelar lo que falta" (lo que ya salió
+  sigue). Caso: la de Ricardo del 22/11 (11 de 14 aprobados) no salía en Requisiciones.
+- **Corregir una administrativa rechazada** (`20270101008200`, 2026-11-28, decisión del usuario): quien la hizo
+  también la modifica si Subgerencia la RECHAZÓ (todas sus líneas rechazadas o canceladas): botón "Corregir y
+  reenviar" del detalle; el formulario llega con los insumos rechazados y el motivo. Al guardar, las líneas vuelven a
+  pendiente (sin quién/cuándo/motivo; el rechazo queda en el historial), la requisición vuelve a por aprobar con el
+  MISMO número y Subgerencia recibe "Requisición administrativa corregida por aprobar"; se puede reenviar sin cambios.
+  El evento `modificada` lleva `reenviada`. `modificarRequisicionAdministrativa` devuelve `ResultadoAccion` (antes
+  lanzaba y en producción no se veía el motivo). Caso: RQ-001-0023.
 - **Modificar una administrativa** (`20270101005100`, 2026-11-20, decisión del usuario): quien la hizo,
   mientras Subgerencia no la haya resuelto (`modificable` en `detalle_requisicion_administrativa`). Mis
   requisiciones › Modificar abre el mismo formulario lleno (sin insumos nuevos): insumos del maestro,
@@ -5010,10 +5249,24 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101005400_unidades_requisiciones_y_oc` (otra rama, mismo número) requisiciones en la unidad de compra.
 `20270101005500` requisición extraordinaria en espera de insumos nuevos.
 `20270101005600` líneas del APU iguales aunque cambie la tilde o el superíndice.
-`20270101006500` contratar un trabajo aprobado de la mano de obra dividida aunque falten otros.
-`20270101006600` tope de los contratos de mano de obra sin la herramienta menor (va después de 006500).
+`20270101007900` contratar un trabajo aprobado de la mano de obra dividida aunque falten otros.
+`20270101008000` tope de los contratos de mano de obra sin la herramienta menor (va después de 007900).
+`20270101008100` requisición en espera de insumos nuevos: lo aprobado sale de una vez.
+`20270101008200` corregir una requisición administrativa rechazada y reenviarla a Subgerencia.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
+`20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).
+`20270101007500` contador de proyecto tipo caja_menor (faltaba en el CHECK; sin ella, enviar la legalización falla).
+`20270101007600` caja menor: Contabilidad liquida gasto por gasto y el pago del reembolso queda liquidado con la suma.
+`20270101007700` firmas en el soporte de la caja menor (`firmas_caja_menor`).
+`20270101006700` ítems opcionales de un contrato de suministro a valor global.
+`20270101006800` copia de los archivos de la app en Google Drive (nace apagada).
+`20270101006900` Drive: carpetas por semana (OC, requisiciones, pagos administrativos, actas, PSE), por proveedor (OC) y por tercero (sus documentos juntos).
+`20270101007000` Drive: Excel semanal de requisiciones por proyecto; los anexos de requisiciones ya no se copian.
+`20270101007100` documentos del contratista desde el detalle (reemplazar, agregar, quitar opcionales) y certificación bancaria solo en Terceros.
+`20270101007200` Terceros para todos (cuentas enmascaradas fuera de A&F) y acción para cambiar RUT y certificación bancaria.
+`20270101007300` permiso de ejecución de `_puede_revisar_cuentas` (lo usa la política de cuentas de terceros).
+`20270101007800` editar insumos en la Maestra: código fijo e historial de insumos.
 **Para saber cuáles faltan: correr `supabase/verificar_migraciones.sql` en el SQL
 Editor de Supabase** (solo consulta; `aplicada = true` en todas = nada pendiente).
 

@@ -21,6 +21,11 @@
 --    mano de obra pendiente que NO es un trabajo de la división.
 --
 -- Va ANTES del código. Reversa en supabase/reversa/.
+--
+-- Se aplicó en Supabase (2026-11-27) con el número 20270101006500, que en main ya
+-- usaba otra migración; se renombró a 20270101007900. Los textos que deja en las
+-- funciones siguen diciendo "(20270101006500)": así quedaron en la base y la
+-- reversa y verificar_migraciones.sql los buscan tal cual. No cambiarlos.
 
 begin;
 set local lock_timeout = '10s';

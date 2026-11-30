@@ -123,6 +123,17 @@ async function guardarSolicitud(
       // Actividades sobre el tope (obra y mano de obra): la base decide si hace
       // falta y entonces la exige (20270101004200).
       sobre_tope_justificacion: d.sobreTopeJustificacion ?? "",
+      // Lista de ítems de un suministro a valor global (20270101006700).
+      ...(d.itemsGlobales.length > 0
+        ? {
+            items_globales: d.itemsGlobales.map((i) => ({
+              descripcion: i.descripcion,
+              unidad: i.unidad ?? "",
+              cantidad: i.cantidad ?? "",
+              valor_unitario: i.valorUnitario ?? "",
+            })),
+          }
+        : {}),
     },
     p_obligaciones: d.obligaciones,
     p_entregables: d.entregables,
@@ -193,7 +204,7 @@ export async function listarItemsPresupuestoContrato(proyectoId: string): Promis
       valorTope: Number(t.valor_tope ?? 0),
       contratado: Number(t.contratado),
       disponible: Number(t.disponible),
-      // Trabajo que espera aprobación (20270101006500): se muestra en gris.
+      // Trabajo que espera aprobación (20270101007900): se muestra en gris.
       pendiente: Boolean(t.pendiente),
     })
     trabajosPorItem.set(t.presupuesto_item_id, lista)
@@ -204,7 +215,7 @@ export async function listarItemsPresupuestoContrato(proyectoId: string): Promis
       {
         pendientes: Number(p.pendientes),
         manoObra: Boolean(p.mano_obra_pendiente),
-        // Sin la columna (base sin 20270101006500) cuenta como antes: toda la mano de obra.
+        // Sin la columna (base sin 20270101007900) cuenta como antes: toda la mano de obra.
         manoObraSinDividir: p.mano_obra_pendiente_sin_dividir == null ? Boolean(p.mano_obra_pendiente) : Boolean(p.mano_obra_pendiente_sin_dividir),
       },
     ])

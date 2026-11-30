@@ -32,7 +32,7 @@ describe("motivoItemNoListo por modalidad (20270101003900)", () => {
   })
 })
 
-describe("motivoItemNoListo con la mano de obra dividida (20270101006500)", () => {
+describe("motivoItemNoListo con la mano de obra dividida (20270101007900)", () => {
   const aprobado = { categoriaId: "fab", nombre: "Fabricación", valorTope: 100, contratado: 0, disponible: 15 }
   const pendiente = { categoriaId: "", nombre: "Instalación", valorTope: 0, contratado: 0, disponible: 0, pendiente: true }
   const loseta = {

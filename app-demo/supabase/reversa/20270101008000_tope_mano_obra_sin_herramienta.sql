@@ -1,7 +1,7 @@
--- Reversa de 20270101006600_tope_mano_obra_sin_herramienta.sql: el tope de los
+-- Reversa de 20270101008000_tope_mano_obra_sin_herramienta.sql (aplicada como 20270101006600): el tope de los
 -- contratos de mano de obra vuelve a sumar la herramienta menor del APU.
 -- _trabajos_item queda como en 20270101006500 (con la mano de obra dividida
--- aunque falte aprobar un trabajo); si también se revierte 006500, correr
+-- aunque falte aprobar un trabajo); si también se revierte 007900, correr
 -- después su reversa.
 
 begin;

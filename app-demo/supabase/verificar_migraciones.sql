@@ -747,16 +747,30 @@ select * from (
          exists (select 1 from pg_trigger where tgname = 'trg_mo_categoria_borrada')
          and exists (select 1 from pg_trigger where tgname = 'trg_equipo_categoria_borrada')
   union all
-  select '20270101006500_contratar_trabajo_aprobado',
+  select '20270101007800_editar_insumo_maestra',
+         exists (select 1 from pg_trigger where tgname = 'trg_historial_insumo')
+         and exists (select 1 from pg_trigger where tgname = 'trg_insumo_codigo_fijo')
+         and exists (select 1 from pg_proc where proname = 'historial_entidad' and prosrc like '%p_tipo = ''insumo''%')
+  union all
+  select '20270101007900_contratar_trabajo_aprobado',
          exists (select 1 from pg_proc where proname = '_motivo_linea_no_lista')
          and exists (select 1 from pg_proc where proname = '_guardar_solicitud_contrato' and prosrc like '%_motivo_linea_no_lista%')
          and exists (select 1 from pg_proc where proname = 'pendientes_items_contrato'
                        and pg_get_function_result(oid) like '%mano_obra_pendiente_sin_dividir%')
   union all
-  select '20270101006600_tope_mano_obra_sin_herramienta',
+  select '20270101008000_tope_mano_obra_sin_herramienta',
          exists (select 1 from pg_proc where proname = '_tope_mano_obra_item')
          and exists (select 1 from pg_proc where proname = '_tope_valor_unitario_item' and prosrc like '%_tope_mano_obra_item%')
          and exists (select 1 from pg_proc where proname = 'items_presupuesto_para_contrato' and prosrc like '%20270101006600%')
          and exists (select 1 from pg_proc where proname = '_normalizar_actividades_otrosi' and prosrc like '%20270101006600%')
+  union all
+  select '20270101008100_requisicion_espera_envio_parcial',
+         exists (select 1 from information_schema.columns where table_name = 'requisiciones_admin_espera_nuevos' and column_name = 'enviado_at')
+         and exists (select 1 from information_schema.columns where table_name = 'requisiciones_admin_espera' and column_name = 'lineas_enviadas')
+         and exists (select 1 from pg_proc where proname = '_enviar_requisicion_espera' and prosrc like '%enviado_at%')
+  union all
+  select '20270101008200_reenviar_req_admin_rechazada',
+         exists (select 1 from pg_proc where proname = 'modificar_requisicion_administrativa' and prosrc like '%v_reenviada%')
+         and exists (select 1 from pg_proc where proname = 'detalle_requisicion_administrativa' and prosrc like '%20270101008200%')
 ) t
 order by 1;

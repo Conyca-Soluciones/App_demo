@@ -1,4 +1,4 @@
--- Reversa de 20270101006500_contratar_trabajo_aprobado.sql: vuelve a pedir que
+-- Reversa de 20270101007900_contratar_trabajo_aprobado.sql (aplicada como 20270101006500): vuelve a pedir que
 -- toda la mano de obra del ítem esté aprobada antes de contratar cualquier
 -- trabajo, y los trabajos solo existen con 2 o más categorías en el APU.
 -- Correr ANTES de volver al código anterior (el código nuevo lee las columnas

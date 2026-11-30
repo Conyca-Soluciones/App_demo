@@ -43,6 +43,10 @@ export const GRUPOS_PENDIENTES: Record<string, DefGrupo> = {
   mi_contrato_por_firmar: { titulo: "Contratos: subir la copia firmada por el contratista", accion: "Adjuntar", orden: 5.1 },
   mi_otrosi_por_firmar: { titulo: "Otrosí: subir la copia firmada por el contratista", accion: "Adjuntar", orden: 5.2 },
   mi_req_admin_rechazada: { titulo: "Mis pagos administrativos rechazados", accion: "Corregir", orden: 6 },
+  // Caja menor (20270101007400).
+  mi_caja_menor_devuelta: { titulo: "Mi caja menor devuelta", accion: "Corregir", orden: 6.2 },
+  caja_menor_por_revisar: { titulo: "Cajas menores por revisar (soportes)", accion: "Revisar", orden: 40.2 },
+  caja_menor_por_aprobar: { titulo: "Cajas menores por aprobar", accion: "Aprobar", orden: 40.3 },
   req_por_aprobar: { titulo: "Requisiciones por aprobar", accion: "Aprobar", orden: 10 },
   req_extra_por_aprobar: { titulo: "Requisiciones extraordinarias por aprobar", accion: "Aprobar", orden: 10.5 },
   req_administrativa_por_aprobar: { titulo: "Requisiciones administrativas por aprobar", accion: "Aprobar", orden: 10.6 },
@@ -65,6 +69,7 @@ export const GRUPOS_PENDIENTES: Record<string, DefGrupo> = {
   saldo_acta_por_pagar: { titulo: "Saldos de actas por pagar", accion: "Pagar saldo", orden: 40.7 },
   pago_sin_tercero: { titulo: "Pagos aprobados sin tercero o cuenta", accion: "Resolver", orden: 41 },
   cuenta_por_verificar: { titulo: "Cuentas de terceros por verificar", accion: "Verificar", orden: 42 },
+  rut_por_revisar: { titulo: "RUT de terceros por revisar", accion: "Revisar", orden: 42.5 },
   pago_observado: { titulo: "Pagos observados por Contabilidad", accion: "Responder", orden: 43 },
   pago_por_liquidar: { titulo: "Pagos por liquidar", accion: "Liquidar", orden: 44 },
   proveedor_en_revision: { titulo: "Proveedores en revisión (su tercero cambió)", accion: "Revisar", orden: 20.5 },

@@ -1,4 +1,4 @@
--- Reversa de 20270101006700_suministro_sin_planilla_ni_tarjeta.sql: el contrato
+-- Reversa de 20270101008300_suministro_sin_planilla_ni_tarjeta.sql: el contrato
 -- de suministro e instalación vuelve a exigir planilla de seguridad social y
 -- tarjeta profesional. Revertir también lib/contratos.ts.
 

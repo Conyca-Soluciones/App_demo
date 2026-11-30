@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import { createClient } from "@/lib/supabase/client"
 import { extensionArchivo, revisarArchivoTercero } from "@/lib/archivos-tercero"
 import { RutTercero } from "@/components/rut-tercero"
+import { CertificacionCuenta } from "@/components/certificacion-cuenta"
 import { BadgeCheck, Download, History, Loader2, Pencil, Plus, Trash2 } from "lucide-react"
 import { HistorialTimeline } from "@/components/historial-timeline"
 import { Badge } from "@/components/ui/badge"
@@ -22,6 +23,7 @@ import {
   eliminarTercero,
   enlaceCertificacionTercero,
   inactivarCuenta,
+  obtenerTercero,
   reactivarCuenta,
   verificarCuenta,
 } from "@/app/(app)/ayf/terceros/actions"
@@ -73,7 +75,7 @@ function Banner({ error }: { error: string | null }) {
 
 // ---------------------------------------------------------------------------
 // Nombre de una persona en 4 casillas (20270101004300): primer nombre y primer
-// apellido obligatorios. La razón social (apellidos + nombres) y el nombre para el
+// apellido obligatorios. La razón social (nombres + apellidos) y el nombre para el
 // banco los arma la base.
 // ---------------------------------------------------------------------------
 export type CasillasNombre = { primerNombre: string; segundoNombre: string; primerApellido: string; segundoApellido: string }
@@ -269,6 +271,7 @@ export function TerceroDialogo({
   bancos,
   puedeEditar,
   puedeVerificar,
+  puedeCambiarDocumentos = false,
   onCambio,
   onCerrar,
   onEliminado,
@@ -277,6 +280,8 @@ export function TerceroDialogo({
   bancos: Banco[]
   puedeEditar: boolean
   puedeVerificar: boolean
+  /** Acción "Cambiar RUT y certificación bancaria" (20270101007200). */
+  puedeCambiarDocumentos?: boolean
   onCambio: (t: Tercero) => void
   onCerrar: () => void
   /** Se eliminó el tercero (20270101006200): la lista lo quita. */
@@ -292,6 +297,7 @@ export function TerceroDialogo({
             bancos={bancos}
             puedeEditar={puedeEditar}
             puedeVerificar={puedeVerificar}
+            puedeCambiarDocumentos={puedeCambiarDocumentos}
             onCambio={onCambio}
             onEliminado={(id) => {
               onEliminado?.(id)
@@ -309,6 +315,7 @@ function ContenidoTercero({
   bancos,
   puedeEditar,
   puedeVerificar,
+  puedeCambiarDocumentos,
   onCambio,
   onEliminado,
 }: {
@@ -316,9 +323,12 @@ function ContenidoTercero({
   bancos: Banco[]
   puedeEditar: boolean
   puedeVerificar: boolean
+  puedeCambiarDocumentos: boolean
   onCambio: (t: Tercero) => void
   onEliminado: (id: string) => void
 }) {
+  const esAyf = puedeEditar || puedeVerificar
+  const puedeDocumentos = esAyf || puedeCambiarDocumentos
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -430,6 +440,17 @@ function ContenidoTercero({
   const dvCalculado = esNit && datos.numeroDocumento ? String(calcularDvNit(datos.numeroDocumento)) : ""
 
   function guardarDatos() {
+    // De NIT a persona: el nombre va en casillas y hay que escribirlo (antes salía "React error #441").
+    if (!esNit && tercero.tipoDocumento === "NIT") {
+      const faltan: Record<string, string> = {}
+      if (!datos.primerNombre.trim()) faltan.primerNombre = "Escribe el primer nombre."
+      if (!datos.primerApellido.trim()) faltan.primerApellido = "Escribe el primer apellido."
+      if (Object.keys(faltan).length > 0) {
+        setErroresDatos(faltan)
+        setError(`Al cambiar a ${datos.tipoDocumento} hay que escribir el nombre de la persona: falta ${Object.values(faltan).map((t) => t.replace("Escribe el ", "").replace(".", "")).join(" y ")}.`)
+        return
+      }
+    }
     if (
       documentoCambio &&
       !window.confirm(
@@ -441,7 +462,11 @@ function ContenidoTercero({
     )
       return
     setErroresDatos({})
-    void ejecutar(() => actualizarTercero(tercero.id, { ...datos, dv: dvCalculado }), "Datos guardados.")
+    void ejecutar(async () => {
+      const r = await actualizarTercero(tercero.id, { ...datos, dv: dvCalculado })
+      if (!r.ok) throw new Error(r.error)
+      return r.valor
+    }, "Datos guardados.")
   }
 
   const [eliminando, setEliminando] = useState(false)
@@ -451,7 +476,8 @@ function ContenidoTercero({
     setError(null)
     setAviso(null)
     try {
-      await eliminarTercero(tercero.id)
+      const r = await eliminarTercero(tercero.id)
+      if (!r.ok) throw new Error(r.error)
       onEliminado(tercero.id)
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo eliminar el tercero.")
@@ -557,8 +583,11 @@ function ContenidoTercero({
         <RutTercero
           terceroId={tercero.id}
           nombreArchivo={tercero.rutNombre}
-          puedeSubir={puedeEditar || puedeVerificar}
-          onCambio={(nombre) => onCambio({ ...tercero, rutNombre: nombre })}
+          puedeSubir={puedeDocumentos}
+          porRevisar={tercero.rutPorRevisar}
+          puedeMarcarRevisado={esAyf}
+          onCambio={(nombre) => onCambio({ ...tercero, rutNombre: nombre, rutPorRevisar: !esAyf })}
+          onRevisado={() => onCambio({ ...tercero, rutPorRevisar: false })}
         />
       </section>
 
@@ -627,6 +656,14 @@ function ContenidoTercero({
                     </div>
                     <div className="font-mono text-sm">{c.numeroCuenta}</div>
                     {c.etiqueta && <div className="text-xs text-muted-foreground">{c.etiqueta}</div>}
+                    <div className="pt-1.5">
+                      <CertificacionCuenta
+                        cuenta={c}
+                        puedeCambiar={puedeDocumentos}
+                        verifica={puedeVerificar}
+                        onGuardada={(mensaje) => void ejecutar(() => obtenerTercero(tercero.id), mensaje)}
+                      />
+                    </div>
                     {c.estado === "ACTIVO" && c.verificadaPor && (
                       <div className="text-xs text-muted-foreground">
                         Verificada por {c.verificadaPor}

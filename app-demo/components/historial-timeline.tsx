@@ -224,6 +224,12 @@ const EVENTOS_PRESUPUESTO: Record<string, DefEvento> = {
   decisiones_reutilizadas: { etiqueta: "Versión nueva con lo decidido en la anterior", tono: "aviso" },
 }
 
+// Maestra de insumos (20270101007800).
+const EVENTOS_INSUMO: Record<string, DefEvento> = {
+  creado: { etiqueta: "Insumo creado en el maestro", tono: "neutro" },
+  editado: { etiqueta: "Insumo editado", tono: "aviso" },
+}
+
 const EVENTOS_ROL: Record<string, DefEvento> = {
   creado: { etiqueta: "Rol creado", tono: "neutro" },
   renombrado: { etiqueta: "Rol renombrado", tono: "aviso" },
@@ -274,6 +280,7 @@ const EVENTOS_POR_TIPO: Partial<Record<TipoHistorial, Record<string, DefEvento>>
   presupuesto: EVENTOS_PRESUPUESTO,
   rol: EVENTOS_ROL,
   usuario: EVENTOS_USUARIO,
+  insumo: EVENTOS_INSUMO,
 }
 
 // Nombre de cada tipo (para la pantalla de Auditoría).
@@ -297,6 +304,7 @@ export const NOMBRE_TIPO_HISTORIAL: Record<TipoHistorial, string> = {
   presupuesto: "Presupuesto",
   rol: "Rol",
   usuario: "Usuario",
+  insumo: "Insumo",
 }
 
 // "Pestaña: Entradas" / "Acción: Gestionar bodega" desde 'tab.x' / 'accion.x'.
@@ -326,6 +334,15 @@ const NOMBRE_CAMPO: Record<string, string> = {
   nombres: "Nombres",
   apellidos: "Apellidos",
   observaciones: "Observaciones",
+  // maestra de insumos
+  descripcion: "Nombre",
+  tipo: "Tipo",
+  u_m: "Unidad",
+  agrupacion: "Agrupación",
+  vr_unitario: "Valor unitario (sin IVA)",
+  iva_porcentaje: "IVA %",
+  excluye_iva: "Excluye IVA",
+  iva_descontable: "IVA descontable",
 }
 
 
@@ -460,6 +477,7 @@ export function detalleEvento(e: EventoHistorial, tipo: TipoHistorial): string[]
     return []
   }
   if ((tipo === "proveedor" || tipo === "contratista") && e.evento === "en_revision") return lineasCambios(d.cambios)
+  if (tipo === "insumo" && e.evento === "editado") return lineasCambios(d.cambios)
   if (tipo === "proveedor") {
     if (e.evento === "editado") return lineasCambios(d.cambios)
     return []
@@ -568,9 +586,13 @@ export function detalleEvento(e: EventoHistorial, tipo: TipoHistorial): string[]
     if (e.evento === "rechazado_por_compras" && d.insumo) return [String(d.insumo)]
     if (e.evento === "modificada") {
       const lineas: string[] = []
-      for (const x of d.agregados ?? []) lineas.push(`Agregó: ${x.insumo} (${x.cantidad}) · ítem ${x.item}`)
-      for (const x of d.quitados ?? []) lineas.push(`Quitó: ${x.insumo} (${x.cantidad}) · ítem ${x.item}`)
-      for (const x of d.cambios ?? []) lineas.push(`${x.insumo} · ítem ${x.item}: cantidad ${x.de} → ${x.a}`)
+      // Rechazada, corregida y enviada otra vez (20270101008200).
+      if (d.reenviada) lineas.push("Corregida después del rechazo y enviada otra vez a aprobación")
+      // Las administrativas no tienen ítem.
+      const item = (x: { item?: string }) => (x.item ? ` · ítem ${x.item}` : "")
+      for (const x of d.agregados ?? []) lineas.push(`Agregó: ${x.insumo} (${x.cantidad})${item(x)}`)
+      for (const x of d.quitados ?? []) lineas.push(`Quitó: ${x.insumo} (${x.cantidad})${item(x)}`)
+      for (const x of d.cambios ?? []) lineas.push(`${x.insumo}${item(x)}: cantidad ${x.de} → ${x.a}`)
       if (d.antes && d.despues) {
         for (const c of CAMPOS_PEDIDO.filter((c) => c.clave !== "cantidad")) {
           if (d.antes[c.clave] !== d.despues[c.clave]) {
