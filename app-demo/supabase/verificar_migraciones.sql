@@ -779,5 +779,11 @@ select * from (
   union all
   select '20270101008400_pendiente_conversion_por_insumo',
          exists (select 1 from pg_proc where proname = '_pendientes_de' and prosrc like '%revisar=1&convertir=%')
+  union all
+  select '20270101008500_nomina_pagos_administrativos',
+         exists (select 1 from pg_proc where proname = 'crear_nomina_admin')
+         and exists (select 1 from pg_proc where proname = '_guardar_requisicion_admin' and prosrc like '%_validar_soporte_nomina%')
+         and exists (select 1 from pg_proc where proname = 'listar_requisiciones_admin'
+                       and pg_get_function_identity_arguments(oid) like '%p_tipos text[]%')
 ) t
 order by 1;

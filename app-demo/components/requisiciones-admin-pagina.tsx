@@ -19,11 +19,14 @@ import { formatearFechaHora } from "@/lib/fechas"
 import {
   ETIQUETA_ESTADO_REQ_ADMIN,
   ETIQUETA_METODO_REQ_ADMIN,
+  ETIQUETA_TIPO_CUADRO_REQ_ADMIN,
   itemFormDesdeDetalle,
   type EstadoReqAdmin,
   type OpcionesReqAdmin,
   type RequisicionAdminDetalle,
   type RequisicionAdminFila,
+  type TipoCuadroReqAdmin,
+  type TipoFormReqAdmin,
   etiquetaCuadroPa,
 } from "@/lib/requisiciones-admin"
 import {
@@ -39,9 +42,24 @@ const ESTADOS: EstadoReqAdmin[] = ["por_aprobar", "rechazada", "aprobada", "canc
 
 // Requisiciones administrativas: realizar una (o corregirla) y consultar las
 // mías. ?ver=<id> abre una (aviso de la campanita o Mis pendientes).
-// Tipo de pago administrativo (20270101007400): el cuadro de pagos de siempre o
-// la caja menor. Después vendrán otros (reembolso...).
-type TipoPagoAdmin = "cuadro" | "caja_menor"
+// Tipo de pago administrativo (20270101007400): el cuadro de pagos de siempre,
+// la nómina (20270101008500) o la caja menor. Después vendrán otros (reembolso...).
+type TipoPagoAdmin = TipoFormReqAdmin | "caja_menor"
+
+// Los tipos de cuadro que lista cada pestaña: el cuadro sigue mostrando también
+// los reembolsos de caja menor (como antes); la nómina, solo las nóminas.
+const TIPOS_LISTA: Record<TipoFormReqAdmin, TipoCuadroReqAdmin[]> = {
+  cuadro: ["cuadro", "caja_menor"],
+  nomina: ["nomina"],
+}
+
+const edicionDesdeDetalle = (d: RequisicionAdminDetalle): EdicionReqAdmin => ({
+  id: d.id,
+  numero: d.numero,
+  codigos: d.codigos,
+  rechazada: d.estado === "rechazada",
+  items: d.items.map(itemFormDesdeDetalle),
+})
 
 export function RequisicionesAdminPagina({
   verInicial,
@@ -51,6 +69,15 @@ export function RequisicionesAdminPagina({
   cajaMenorInicial?: string | null
 }) {
   const [tipo, setTipo] = useState<TipoPagoAdmin>(cajaMenorInicial ? "caja_menor" : "cuadro")
+  // ?ver=<id> se abre una sola vez (en la pestaña del cuadro; la base da el detalle de cualquier tipo).
+  const [ver, setVer] = useState<string | null>(verInicial)
+  // Corregir una nómina abierta desde la pestaña del cuadro (o al revés): se cambia de pestaña.
+  const [edicionPendiente, setEdicionPendiente] = useState<EdicionReqAdmin | null>(null)
+  function cambiarTipo(t: TipoPagoAdmin) {
+    setTipo(t)
+    setVer(null)
+    setEdicionPendiente(null)
+  }
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -58,6 +85,7 @@ export function RequisicionesAdminPagina({
         {(
           [
             { valor: "cuadro", etiqueta: "Cuadro de pagos" },
+            { valor: "nomina", etiqueta: "Nómina" },
             { valor: "caja_menor", etiqueta: "Caja menor" },
           ] as const
         ).map((t) => (
@@ -66,24 +94,49 @@ export function RequisicionesAdminPagina({
             type="button"
             size="sm"
             variant={tipo === t.valor ? "default" : "outline"}
-            onClick={() => setTipo(t.valor)}
+            onClick={() => cambiarTipo(t.valor)}
           >
             {t.etiqueta}
           </Button>
         ))}
       </div>
       <div className="min-h-0 flex-1">
-        {tipo === "caja_menor" ? <CajaMenorResponsable abrir={cajaMenorInicial} /> : <CuadroDePagos verInicial={verInicial} />}
+        {tipo === "caja_menor" ? (
+          <CajaMenorResponsable abrir={cajaMenorInicial} />
+        ) : (
+          <CuadroDePagos
+            key={tipo}
+            tipo={tipo}
+            verInicial={tipo === "cuadro" ? ver : null}
+            edicionInicial={edicionPendiente}
+            onEditarEnOtroTipo={(t, e) => {
+              setVer(null)
+              setTipo(t)
+              setEdicionPendiente(e)
+            }}
+          />
+        )}
       </div>
     </div>
   )
 }
 
-function CuadroDePagos({ verInicial }: { verInicial: string | null }) {
+function CuadroDePagos({
+  tipo,
+  verInicial,
+  edicionInicial,
+  onEditarEnOtroTipo,
+}: {
+  tipo: TipoFormReqAdmin
+  verInicial: string | null
+  edicionInicial: EdicionReqAdmin | null
+  onEditarEnOtroTipo: (tipo: TipoFormReqAdmin, edicion: EdicionReqAdmin) => void
+}) {
+  const nomina = tipo === "nomina"
   const [pestana, setPestana] = useState<Pestana>(verInicial ? "mias" : "nueva")
   const [opciones, setOpciones] = useState<OpcionesReqAdmin | null>(null)
   const [errorOpciones, setErrorOpciones] = useState<string | null>(null)
-  const [edicion, setEdicion] = useState<EdicionReqAdmin | null>(null)
+  const [edicion, setEdicion] = useState<EdicionReqAdmin | null>(edicionInicial)
   // Cambia al enviar: el formulario vuelve a empezar y la lista se recarga.
   const [version, setVersion] = useState(0)
   const [verId, setVerId] = useState<string | null>(verInicial)
@@ -99,13 +152,12 @@ function CuadroDePagos({ verInicial }: { verInicial: string | null }) {
   }, [])
 
   function editar(d: RequisicionAdminDetalle) {
-    setEdicion({
-      id: d.id,
-      numero: d.numero,
-      codigos: d.codigos,
-      rechazada: d.estado === "rechazada",
-      items: d.items.map(itemFormDesdeDetalle),
-    })
+    // Una nómina se corrige con el formulario de nómina (y un cuadro, con el del cuadro).
+    if ((d.tipo === "nomina" || d.tipo === "cuadro") && d.tipo !== tipo) {
+      onEditarEnOtroTipo(d.tipo, edicionDesdeDetalle(d))
+      return
+    }
+    setEdicion(edicionDesdeDetalle(d))
     setVerId(null)
     setPestana("nueva")
   }
@@ -122,8 +174,11 @@ function CuadroDePagos({ verInicial }: { verInicial: string | null }) {
       <div className="flex gap-1.5 border-b">
         {(
           [
-            { valor: "nueva", etiqueta: edicion ? `Corregir ${etiquetaCuadroPa(edicion)}` : "Realizar pago administrativo" },
-            { valor: "mias", etiqueta: "Mis pagos administrativos" },
+            {
+              valor: "nueva",
+              etiqueta: edicion ? `Corregir ${etiquetaCuadroPa(edicion)}` : nomina ? "Realizar nómina" : "Realizar pago administrativo",
+            },
+            { valor: "mias", etiqueta: nomina ? "Mis nóminas" : "Mis pagos administrativos" },
           ] as const
         ).map((p) => (
           <button
@@ -151,13 +206,14 @@ function CuadroDePagos({ verInicial }: { verInicial: string | null }) {
             <RequisicionAdminForm
               key={`${edicion?.id ?? "nueva"}-${version}`}
               opciones={opciones}
+              tipo={tipo}
               edicion={edicion}
               onEnviada={alEnviar}
               onCancelarEdicion={() => setEdicion(null)}
             />
           )
         ) : (
-          <MisRequisicionesAdmin key={version} verId={verId} onCerrarVer={() => setVerId(null)} onVer={setVerId} onEditar={editar} />
+          <MisRequisicionesAdmin key={version} tipo={tipo} verId={verId} onCerrarVer={() => setVerId(null)} onVer={setVerId} onEditar={editar} />
         )}
       </div>
     </div>
@@ -165,11 +221,13 @@ function CuadroDePagos({ verInicial }: { verInicial: string | null }) {
 }
 
 function MisRequisicionesAdmin({
+  tipo,
   verId,
   onVer,
   onCerrarVer,
   onEditar,
 }: {
+  tipo: TipoFormReqAdmin
   verId: string | null
   onVer: (id: string) => void
   onCerrarVer: () => void
@@ -183,18 +241,19 @@ function MisRequisicionesAdmin({
   const [estado, setEstado] = useState<EstadoReqAdmin | "todas">("todas")
   const [numero, setNumero] = useState("")
   const [ultimos, setUltimos] = useState<{ estado?: EstadoReqAdmin; numero?: number; codigo?: string }>({})
+  const nomina = tipo === "nomina"
 
   function cargar(filtros = ultimos, pag = pagina) {
     setUltimos(filtros)
     setCargando(true)
     setError(null)
-    listarMisRequisicionesAdmin(filtros, pag)
+    listarMisRequisicionesAdmin({ ...filtros, tipos: TIPOS_LISTA[tipo] }, pag)
       .then((r: { filas: RequisicionAdminFila[]; hayMas: boolean }) => {
         setFilas(r.filas)
         setPagina(pag)
         setHayMas(r.hayMas)
       })
-      .catch((e) => setError(e instanceof Error ? e.message : "No se pudieron cargar los pagos administrativos."))
+      .catch((e) => setError(e instanceof Error ? e.message : `No se pudieron cargar ${nomina ? "las nóminas" : "los pagos administrativos"}.`))
       .finally(() => setCargando(false))
   }
 
@@ -216,6 +275,9 @@ function MisRequisicionesAdmin({
 
   const columnas: ColumnaExcel<RequisicionAdminFila>[] = [
     { clave: "numero", titulo: "Código", ancho: 190, fija: true, texto: (r) => etiquetaCuadroPa(r), claseCelda: "tabular-nums" },
+    ...(nomina
+      ? []
+      : [{ clave: "tipo", titulo: "Tipo", ancho: 140, texto: (r: RequisicionAdminFila) => ETIQUETA_TIPO_CUADRO_REQ_ADMIN[r.tipo] }]),
     { clave: "metodo", titulo: "Método", ancho: 120, texto: (r) => ETIQUETA_METODO_REQ_ADMIN[r.metodo] },
     { clave: "empresas", titulo: "Grupo empresarial", ancho: 240, flexible: true, texto: (r) => r.empresas ?? "" },
     { clave: "items", titulo: "Ítems", ancho: 70, alinear: "center", texto: (r) => String(r.nItems) },
@@ -287,7 +349,7 @@ function MisRequisicionesAdmin({
         {error && <p className="rounded-md border border-destructive/50 bg-destructive/10 px-4 py-2 text-sm text-destructive">{error}</p>}
         {filas === null && !cargando ? (
           <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed p-12 text-center text-muted-foreground">
-            Presiona Consultar para ver tus pagos administrativos.
+            Presiona Consultar para ver tus {nomina ? "nóminas" : "pagos administrativos"}.
           </div>
         ) : filas === null ? (
           <div className="flex flex-1 items-center justify-center text-muted-foreground">
@@ -295,7 +357,7 @@ function MisRequisicionesAdmin({
           </div>
         ) : filas.length === 0 ? (
           <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed p-12 text-center text-muted-foreground">
-            Ningún pago administrativo coincide con los filtros.
+            {nomina ? "Ninguna nómina coincide" : "Ningún pago administrativo coincide"} con los filtros.
           </div>
         ) : (
           <TablaExcel dosLineas
@@ -304,7 +366,7 @@ function MisRequisicionesAdmin({
             claveFila={(r) => r.id}
             onDobleClickFila={(r) => onVer(r.id)}
             tarjeta={{
-              titulo: (r) => `Pago administrativo ${etiquetaCuadroPa(r)}`,
+              titulo: (r) => `${r.tipo === "nomina" ? "Nómina" : "Pago administrativo"} ${etiquetaCuadroPa(r)}`,
               subtitulo: (r) => `${ETIQUETA_METODO_REQ_ADMIN[r.metodo]} · ${r.nItems} ítem(s)`,
               esquina: (r) => <EtiquetaEstadoReqAdmin estado={r.estado} />,
               campos: ["total", "empresas", "enviada", "acciones"],
@@ -380,7 +442,9 @@ function VerRequisicionAdmin({
     <Dialog open onOpenChange={(a) => !a && onCerrar()}>
       <DialogContent className="max-h-[94svh] w-[calc(100vw-1rem)] max-w-6xl overflow-y-auto sm:max-w-6xl">
         <DialogHeader>
-          <DialogTitle>Pago administrativo {d ? etiquetaCuadroPa(d) : ""}</DialogTitle>
+          <DialogTitle>
+            {d?.tipo === "nomina" ? "Nómina" : "Pago administrativo"} {d ? etiquetaCuadroPa(d) : ""}
+          </DialogTitle>
           <DialogDescription>Formato GF-F-018 · Relación de pagos</DialogDescription>
         </DialogHeader>
         {!actual ? (

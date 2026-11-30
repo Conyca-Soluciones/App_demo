@@ -12,7 +12,7 @@ export default async function PagosAdministrativosPage({
 }) {
   const { ver, caja_menor } = await searchParams
   return (
-    <MarcoPagina titulo="Pagos administrativos" subtitulo="Cuadro de pagos (GF-F-018) o caja menor; pasan a Gerencia, Aprobación de pagos">
+    <MarcoPagina titulo="Pagos administrativos" subtitulo="Cuadro de pagos (GF-F-018), nómina o caja menor; pasan a Gerencia, Aprobación de pagos">
       <RequisicionesAdminPagina verInicial={ver ?? null} cajaMenorInicial={caja_menor ?? null} />
     </MarcoPagina>
   )

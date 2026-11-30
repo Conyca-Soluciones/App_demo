@@ -24,6 +24,7 @@ export function CampoSoporte<T extends string>({
   onError,
   disabled,
   actual,
+  onQuitarActual,
 }: {
   etiqueta: string
   obligatorio?: boolean
@@ -37,6 +38,8 @@ export function CampoSoporte<T extends string>({
   disabled?: boolean
   // Archivo ya guardado (al editar): se muestra si no se eligió otro.
   actual?: { nombreArchivo: string; onVer?: () => void } | null
+  // Solo si el soporte es opcional: quita el ya guardado.
+  onQuitarActual?: () => void
 }) {
   const id = useId()
   return (
@@ -79,6 +82,11 @@ export function CampoSoporte<T extends string>({
             {actual.onVer && (
               <Button type="button" size="sm" variant="ghost" className="h-7" onClick={actual.onVer}>
                 Ver
+              </Button>
+            )}
+            {onQuitarActual && (
+              <Button type="button" size="icon" variant="ghost" className="h-7 w-7" disabled={disabled} onClick={onQuitarActual} aria-label="Quitar el soporte">
+                <Trash2 className="h-4 w-4" />
               </Button>
             )}
           </div>

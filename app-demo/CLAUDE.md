@@ -1565,6 +1565,31 @@ avisan, nada bloquea; sin recordatorio del corte del 27; las devoluciones vuelve
 - Pendiente (no se hizo): arqueos, retenciones (las sigue haciendo Contabilidad al liquidar), que los gastos sumen
   por proyecto en Control del proyecto, y otros tipos de pago administrativo (reembolso ordinario).
 
+## Nómina en Pagos administrativos (2026-11-30)
+
+`20270101008500_nomina_pagos_administrativos.sql` (reversa en `supabase/reversa/`). Decisiones de la usuaria:
+tercer tipo del selector "Tipo de pago" de `/ayf/pagos-administrativos` (Cuadro de pagos | Nómina | Caja menor).
+- Es un **cuadro de pagos** con `requisiciones_admin.tipo = 'nomina'`: mismos ítems (`requisicion_admin_items`),
+  código PA, envío a Gerencia, aprobación completa en Aprobación de pagos, consolidados y desglose; se modifica,
+  corrige y cancela con `modificar_requisicion_admin` / `cancelar_requisicion_admin` (la base lee el tipo).
+  Se crea con `crear_nomina_admin(items)` (acción `crearNominaAdmin`).
+- Cada ítem: proyecto y grupo empresarial (como el cuadro), **persona que factura** de Terceros (botón "Crear
+  tercero", `NuevoTerceroDialogo`), titular y cuenta de Terceros. **Solo transferencia**: EFECTIVO se dejó para
+  después (decisión de la usuaria, 2026-11-30) y PSE no aplica (`_guardar_requisicion_admin` lo rechaza).
+- **Concepto** editable; la app propone "Nómina - dd/mm/aaaa" con el día de Colombia (`conceptoNomina`,
+  `itemVacioNomina` en `lib/requisiciones-admin.ts`).
+- **Soporte opcional** (`_validar_soporte_nomina`; en el cuadro sigue obligatorio): Soporte de nómina (planilla o
+  desprendible, `soporte_tipo = 'nomina'`), factura o cuenta de cobro. `CampoSoporte` tiene `onQuitarActual` para
+  quitar el ya guardado.
+- Mismo formulario y diálogo del cuadro con `tipo="nomina"` (`RequisicionAdminForm`, `ItemRequisicionAdminDialog`,
+  `validarItemReqAdmin(item, tipo)`); sin Excel de PSE. Avisos de aprobada/rechazada igual que el cuadro.
+- `listar_requisiciones_admin` tiene `p_tipos` (otra firma, la de antes se borró) y devuelve `tipo`: la pestaña del
+  cuadro lista cuadros y reembolsos de caja menor (como antes) con columna Tipo; la de nómina, solo nóminas. Un
+  `?ver=` de una nómina se abre en la pestaña del cuadro y "Corregir" pasa a la pestaña Nómina.
+- Si se agrega EFECTIVO: el pago no lleva cuenta, así que hay que tocar `_pago_novedad`, `enviar_pagos_a_liquidar`
+  (salta pagos sin cuenta salvo PSE), `pago_es_pse` / `fuera_dispersor` (Realizar Pagos › Otros pagos pendientes) y
+  `marcar_pagos_pagados`.
+
 ## Balances (A&F, 2026-11-12)
 
 `20270101001200_balances.sql` (reversa en `supabase/reversa/`; solo agrega, más un parche a
@@ -5253,6 +5278,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101008000` tope de los contratos de mano de obra sin la herramienta menor (va después de 007900).
 `20270101008100` requisición en espera de insumos nuevos: lo aprobado sale de una vez.
 `20270101008200` corregir una requisición administrativa rechazada y reenviarla a Subgerencia.
+`20270101008500` nómina en pagos administrativos (tipo `nomina`, soporte opcional).
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

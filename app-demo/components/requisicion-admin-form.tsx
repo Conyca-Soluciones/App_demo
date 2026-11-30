@@ -18,6 +18,7 @@ import {
   descuentosItem,
   etiquetaProyecto,
   itemVacio,
+  itemVacioNomina,
   metodoDelCuadro,
   totalItem,
   totalItems,
@@ -25,9 +26,10 @@ import {
   valorItem,
   type ItemFormReqAdmin,
   type OpcionesReqAdmin,
+  type TipoFormReqAdmin,
   etiquetaCuadroPa,
 } from "@/lib/requisiciones-admin"
-import { crearRequisicionAdmin, modificarRequisicionAdmin } from "@/app/(app)/ayf/pagos-administrativos/actions"
+import { crearNominaAdmin, crearRequisicionAdmin, modificarRequisicionAdmin } from "@/app/(app)/ayf/pagos-administrativos/actions"
 import { createClient } from "@/lib/supabase/client"
 import { rutaSoporte } from "@/lib/soportes"
 
@@ -42,17 +44,23 @@ export type EdicionReqAdmin = {
 // Formulario de un cuadro de pagos administrativos (formato GF-F-018): ítems
 // (máximo 50), cada uno por transferencia o PSE. Los de PSE también se pueden
 // subir con la plantilla de Excel.
+// Con tipo "nomina" (20270101008500) es una nómina: solo transferencia, soporte
+// opcional, concepto propuesto ("Nómina - dd/mm/aaaa") y sin Excel de PSE.
 export function RequisicionAdminForm({
   opciones,
   edicion,
   onEnviada,
   onCancelarEdicion,
+  tipo = "cuadro",
 }: {
   opciones: OpcionesReqAdmin
   edicion?: EdicionReqAdmin | null
   onEnviada: (id: string) => void
   onCancelarEdicion?: () => void
+  tipo?: TipoFormReqAdmin
 }) {
+  const nomina = tipo === "nomina"
+  const nombreCuadro = nomina ? "la nómina" : "el cuadro de pagos"
   const [verExcel, setVerExcel] = useState(false)
   const [items, setItems] = useState<ItemFormReqAdmin[]>(edicion?.items ?? [])
   // Ítem abierto en el diálogo: su posición, o -1 para uno nuevo.
@@ -76,7 +84,7 @@ export function RequisicionAdminForm({
     setItems((lista) => lista.map((it) => ({ ...it, proyectoId: p.id, empresaId: p.empresaId || it.empresaId })))
   }
   function itemNuevo(): ItemFormReqAdmin {
-    const it = itemVacio()
+    const it = nomina ? itemVacioNomina() : itemVacio()
     const p = mismoProyecto ? opciones.proyectos.find((x) => x.id === proyectoComun) : undefined
     return p ? { ...it, proyectoId: p.id, empresaId: p.empresaId ?? "" } : it
   }
@@ -86,7 +94,7 @@ export function RequisicionAdminForm({
 
   const total = totalItems(items)
   const lleno = items.length >= MAX_ITEMS_REQ_ADMIN
-  const errores = validarRequisicionAdmin(items)
+  const errores = validarRequisicionAdmin(items, tipo)
   const erroresPorIndice = new Map(errores.filter((e) => e.indice >= 0).map((e) => [e.indice, e.mensaje]))
 
   function guardarItem(item: ItemFormReqAdmin) {
@@ -174,15 +182,15 @@ export function RequisicionAdminForm({
     try {
       const listos = await itemsConSoportes(subidas)
       if (edicion) {
-        await modificarRequisicionAdmin(edicion.id, listos)
+        await modificarRequisicionAdmin(edicion.id, listos, tipo)
         onEnviada(edicion.id)
       } else {
-        onEnviada(await crearRequisicionAdmin(listos))
+        onEnviada(await (nomina ? crearNominaAdmin(listos) : crearRequisicionAdmin(listos)))
       }
     } catch (e) {
       // Lo que se alcanzó a subir no quedó en ningún ítem: se borra.
       if (subidas.length > 0) await createClient().storage.from("requisiciones_admin").remove(subidas)
-      setError(e instanceof Error ? e.message : "No se pudo enviar el cuadro de pagos.")
+      setError(e instanceof Error ? e.message : `No se pudo enviar ${nombreCuadro}.`)
     } finally {
       setEnviando(false)
       setConfirmar(false)
@@ -212,7 +220,7 @@ export function RequisicionAdminForm({
             observaciones: it.observaciones || null,
             soporte: it.archivoSoporte ? { nombre: it.archivoSoporte.name } : it.soporte ? { nombre: it.soporte.nombre } : null,
           }
-        }),
+        }, { nomina }),
         {
           clave: "acciones",
           titulo: "Acciones",
@@ -249,7 +257,7 @@ export function RequisicionAdminForm({
       {edicion && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           <span>
-            {edicion.rechazada ? "Corrigiendo" : "Modificando"} el pago administrativo {etiquetaCuadroPa(edicion)}. Al enviarlo vuelve a Gerencia con
+            {edicion.rechazada ? "Corrigiendo" : "Modificando"} {nomina ? "la nómina" : "el pago administrativo"} {etiquetaCuadroPa(edicion)}. Al enviarlo vuelve a Gerencia con
             los mismos códigos; sus pagos por aprobar se reemplazan por los nuevos.
           </span>
           {onCancelarEdicion && (
@@ -303,12 +311,14 @@ export function RequisicionAdminForm({
                 ({items.length} de {MAX_ITEMS_REQ_ADMIN})
               </span>
             </p>
-            <Button size="sm" variant="outline" onClick={() => setVerExcel((v) => !v)}>
-              <FileSpreadsheet className="size-4" /> {verExcel ? "Ocultar Excel" : "Subir Excel de pagos PSE"}
-            </Button>
+            {!nomina && (
+              <Button size="sm" variant="outline" onClick={() => setVerExcel((v) => !v)}>
+                <FileSpreadsheet className="size-4" /> {verExcel ? "Ocultar Excel" : "Subir Excel de pagos PSE"}
+              </Button>
+            )}
           </div>
 
-          {verExcel && (
+          {verExcel && !nomina && (
             <div className="space-y-2 rounded-lg border border-dashed p-3">
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
                 <FileSpreadsheet className="size-4" />
@@ -357,7 +367,7 @@ export function RequisicionAdminForm({
               tituloFila="Doble clic para editar"
               claseAltoMax="max-h-[55svh]"
               tarjeta={{
-                titulo: (f) => `${f.indice + 1}. ${f.item.facturaNombre || "Sin empresa que factura"}`,
+                titulo: (f) => `${f.indice + 1}. ${f.item.facturaNombre || (nomina ? "Sin persona que factura" : "Sin empresa que factura")}`,
                 subtitulo: (f) => f.item.concepto,
                 esquina: (f) => <span className="text-sm font-medium tabular-nums">{formatoMoneda(totalItem(f.item) ?? 0)}</span>,
                 campos: ["metodo", "empresa", "titular", "banco", "numeroCuenta", "proyecto", "acciones"],
@@ -377,7 +387,11 @@ export function RequisicionAdminForm({
               Total: <span className="text-base font-semibold tabular-nums">{formatoMoneda(total)}</span>
             </p>
           </div>
-          {lleno && <p className="text-xs text-muted-foreground">Llegaste al máximo de {MAX_ITEMS_REQ_ADMIN} ítems por cuadro.</p>}
+          {lleno && (
+            <p className="text-xs text-muted-foreground">
+              Llegaste al máximo de {MAX_ITEMS_REQ_ADMIN} ítems por {nomina ? "nómina" : "cuadro"}.
+            </p>
+          )}
         </section>
 
       {error && <p className="rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
@@ -408,13 +422,14 @@ export function RequisicionAdminForm({
           numero={editando.indice < 0 ? items.length + 1 : editando.indice + 1}
           onGuardar={guardarItem}
           onCerrar={() => setEditando(null)}
+          tipo={tipo}
         />
       )}
 
       <Dialog open={confirmar} onOpenChange={(a) => !a && !enviando && setConfirmar(false)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>¿Enviar el cuadro de pagos a Gerencia?</DialogTitle>
+            <DialogTitle>¿Enviar {nombreCuadro} a Gerencia?</DialogTitle>
             <DialogDescription>
               {items.length > 0 ? ETIQUETA_METODO_REQ_ADMIN[metodoDelCuadro(items)] : ""} · {items.length} {items.length === 1 ? "ítem" : "ítems"} ·{" "}
               {formatoMoneda(total)}. Pasa a Aprobación de pagos (Gerencia), que lo aprueba o rechaza completo.

@@ -13,6 +13,7 @@ import {
   CLASE_ESTADO_REQ_ADMIN,
   ETIQUETA_ESTADO_REQ_ADMIN,
   ETIQUETA_METODO_REQ_ADMIN,
+  ETIQUETA_TIPO_CUADRO_REQ_ADMIN,
   type EstadoReqAdmin,
   type ItemReqAdmin,
   type MetodoReqAdmin,
@@ -55,7 +56,9 @@ export function columnasItemsReqAdmin<T>(
     codigo?: string | null
     // Factura o cuenta de cobro del ítem; con `ver`, se abre.
     soporte?: { nombre: string; ver?: () => void } | null
-  }
+  },
+  // Nómina (20270101008500): quien factura es una persona.
+  { nomina = false }: { nomina?: boolean } = {}
 ): ColumnaExcel<T>[] {
   const columnas: ColumnaExcel<T>[] = [
     {
@@ -79,8 +82,8 @@ export function columnasItemsReqAdmin<T>(
       ),
     },
     { clave: "empresa", titulo: "Grupo empresarial", ancho: 200, texto: (f) => leer(f).empresa },
-    { clave: "factura", titulo: "Empresa que factura", ancho: 220, texto: (f) => leer(f).facturaNombre },
-    { clave: "nit", titulo: "NIT empresa que factura", ancho: 140, texto: (f) => leer(f).facturaNit },
+    { clave: "factura", titulo: nomina ? "Persona que factura" : "Empresa que factura", ancho: 220, texto: (f) => leer(f).facturaNombre },
+    { clave: "nit", titulo: nomina ? "Documento de quien factura" : "NIT empresa que factura", ancho: 140, texto: (f) => leer(f).facturaNit },
     { clave: "titular", titulo: "Titular de la cuenta", ancho: 220, texto: (f) => leer(f).titularNombre },
     { clave: "tipoDocumento", titulo: "Tipo de documento", ancho: 100, alinear: "center", texto: (f) => leer(f).titularTipoDocumento },
     { clave: "documento", titulo: "NIT o CC titular", ancho: 130, texto: (f) => leer(f).titularDocumento },
@@ -114,7 +117,7 @@ export function columnasItemsReqAdmin<T>(
     )
   }
   columnas.push(
-    { clave: "concepto", titulo: "Concepto de la factura", ancho: 260, flexible: true, texto: (f) => leer(f).concepto },
+    { clave: "concepto", titulo: nomina ? "Concepto" : "Concepto de la factura", ancho: 260, flexible: true, texto: (f) => leer(f).concepto },
     { clave: "proyecto", titulo: "Código de proyecto", ancho: 170, texto: (f) => leer(f).proyecto },
     {
       clave: "valor",
@@ -230,7 +233,7 @@ function Dato({ etiqueta, children }: { etiqueta: string; children: React.ReactN
 // Detalle de un cuadro de pagos administrativos (quien lo hizo y A&F). Los
 // botones los pone cada pantalla.
 export function DetalleRequisicionAdmin({ detalle }: { detalle: RequisicionAdminDetalle }) {
-  const columnas = columnasItemsReqAdmin<ItemReqAdmin>(leerItem)
+  const columnas = columnasItemsReqAdmin<ItemReqAdmin>(leerItem, { nomina: detalle.tipo === "nomina" })
   // Pago de cada ítem (una fila del consolidado); A&F los aprueba o rechaza
   // juntos, con la requisición.
   columnas.push({
@@ -264,6 +267,7 @@ export function DetalleRequisicionAdmin({ detalle }: { detalle: RequisicionAdmin
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/30 p-3 sm:grid-cols-4">
+        <Dato etiqueta="Tipo">{ETIQUETA_TIPO_CUADRO_REQ_ADMIN[detalle.tipo]}</Dato>
         <Dato etiqueta="Estado">
           <EtiquetaEstadoReqAdmin estado={detalle.estado} />
         </Dato>
