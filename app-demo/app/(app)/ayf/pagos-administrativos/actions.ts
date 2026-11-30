@@ -18,6 +18,8 @@ import {
   type OpcionesReqAdmin,
   type RequisicionAdminDetalle,
   type RequisicionAdminFila,
+  type TipoCuadroReqAdmin,
+  type TipoFormReqAdmin,
 } from "@/lib/requisiciones-admin"
 
 // Requisiciones administrativas: las hace cualquier usuario con sesión (no hay
@@ -76,8 +78,8 @@ export async function cuentasTerceroRequisicionAdmin(terceroId: string): Promise
 
 // Cada ítem lleva su método (transferencia o PSE); el del cuadro es el de sus
 // ítems o "mixto" (la base lo vuelve a calcular).
-function revisar(items: ItemFormReqAdmin[]) {
-  const errores = validarRequisicionAdmin(items)
+function revisar(items: ItemFormReqAdmin[], tipo: TipoFormReqAdmin = "cuadro") {
+  const errores = validarRequisicionAdmin(items, tipo)
   if (errores.length > 0) {
     const e = errores[0]
     throw new Error(e.indice >= 0 ? `Ítem ${e.indice + 1}: ${e.mensaje}` : e.mensaje)
@@ -93,9 +95,24 @@ export async function crearRequisicionAdmin(items: ItemFormReqAdmin[]): Promise<
   return data as string
 }
 
+// Nómina (20270101008500): un cuadro con tipo 'nomina', solo por transferencia
+// y con el soporte opcional; después sigue el mismo camino (Gerencia, consolidado).
+export async function crearNominaAdmin(items: ItemFormReqAdmin[]): Promise<string> {
+  const { payload } = revisar(items, "nomina")
+  const supabase = await clienteConPestana()
+  const { data, error } = await supabase.rpc("crear_nomina_admin", { p_items: payload })
+  if (error) throw new Error(error.message)
+  return data as string
+}
+
 // Por aprobar: la modifica. Rechazada: la corrige y vuelve a A&F (mismo número).
-export async function modificarRequisicionAdmin(id: string, items: ItemFormReqAdmin[]): Promise<void> {
-  const { metodo, payload } = revisar(items)
+// La base lee el tipo del cuadro (cuadro o nómina) y aplica sus reglas.
+export async function modificarRequisicionAdmin(
+  id: string,
+  items: ItemFormReqAdmin[],
+  tipo: TipoFormReqAdmin = "cuadro"
+): Promise<void> {
+  const { metodo, payload } = revisar(items, tipo)
   const supabase = await clienteConPestana()
   const { error } = await supabase.rpc("modificar_requisicion_admin", { p_id: id, p_metodo: metodo, p_items: payload })
   if (error) throw new Error(error.message)
@@ -110,7 +127,8 @@ export async function cancelarRequisicionAdmin(id: string, motivo: string): Prom
 
 // Mis requisiciones, una página de 50 (la más reciente primero).
 export async function listarMisRequisicionesAdmin(
-  filtros: { estado?: EstadoReqAdmin; numero?: number; codigo?: string } = {},
+  // tipos: los tipos de cuadro que se listan (vacío o sin dar = todos).
+  filtros: { estado?: EstadoReqAdmin; numero?: number; codigo?: string; tipos?: TipoCuadroReqAdmin[] } = {},
   pagina = 0
 ): Promise<{ filas: RequisicionAdminFila[]; hayMas: boolean }> {
   const supabase = await clienteConPestana()
@@ -134,6 +152,7 @@ export async function listarMisRequisicionesAdmin(
     p_numero: numero,
     p_offset: pagina * TAMANO_PAGINA,
     p_limite: TAMANO_PAGINA + 1,
+    p_tipos: filtros.tipos?.length ? filtros.tipos : null,
   })
   if (error) throw new Error(error.message)
   const { filas, hayMas } = cortarPagina((data ?? []) as any[])

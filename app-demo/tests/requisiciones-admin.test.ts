@@ -16,6 +16,8 @@ import {
   validarItemReqAdmin,
   validarRequisicionAdmin,
   valorItem,
+  conceptoNomina,
+  itemVacioNomina,
   type ItemFormReqAdmin,
   type OpcionesReqAdmin,
 } from "@/lib/requisiciones-admin"
@@ -374,5 +376,105 @@ describe("código de los pagos administrativos", () => {
   it("lee los códigos de la lista o de los ítems del detalle", () => {
     expect(mapFilaReqAdmin({ id: "1", codigos: ["PA-001-0001", null] }).codigos).toEqual(["PA-001-0001"])
     expect(mapFilaReqAdmin({ id: "1", items: [{ codigo: "PA-001-0002" }] }).codigos).toEqual(["PA-001-0002"])
+  })
+})
+
+describe("nómina (20270101008500)", () => {
+  const persona = (p: Partial<ItemFormReqAdmin> = {}): ItemFormReqAdmin => ({
+    ...itemVacioNomina("2026-11-30"),
+    empresaId: "e1",
+    terceroFacturaId: "t9",
+    facturaNombre: "JUAN PÉREZ",
+    facturaNit: "1020304050",
+    titularNombre: "JUAN PÉREZ",
+    titularTipoDocumento: "CC",
+    titularDocumento: "1020304050",
+    cuentaId: "c9",
+    cuentaTexto: "BANCOLOMBIA · Ahorros · •••••1234",
+    cuentaVerificada: true,
+    proyectoId: "p1",
+    valor: "1.423.500",
+    ...p,
+  })
+
+  it("propone el concepto con la fecha en dd/mm/aaaa", () => {
+    expect(conceptoNomina("2026-11-30")).toBe("Nómina - 30/11/2026")
+    const it = itemVacioNomina("2026-01-05")
+    expect(it.concepto).toBe("Nómina - 05/01/2026")
+    expect(it.metodo).toBe("transferencia")
+    expect(it.tipoSoporte).toBe("nomina")
+  })
+
+  it("el soporte es opcional en nómina y obligatorio en el cuadro", () => {
+    const sinSoporte = persona()
+    expect(validarItemReqAdmin(sinSoporte, "nomina")).toBeNull()
+    expect(validarItemReqAdmin(sinSoporte)).toMatch(/soporte/)
+    expect(validarRequisicionAdmin([sinSoporte], "nomina")).toEqual([])
+  })
+
+  it("solo por transferencia y con la persona que factura en Terceros", () => {
+    expect(validarItemReqAdmin(persona({ metodo: "pse" }), "nomina")).toBe("La nómina se paga por transferencia.")
+    expect(validarItemReqAdmin(persona({ terceroFacturaId: null }), "nomina")).toMatch(/persona que factura/)
+    expect(validarItemReqAdmin(persona({ cuentaId: null }), "nomina")).toMatch(/cuenta/)
+  })
+
+  it("el concepto se puede cambiar pero no dejar vacío", () => {
+    expect(validarItemReqAdmin(persona({ concepto: "Nómina quincena 2" }), "nomina")).toBeNull()
+    expect(validarItemReqAdmin(persona({ concepto: "  " }), "nomina")).toBe("Escribe el concepto.")
+  })
+
+  it("lo que se guarda lleva el soporte de nómina (o ninguno)", () => {
+    expect(itemParaGuardar(persona()).soporte).toBeNull()
+    const conSoporte = persona({ soporte: { ruta: "u1/item-1.pdf", nombre: "planilla.pdf", mime: "application/pdf", tamano: 10, tipo: "nomina" } })
+    expect(itemParaGuardar(conSoporte)).toMatchObject({
+      metodo: "transferencia",
+      tercero_factura_id: "t9",
+      cuenta_tercero_id: "c9",
+      concepto: "Nómina - 30/11/2026",
+      valor: 1423500,
+      soporte: { tipo: "nomina", nombre: "planilla.pdf" },
+    })
+  })
+
+  it("el detalle de una nómina vuelve al formulario con su soporte de nómina", () => {
+    const d = mapDetalleReqAdmin({
+      id: "n1",
+      numero: 12,
+      tipo: "nomina",
+      metodo: "transferencia",
+      estado: "rechazada",
+      n_items: 1,
+      valor_total: 1423500,
+      es_mia: true,
+      editable: true,
+      items: [
+        {
+          id: "i1",
+          orden: 1,
+          codigo: "PA-001-0009",
+          metodo: "transferencia",
+          empresa_id: "e1",
+          tercero_factura_id: "t9",
+          factura_nombre: "JUAN PÉREZ",
+          factura_nit: "1020304050",
+          titular_tercero_id: "t9",
+          titular_nombre: "JUAN PÉREZ",
+          titular_tipo_documento: "CC",
+          titular_documento: "1020304050",
+          cuenta_tercero_id: "c9",
+          concepto: "Nómina - 30/11/2026",
+          proyecto_id: "p1",
+          valor: 1423500,
+          soporte: { ruta: "u1/x.pdf", nombre: "planilla.pdf", tipo: "nomina" },
+        },
+      ],
+    })
+    expect(d.tipo).toBe("nomina")
+    expect(d.items[0].soporte?.tipo).toBe("nomina")
+    const f = itemFormDesdeDetalle(d.items[0])
+    expect(f.tipoSoporte).toBe("nomina")
+    expect(validarItemReqAdmin(f, "nomina")).toBeNull()
+    expect(mapFilaReqAdmin({ id: "n1", tipo: "nomina", estado: "por_aprobar" }).tipo).toBe("nomina")
+    expect(mapFilaReqAdmin({ id: "c1", estado: "por_aprobar" }).tipo).toBe("cuadro")
   })
 })

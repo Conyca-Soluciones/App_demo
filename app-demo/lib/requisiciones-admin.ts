@@ -20,6 +20,7 @@
 // ---------------------------------------------------------------------------
 
 import { leerNumero } from "@/lib/contratos"
+import { formatearFechaSinHora, hoyColombia } from "@/lib/fechas"
 
 export type MetodoReqAdmin = "transferencia" | "pse"
 // Del cuadro: el de sus ítems, o "mixto" si tiene de los dos.
@@ -106,11 +107,18 @@ export const ETIQUETA_SOPORTE_REQ_ADMIN: Record<TipoSoporteReqAdmin, string> = {
   factura: "Factura",
   cuenta_cobro: "Cuenta de cobro",
 }
+// Nómina (20270101008500): el soporte es opcional y puede ser también el soporte
+// de nómina (planilla o desprendible).
+export type TipoSoporteNomina = TipoSoporteReqAdmin | "nomina"
+export const ETIQUETA_SOPORTE_NOMINA: Record<TipoSoporteNomina, string> = {
+  nomina: "Soporte de nómina",
+  ...ETIQUETA_SOPORTE_REQ_ADMIN,
+}
 // El reembolso de una caja menor lleva como soporte la relación de gastos (PDF
 // que genera la app al aprobarlo Líder Financiera; 20270101007400).
-export type TipoSoporteItemReqAdmin = TipoSoporteReqAdmin | "relacion_caja_menor"
+export type TipoSoporteItemReqAdmin = TipoSoporteNomina | "relacion_caja_menor"
 export const ETIQUETA_SOPORTE_ITEM_REQ_ADMIN: Record<TipoSoporteItemReqAdmin, string> = {
-  ...ETIQUETA_SOPORTE_REQ_ADMIN,
+  ...ETIQUETA_SOPORTE_NOMINA,
   relacion_caja_menor: "Relación de caja menor",
 }
 export type SoporteReqAdmin = { ruta: string; nombre: string; mime: string | null; tamano: number | null; tipo: TipoSoporteItemReqAdmin }
@@ -139,7 +147,7 @@ export type ItemFormReqAdmin = {
   // Archivo elegido que se sube al enviar (solo en el navegador: el formulario
   // lo quita antes de llamar al servidor).
   archivoSoporte?: File | null
-  tipoSoporte: TipoSoporteReqAdmin
+  tipoSoporte: TipoSoporteNomina // "nomina" solo en una nómina
 }
 
 let contadorClaves = 0
@@ -169,6 +177,20 @@ export function itemVacio(metodo: MetodoReqAdmin = "transferencia"): ItemFormReq
     archivoSoporte: null,
     tipoSoporte: "factura",
   }
+}
+
+// ---------------------------------------------------------------- nómina
+// Tipos de cuadro que se arman con este formulario: el cuadro de pagos de
+// siempre y la nómina (20270101008500). La nómina va solo por transferencia
+// (EFECTIVO, después), quien factura es una persona de Terceros, el soporte es
+// opcional y el concepto viene propuesto.
+export type TipoFormReqAdmin = "cuadro" | "nomina"
+
+/** Concepto que propone la app para una nómina: "Nómina - 30/11/2026" (día en Colombia). */
+export const conceptoNomina = (fecha: string = hoyColombia()) => `Nómina - ${formatearFechaSinHora(fecha)}`
+
+export function itemVacioNomina(fecha: string = hoyColombia()): ItemFormReqAdmin {
+  return { ...itemVacio("transferencia"), concepto: conceptoNomina(fecha), tipoSoporte: "nomina" }
 }
 
 // Al cambiar el método del ítem se conservan grupo, proyecto, concepto, valor y
@@ -217,11 +239,16 @@ export const totalItem = (item: Pick<ItemFormReqAdmin, "valor" | "descuentos">):
 
 // Primer error del ítem (null = completo). Mismas reglas que
 // _guardar_requisicion_admin.
-export function validarItemReqAdmin(item: ItemFormReqAdmin): string | null {
+export function validarItemReqAdmin(item: ItemFormReqAdmin, tipo: TipoFormReqAdmin = "cuadro"): string | null {
+  const nomina = tipo === "nomina"
   if (!item.empresaId) return "Elige el grupo empresarial."
   if (item.metodo !== "transferencia" && item.metodo !== "pse") return "Elige cómo se paga: transferencia o PSE."
+  if (nomina && item.metodo !== "transferencia") return "La nómina se paga por transferencia."
   if (item.metodo === "transferencia") {
-    if (!item.terceroFacturaId) return "Elige la empresa que factura (tiene que estar inscrita en Terceros)."
+    if (!item.terceroFacturaId)
+      return nomina
+        ? "Elige la persona que factura (tiene que estar inscrita en Terceros)."
+        : "Elige la empresa que factura (tiene que estar inscrita en Terceros)."
     if (!item.cuentaId) return "Elige la cuenta del titular (registrada en Terceros)."
   } else {
     if (!item.facturaNombre.trim()) return "Escribe la empresa que factura."
@@ -232,26 +259,32 @@ export function validarItemReqAdmin(item: ItemFormReqAdmin): string | null {
       return "Elige el tipo de documento del titular: CC, NIT, PPT o CE."
     if (!item.titularDocumento.replace(/\D/g, "")) return "Escribe el NIT o CC del titular."
   }
-  if (!item.concepto.trim()) return "Escribe el concepto de la factura."
+  if (!item.concepto.trim()) return nomina ? "Escribe el concepto." : "Escribe el concepto de la factura."
   if (!item.proyectoId) return "Elige el código de proyecto."
   const valor = valorItem(item)
   if (valor == null || valor <= 0) return "El valor debe ser mayor que cero."
   const descuentos = descuentosItem(item)
   if (descuentos == null || descuentos < 0) return "Los anticipos y/o descuentos deben ser un número (o vacío)."
   if (descuentos >= valor) return "Los anticipos y/o descuentos deben ser menores que el valor del documento."
-  if (!item.soporte && !item.archivoSoporte) return "Adjunta el soporte (factura o cuenta de cobro)."
+  // En nómina el soporte es opcional.
+  if (!nomina && !item.soporte && !item.archivoSoporte) return "Adjunta el soporte (factura o cuenta de cobro)."
   return null
 }
 
 export type ErroresItems = { indice: number; mensaje: string }[]
 
-export function validarRequisicionAdmin(items: ItemFormReqAdmin[]): ErroresItems {
+export function validarRequisicionAdmin(items: ItemFormReqAdmin[], tipo: TipoFormReqAdmin = "cuadro"): ErroresItems {
   if (items.length === 0) return [{ indice: -1, mensaje: "Agrega al menos un ítem." }]
   if (items.length > MAX_ITEMS_REQ_ADMIN)
-    return [{ indice: -1, mensaje: `Un cuadro de pagos tiene como máximo ${MAX_ITEMS_REQ_ADMIN} ítems.` }]
+    return [
+      {
+        indice: -1,
+        mensaje: `${tipo === "nomina" ? "Una nómina" : "Un cuadro de pagos"} tiene como máximo ${MAX_ITEMS_REQ_ADMIN} ítems.`,
+      },
+    ]
   const errores: ErroresItems = []
   items.forEach((it, i) => {
-    const e = validarItemReqAdmin(it)
+    const e = validarItemReqAdmin(it, tipo)
     if (e) errores.push({ indice: i, mensaje: e })
   })
   return errores
@@ -294,9 +327,20 @@ export function itemParaGuardar(item: ItemFormReqAdmin) {
 }
 
 // ---------------------------------------------------------------- lista y detalle
+// 'cuadro' = el de siempre; 'caja_menor' = reembolso de una caja menor (lo crea
+// la app); 'nomina' = nómina (20270101008500).
+export type TipoCuadroReqAdmin = "cuadro" | "caja_menor" | "nomina"
+export const ETIQUETA_TIPO_CUADRO_REQ_ADMIN: Record<TipoCuadroReqAdmin, string> = {
+  cuadro: "Cuadro de pagos",
+  caja_menor: "Caja menor",
+  nomina: "Nómina",
+}
+const leerTipoCuadro = (v: unknown): TipoCuadroReqAdmin => (v === "caja_menor" || v === "nomina" ? v : "cuadro")
+
 export type RequisicionAdminFila = {
   id: string
   numero: number | null
+  tipo: TipoCuadroReqAdmin
   metodo: MetodoCuadroReqAdmin
   estado: EstadoReqAdmin
   nItems: number
@@ -348,11 +392,8 @@ export type ItemReqAdmin = {
   pagoMotivoRechazo: string | null
 }
 
-// 'cuadro' = el de siempre; 'caja_menor' = reembolso de una caja menor (lo crea la app).
-export type TipoCuadroReqAdmin = "cuadro" | "caja_menor"
 
 export type RequisicionAdminDetalle = Omit<RequisicionAdminFila, "empresas"> & {
-  tipo: TipoCuadroReqAdmin
   // La legalización de caja menor que originó el cuadro (solo tipo caja_menor).
   cajaMenorLegalizacionId: string | null
   esMia: boolean
@@ -368,6 +409,7 @@ export function mapFilaReqAdmin(r: any): RequisicionAdminFila {
   return {
     id: String(r.id),
     numero: r.numero == null ? null : Number(r.numero),
+    tipo: leerTipoCuadro(r.tipo),
     metodo: r.metodo === "pse" || r.metodo === "mixto" ? r.metodo : "transferencia",
     estado: r.estado,
     nItems: Number(r.n_items ?? 0),
@@ -398,7 +440,6 @@ export function mapDetalleReqAdmin(r: any): RequisicionAdminDetalle {
   const { empresas: _empresas, ...fila } = mapFilaReqAdmin(r)
   return {
     ...fila,
-    tipo: r.tipo === "caja_menor" ? "caja_menor" : "cuadro",
     cajaMenorLegalizacionId: r.caja_menor_legalizacion_id ?? null,
     esMia: Boolean(r.es_mia),
     editable: Boolean(r.editable),
@@ -436,7 +477,9 @@ export function mapDetalleReqAdmin(r: any): RequisicionAdminDetalle {
             mime: i.soporte.mime ?? null,
             tamano: i.soporte.tamano == null ? null : Number(i.soporte.tamano),
             tipo:
-              i.soporte.tipo === "cuenta_cobro" || i.soporte.tipo === "relacion_caja_menor" ? i.soporte.tipo : "factura",
+              i.soporte.tipo === "cuenta_cobro" || i.soporte.tipo === "relacion_caja_menor" || i.soporte.tipo === "nomina"
+                ? i.soporte.tipo
+                : "factura",
           }
         : null,
       pagoItem: i.pago_item ?? null,
@@ -473,6 +516,6 @@ export function itemFormDesdeDetalle(i: ItemReqAdmin): ItemFormReqAdmin {
     observaciones: i.observaciones ?? "",
     soporte: i.soporte,
     archivoSoporte: null,
-    tipoSoporte: i.soporte?.tipo === "cuenta_cobro" ? "cuenta_cobro" : "factura",
+    tipoSoporte: i.soporte?.tipo === "cuenta_cobro" || i.soporte?.tipo === "nomina" ? i.soporte.tipo : "factura",
   }
 }

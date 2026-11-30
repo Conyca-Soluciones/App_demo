@@ -16,6 +16,7 @@ import { listarBancos } from "@/app/(app)/ayf/terceros/actions"
 import type { Banco, TerceroBasico } from "@/lib/terceros"
 import { formatoMoneda } from "@/lib/pagos"
 import {
+  ETIQUETA_SOPORTE_NOMINA,
   ETIQUETA_SOPORTE_REQ_ADMIN,
   TIPOS_DOCUMENTO_PSE,
   etiquetaProyecto,
@@ -29,6 +30,8 @@ import {
   type ItemFormReqAdmin,
   type MetodoReqAdmin,
   type OpcionesReqAdmin,
+  type TipoFormReqAdmin,
+  type TipoSoporteNomina,
 } from "@/lib/requisiciones-admin"
 import {
   buscarTercerosRequisicionAdmin,
@@ -61,6 +64,8 @@ function Campo({ etiqueta, children, ayuda }: { etiqueta: string; children: Reac
 // Un ítem (una fila del formato GF-F-018) con su método: en transferencia el
 // tercero que factura y el titular salen de Terceros, con la cuenta del
 // titular; en PSE se escribe todo y no hay cuenta.
+// En una nómina (tipo "nomina", 20270101008500) solo hay transferencia, quien
+// factura es una persona de Terceros y el soporte es opcional.
 export function ItemRequisicionAdminDialog({
   abierto,
   opciones,
@@ -68,6 +73,7 @@ export function ItemRequisicionAdminDialog({
   numero,
   onGuardar,
   onCerrar,
+  tipo = "cuadro",
 }: {
   abierto: boolean
   opciones: OpcionesReqAdmin
@@ -75,7 +81,10 @@ export function ItemRequisicionAdminDialog({
   numero: number
   onGuardar: (item: ItemFormReqAdmin) => void
   onCerrar: () => void
+  tipo?: TipoFormReqAdmin
 }) {
+  const nomina = tipo === "nomina"
+  const quienFactura = nomina ? "Persona que factura" : "Empresa que factura"
   const [item, setItem] = useState<ItemFormReqAdmin>(inicial)
   const metodo = item.metodo
   const [error, setError] = useState<string | null>(null)
@@ -213,7 +222,7 @@ export function ItemRequisicionAdminDialog({
   }
 
   function guardar() {
-    const e = validarItemReqAdmin(item)
+    const e = validarItemReqAdmin(item, tipo)
     if (e) {
       setError(e)
       return
@@ -231,12 +240,15 @@ export function ItemRequisicionAdminDialog({
         <DialogHeader>
           <DialogTitle>Ítem {numero}</DialogTitle>
           <DialogDescription>
-            {metodo === "transferencia"
+            {nomina
+              ? "Pago de nómina por transferencia: la persona que factura y el titular de la cuenta salen de Terceros. Si no existe, créala aquí."
+              : metodo === "transferencia"
               ? "Pago por transferencia: el tercero que factura y el titular de la cuenta salen de Terceros. Si no existe, créalo aquí."
               : "Pago por PSE: escribe los datos de quien factura y del titular (no lleva cuenta bancaria)."}
           </DialogDescription>
         </DialogHeader>
 
+        {!nomina && (
         <div className="space-y-1.5">
           <Label>¿Cómo se paga este ítem?</Label>
           <div className="flex gap-1.5 rounded-md border p-0.5">
@@ -259,6 +271,7 @@ export function ItemRequisicionAdminDialog({
             ))}
           </div>
         </div>
+        )}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Campo etiqueta="Código de proyecto">
@@ -293,7 +306,10 @@ export function ItemRequisicionAdminDialog({
 
         {metodo === "transferencia" ? (
           <div className="space-y-4 rounded-lg border p-3">
-            <Campo etiqueta="Empresa que factura" ayuda="Busca por nombre o NIT. Si no aparece, créala con su cuenta, certificación bancaria y RUT.">
+            <Campo
+              etiqueta={quienFactura}
+              ayuda={`Busca por nombre o ${nomina ? "documento" : "NIT"}. Si no aparece, créala con su cuenta, certificación bancaria y RUT.`}
+            >
               <div className="flex gap-2">
                 <div className="min-w-0 flex-1">
                   <BuscadorAsync
@@ -411,7 +427,7 @@ export function ItemRequisicionAdminDialog({
           </div>
         )}
 
-        <Campo etiqueta="Concepto de la factura">
+        <Campo etiqueta={nomina ? "Concepto" : "Concepto de la factura"}>
           <Input value={item.concepto} onChange={(e) => cambiar({ concepto: e.target.value })} />
         </Campo>
         <div className="grid gap-4 sm:grid-cols-3">
@@ -434,17 +450,31 @@ export function ItemRequisicionAdminDialog({
           <Textarea rows={2} value={item.observaciones} onChange={(e) => cambiar({ observaciones: e.target.value })} />
         </Campo>
         {/* El archivo se sube al enviar la requisición. */}
-        <CampoSoporte
-          etiqueta="Soporte (factura o cuenta de cobro)"
-          obligatorio
-          tipos={ETIQUETA_SOPORTE_REQ_ADMIN}
-          tipo={item.tipoSoporte}
-          onTipo={(t) => cambiar({ tipoSoporte: t })}
-          archivo={item.archivoSoporte ?? null}
-          onArchivo={(f) => cambiar({ archivoSoporte: f })}
-          onError={setError}
-          actual={item.soporte && !item.archivoSoporte ? { nombreArchivo: item.soporte.nombre } : null}
-        />
+        {nomina ? (
+          <CampoSoporte<TipoSoporteNomina>
+            etiqueta="Soporte (de nómina, factura o cuenta de cobro)"
+            tipos={ETIQUETA_SOPORTE_NOMINA}
+            tipo={item.tipoSoporte}
+            onTipo={(t) => cambiar({ tipoSoporte: t })}
+            archivo={item.archivoSoporte ?? null}
+            onArchivo={(f) => cambiar({ archivoSoporte: f })}
+            onError={setError}
+            actual={item.soporte && !item.archivoSoporte ? { nombreArchivo: item.soporte.nombre } : null}
+            onQuitarActual={() => cambiar({ soporte: null })}
+          />
+        ) : (
+          <CampoSoporte
+            etiqueta="Soporte (factura o cuenta de cobro)"
+            obligatorio
+            tipos={ETIQUETA_SOPORTE_REQ_ADMIN}
+            tipo={item.tipoSoporte === "nomina" ? "factura" : item.tipoSoporte}
+            onTipo={(t) => cambiar({ tipoSoporte: t })}
+            archivo={item.archivoSoporte ?? null}
+            onArchivo={(f) => cambiar({ archivoSoporte: f })}
+            onError={setError}
+            actual={item.soporte && !item.archivoSoporte ? { nombreArchivo: item.soporte.nombre } : null}
+          />
+        )}
 
         {error && <p className="text-sm text-destructive">{error}</p>}
         <DialogFooter>
