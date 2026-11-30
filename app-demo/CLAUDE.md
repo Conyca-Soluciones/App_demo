@@ -1586,6 +1586,18 @@ tercer tipo del selector "Tipo de pago" de `/ayf/pagos-administrativos` (Cuadro 
 - `listar_requisiciones_admin` tiene `p_tipos` (otra firma, la de antes se borró) y devuelve `tipo`: la pestaña del
   cuadro lista cuadros y reembolsos de caja menor (como antes) con columna Tipo; la de nómina, solo nóminas. Un
   `?ver=` de una nómina se abre en la pestaña del cuadro y "Corregir" pasa a la pestaña Nómina.
+- **Tercero sin RUT desde la nómina** (`20270101008600`): "Crear tercero" en un ítem de nómina deja el RUT
+  opcional si el tercero NO es NIT (`NuevoTerceroDialogo rutOpcional`, `rutObligatorio` en `lib/terceros.ts`;
+  `crear_tercero` con `p_datos.rut_opcional`). Un NIT lo sigue exigiendo y fuera de la nómina todo sigue igual.
+- **Registro pagos administrativos** (`20270101008600`, A&F › Administrativo, pestaña
+  `ayf.registro_pagos_administrativos`, `/ayf/registro-pagos-administrativos`, `components/registro-pagos-admin.tsx`):
+  los cuadros, nóminas y reembolsos de caja menor de TODOS y de todos los proyectos, solo consulta (filtros tipo,
+  estado y código PA; doble clic = detalle). `_ve_requisiciones_admin` acepta la pestaña, así que lista
+  (`listar_requisiciones_admin` con `p_mias = false`), detalle, historial, RLS de las tablas y soportes del bucket la
+  siguen solas; el número de cuenta completo en el detalle sigue solo para Aprobación de pagos y el Administrador.
+  Se dio a Gerencia, Auxiliar administrativo, Financiera y Líder Financiera. La consulta de la lista la comparten
+  "Mis pagos administrativos" y el registro (`lib/requisiciones-admin-db.ts`). Los gastos de un reembolso de caja
+  menor siguen con su propio permiso (`_ve_cajas_menores`): quien solo tiene el registro no los abre.
 - Si se agrega EFECTIVO: el pago no lleva cuenta, así que hay que tocar `_pago_novedad`, `enviar_pagos_a_liquidar`
   (salta pagos sin cuenta salvo PSE), `pago_es_pse` / `fuera_dispersor` (Realizar Pagos › Otros pagos pendientes) y
   `marcar_pagos_pagados`.
@@ -5279,6 +5291,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101008100` requisición en espera de insumos nuevos: lo aprobado sale de una vez.
 `20270101008200` corregir una requisición administrativa rechazada y reenviarla a Subgerencia.
 `20270101008500` nómina en pagos administrativos (tipo `nomina`, soporte opcional).
+`20270101008600` registro de pagos administrativos y tercero sin RUT desde la nómina.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

@@ -24,6 +24,7 @@ import {
 import { COLUMNAS_REQ_ADMIN_PSE as C, leerFilasReqAdminPse } from "@/lib/excel-req-admin-pse"
 import { construirModulos, evaluarRuta, type PermisosRol } from "@/lib/pestanas"
 import { mapPago } from "@/lib/pagos-db"
+import { rutObligatorio } from "@/lib/terceros"
 
 const transferencia = (p: Partial<ItemFormReqAdmin> = {}): ItemFormReqAdmin => ({
   ...itemVacio(),
@@ -310,6 +311,29 @@ describe("menú y ruta", () => {
     expect(grupo.items.map((i) => i.url)).toEqual(["/ayf/pagos-administrativos"])
     expect(evaluarRuta("/ayf/pagos-administrativos")).toEqual({ tipo: "pestanas", claves: ["ayf.pagos_administrativos"] })
     expect(evaluarRuta("/ayf/requisiciones-administrativas")).toEqual({ tipo: "pestanas", claves: ["ayf.requisiciones_administrativas"] })
+  })
+
+  it("Registro pagos administrativos es su propia pestaña (20270101008600)", () => {
+    expect(evaluarRuta("/ayf/registro-pagos-administrativos")).toEqual({
+      tipo: "pestanas",
+      claves: ["ayf.registro_pagos_administrativos"],
+    })
+    // No queda tapada por la de Pagos administrativos (otro prefijo).
+    expect(evaluarRuta("/ayf/pagos-administrativos")).toEqual({ tipo: "pestanas", claves: ["ayf.pagos_administrativos"] })
+    const conRegistro = { ...sinPestanas, pestanas: ["ayf.registro_pagos_administrativos"] }
+    const grupo = construirModulos(conRegistro).find((m) => m.clave === "ayf")!.grupos.find((g) => g.titulo === "Administrativo")!
+    expect(grupo.items.map((i) => i.url)).toEqual(["/ayf/registro-pagos-administrativos"])
+  })
+})
+
+describe("tercero sin RUT desde la nómina (20270101008600)", () => {
+  it("solo una persona natural y solo si se pide", () => {
+    expect(rutObligatorio("CC")).toBe(true)
+    expect(rutObligatorio("NIT")).toBe(true)
+    expect(rutObligatorio("CC", true)).toBe(false)
+    expect(rutObligatorio("CE", true)).toBe(false)
+    expect(rutObligatorio("PPT", true)).toBe(false)
+    expect(rutObligatorio("NIT", true)).toBe(true)
   })
 })
 

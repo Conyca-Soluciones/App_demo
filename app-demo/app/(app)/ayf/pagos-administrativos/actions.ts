@@ -2,23 +2,20 @@
 
 import { createClient } from "@/lib/supabase/server"
 import { obtenerUsuarioId, requerirPestana } from "@/lib/permisos"
-import { TAMANO_PAGINA, cortarPagina } from "@/lib/paginacion"
+import { listarCuadrosPagosAdmin, type FiltrosCuadrosPagosAdmin } from "@/lib/requisiciones-admin-db"
 import { limiteBusqueda } from "@/lib/busqueda"
 import { documentoFormateado } from "@/lib/terceros"
 import {
   itemParaGuardar,
   mapDetalleReqAdmin,
-  mapFilaReqAdmin,
   mapOpciones,
   validarRequisicionAdmin,
   metodoDelCuadro,
   type CuentaReqAdmin,
-  type EstadoReqAdmin,
   type ItemFormReqAdmin,
   type OpcionesReqAdmin,
   type RequisicionAdminDetalle,
   type RequisicionAdminFila,
-  type TipoCuadroReqAdmin,
   type TipoFormReqAdmin,
 } from "@/lib/requisiciones-admin"
 
@@ -127,36 +124,11 @@ export async function cancelarRequisicionAdmin(id: string, motivo: string): Prom
 
 // Mis requisiciones, una página de 50 (la más reciente primero).
 export async function listarMisRequisicionesAdmin(
-  // tipos: los tipos de cuadro que se listan (vacío o sin dar = todos).
-  filtros: { estado?: EstadoReqAdmin; numero?: number; codigo?: string; tipos?: TipoCuadroReqAdmin[] } = {},
+  filtros: FiltrosCuadrosPagosAdmin = {},
   pagina = 0
 ): Promise<{ filas: RequisicionAdminFila[]; hayMas: boolean }> {
   const supabase = await clienteConPestana()
-  // Por código de un pago (PA-001-0001): el cuadro al que pertenece.
-  let numero = filtros.numero ?? null
-  const codigo = filtros.codigo?.trim().toUpperCase()
-  if (codigo) {
-    const { data: item, error: e } = await supabase
-      .from("requisicion_admin_items")
-      .select("cuadro:requisiciones_admin!inner(numero)")
-      .eq("codigo", codigo)
-      .maybeSingle()
-    if (e) throw new Error(e.message)
-    const n = (item as { cuadro: { numero: number | null } | null } | null)?.cuadro?.numero
-    if (n == null) return { filas: [], hayMas: false }
-    numero = n
-  }
-  const { data, error } = await supabase.rpc("listar_requisiciones_admin", {
-    p_mias: true,
-    p_estado: filtros.estado ?? null,
-    p_numero: numero,
-    p_offset: pagina * TAMANO_PAGINA,
-    p_limite: TAMANO_PAGINA + 1,
-    p_tipos: filtros.tipos?.length ? filtros.tipos : null,
-  })
-  if (error) throw new Error(error.message)
-  const { filas, hayMas } = cortarPagina((data ?? []) as any[])
-  return { filas: filas.map(mapFilaReqAdmin), hayMas }
+  return listarCuadrosPagosAdmin(supabase, true, filtros, pagina)
 }
 
 // Quien la hizo o A&F / Gerencia (la base lo revisa).

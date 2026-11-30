@@ -206,6 +206,14 @@ export function partirNombre(texto: string | null): [string, string] {
   return [p[0] ?? "", p.slice(1).join(" ")]
 }
 
+/**
+ * ¿Hay que adjuntar el RUT al crear el tercero? Siempre, salvo desde la nómina
+ * (rutOpcional) para una persona natural: un NIT lo sigue exigiendo (20270101008600).
+ */
+export function rutObligatorio(tipoDocumento: string, rutOpcional = false): boolean {
+  return !(rutOpcional && tipoDocumento !== "NIT")
+}
+
 export function validarTercero(
   crudo: DatosTercero,
   opciones: { contacto?: boolean } = {}

@@ -785,5 +785,9 @@ select * from (
          and exists (select 1 from pg_proc where proname = '_guardar_requisicion_admin' and prosrc like '%_validar_soporte_nomina%')
          and exists (select 1 from pg_proc where proname = 'listar_requisiciones_admin'
                        and pg_get_function_identity_arguments(oid) like '%p_tipos text[]%')
+  union all
+  select '20270101008600_registro_pagos_admin_y_rut_nomina',
+         exists (select 1 from pg_proc where proname = 'crear_tercero' and prosrc like '%rut_opcional%')
+         and exists (select 1 from pg_proc where proname = '_ve_requisiciones_admin' and prosrc like '%ayf.registro_pagos_administrativos%')
 ) t
 order by 1;

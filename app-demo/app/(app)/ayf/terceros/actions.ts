@@ -5,6 +5,7 @@ import { obtenerPermisosRol, requerirAccion, requerirPestana } from "@/lib/permi
 import { cortarPagina, rangoPagina } from "@/lib/paginacion"
 import { COMODIN_LISTAR, puedeBuscar } from "@/lib/busqueda"
 import {
+  rutObligatorio,
   soloDigitos,
   validarContacto,
   validarCuenta,
@@ -226,7 +227,9 @@ export async function crearTercero(
   // Ya subidos a `terceros/nuevo/<uid>/`: la certificación de la cuenta
   // (20261231200000) y el RUT (20270101000300, siempre obligatorio).
   certificacion: ArchivoSubido | null,
-  rut: ArchivoSubido
+  // null solo desde la nómina para una persona natural (rutOpcional, 20270101008600).
+  rut: ArchivoSubido | null,
+  { rutOpcional = false }: { rutOpcional?: boolean } = {}
 ): Promise<TerceroBasico> {
   const r = validarTercero(crudo)
   if (!r.ok) throw new Error(Object.values(r.errores)[0] ?? "Revisa los datos del tercero.")
@@ -239,7 +242,7 @@ export async function crearTercero(
     cuenta = rc.datos
     if (!certificacion?.ruta) throw new Error("Adjunta la certificación bancaria.")
   }
-  if (!rut?.ruta) throw new Error("Adjunta el RUT.")
+  if (!rut?.ruta && rutObligatorio(d.tipoDocumento, rutOpcional)) throw new Error("Adjunta el RUT.")
 
   const supabase = await createClient()
   const { data, error } = await supabase.rpc("crear_tercero", {
@@ -257,7 +260,8 @@ export async function crearTercero(
       direccion: d.contacto.direccion,
       ciudad: d.contacto.ciudad,
       observaciones: d.observaciones ?? "",
-      rut,
+      rut: rut?.ruta ? rut : null,
+      rut_opcional: rutOpcional,
       sin_cuenta: cuenta === null,
     },
     p_cuenta: cuenta
