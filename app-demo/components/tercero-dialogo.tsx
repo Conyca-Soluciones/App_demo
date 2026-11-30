@@ -38,6 +38,7 @@ import {
   documentoFormateado,
   partirNombre,
   razonSocialPersona,
+  rutObligatorio,
   soloDigitos,
   validarCuenta,
   validarTercero,
@@ -833,6 +834,7 @@ export function NuevoTerceroDialogo({
   onExistente,
   textoExistente = "Usar este tercero",
   documentoInicial,
+  rutOpcional = false,
 }: {
   abierto: boolean
   bancos: Banco[]
@@ -842,6 +844,8 @@ export function NuevoTerceroDialogo({
   textoExistente?: string
   // El documento que se buscó antes de abrir (Contratistas): llega escrito.
   documentoInicial?: string
+  // Desde la nómina (20270101008600): una persona natural se crea sin RUT.
+  rutOpcional?: boolean
 }) {
   const [datos, setDatos] = useState(() => ({
     ...TERCERO_VACIO,
@@ -884,6 +888,7 @@ export function NuevoTerceroDialogo({
   const uid = useId()
 
   const esNit = datos.tipoDocumento === "NIT"
+  const pideRut = rutObligatorio(datos.tipoDocumento, rutOpcional)
 
   // Cambia los datos y quita el error de los campos tocados.
   function ponerDatos(cambio: Partial<typeof datos>) {
@@ -941,7 +946,7 @@ export function NuevoTerceroDialogo({
     const vc = sinCuenta ? null : validarCuenta(cuenta)
     const et: Record<string, string> = vt.ok ? {} : { ...(vt.errores as Record<string, string>) }
     if (!sinCuenta && !certificacion) et.certificacion = "Adjunta la certificación bancaria."
-    if (!rut) et.rut = "Adjunta el RUT."
+    if (!rut && pideRut) et.rut = "Adjunta el RUT."
     const ec = vc && !vc.ok ? vc.errores : {}
     setErrores(et)
     setErroresCuenta(ec)
@@ -967,10 +972,10 @@ export function NuevoTerceroDialogo({
         subidas.push(subida)
         return subida
       }
-      if (!rut || (!sinCuenta && !certificacion)) throw new Error("Adjunta los archivos que faltan.")
+      if ((!rut && pideRut) || (!sinCuenta && !certificacion)) throw new Error("Adjunta los archivos que faltan.")
       const cert = !sinCuenta && certificacion ? await subir(certificacion, "la certificación") : null
-      const archivoRut = await subir(rut, "el RUT")
-      const creado = await crearTercero(datos, sinCuenta ? null : cuenta, cert, archivoRut)
+      const archivoRut = rut ? await subir(rut, "el RUT") : null
+      const creado = await crearTercero(datos, sinCuenta ? null : cuenta, cert, archivoRut, { rutOpcional })
       setDatos(TERCERO_VACIO)
       setCuenta(CUENTA_VACIA)
       setSinCuenta(false)
@@ -1121,6 +1126,7 @@ export function NuevoTerceroDialogo({
             )}
             <CampoArchivoTercero
               etiqueta="RUT"
+              opcional={!pideRut}
               archivo={rut}
               ocupado={ocupado}
               error={errores.rut}
@@ -1162,12 +1168,14 @@ export function NuevoTerceroDialogo({
 // PNG de hasta 10 MB.
 function CampoArchivoTercero({
   etiqueta,
+  opcional = false,
   archivo,
   ocupado,
   error,
   onCambiar,
 }: {
   etiqueta: string
+  opcional?: boolean
   archivo: File | null
   ocupado: boolean
   error?: string
@@ -1177,7 +1185,10 @@ function CampoArchivoTercero({
   const ref = useRef<HTMLInputElement>(null)
   return (
     <div className="min-w-0 space-y-1.5">
-      <Label>{etiqueta}</Label>
+      <Label>
+        {etiqueta}
+        {opcional ? " (opcional)" : ""}
+      </Label>
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"

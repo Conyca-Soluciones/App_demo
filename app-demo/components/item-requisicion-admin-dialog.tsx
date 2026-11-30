@@ -308,7 +308,11 @@ export function ItemRequisicionAdminDialog({
           <div className="space-y-4 rounded-lg border p-3">
             <Campo
               etiqueta={quienFactura}
-              ayuda={`Busca por nombre o ${nomina ? "documento" : "NIT"}. Si no aparece, créala con su cuenta, certificación bancaria y RUT.`}
+              ayuda={
+                nomina
+                  ? "Busca por nombre o documento. Si no aparece, créala con su cuenta y certificación bancaria (el RUT solo si es NIT)."
+                  : "Busca por nombre o NIT. Si no aparece, créala con su cuenta, certificación bancaria y RUT."
+              }
             >
               <div className="flex gap-2">
                 <div className="min-w-0 flex-1">
@@ -491,6 +495,7 @@ export function ItemRequisicionAdminDialog({
             onCreado={usarTercero}
             onExistente={usarTercero}
             textoExistente="Usar este tercero"
+            rutOpcional={nomina}
           />
         )}
       </DialogContent>

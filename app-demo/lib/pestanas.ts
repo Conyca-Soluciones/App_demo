@@ -122,6 +122,8 @@ export const PESTANAS: Pestana[] = [
   // A&F (Administrativo y Financiero)
   // Antes eran para todos (sin matriz); desde 20270101001400 se dan por rol.
   { clave: "ayf.pagos_administrativos", titulo: "Pagos administrativos", modulo: "ayf", seccion: "Administrativo", url: "/ayf/pagos-administrativos", rutas: ["/ayf/pagos-administrativos"] },
+  // Los pagos administrativos de todos (cuadros, nóminas y caja menor), solo consulta (20270101008600).
+  { clave: "ayf.registro_pagos_administrativos", titulo: "Registro pagos administrativos", modulo: "ayf", seccion: "Administrativo", url: "/ayf/registro-pagos-administrativos", rutas: ["/ayf/registro-pagos-administrativos"] },
   { clave: "ayf.requisiciones_administrativas", titulo: "Requisiciones administrativas", modulo: "ayf", seccion: "Administrativo", url: "/ayf/requisiciones-administrativas", rutas: ["/ayf/requisiciones-administrativas"] },
   // Caja menor (20270101007400): Financiera crea las cajas y revisa las
   // legalizaciones; Líder Financiera da el okay. El responsable sube la suya
