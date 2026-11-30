@@ -772,5 +772,12 @@ select * from (
   select '20270101008200_reenviar_req_admin_rechazada',
          exists (select 1 from pg_proc where proname = 'modificar_requisicion_administrativa' and prosrc like '%v_reenviada%')
          and exists (select 1 from pg_proc where proname = 'detalle_requisicion_administrativa' and prosrc like '%20270101008200%')
+  union all
+  select '20270101008300_suministro_sin_planilla_ni_tarjeta',
+         exists (select 1 from pg_proc where proname = 'documentos_tipo_contrato'
+                   and prosrc like '%(''suministro_instalacion'', array[]::text[]%')
+  union all
+  select '20270101008400_pendiente_conversion_por_insumo',
+         exists (select 1 from pg_proc where proname = '_pendientes_de' and prosrc like '%revisar=1&convertir=%')
 ) t
 order by 1;

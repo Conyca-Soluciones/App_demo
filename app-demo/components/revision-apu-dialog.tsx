@@ -630,6 +630,11 @@ interface Props {
   // Se cambió la modalidad de un ítem desde aquí (para que la tabla del
   // presupuesto muestre la etiqueta y el valor nuevos).
   onModalidadCambiada?: (codigo: string, modalidad: Modalidad) => void | Promise<void>
+  // Insumo aprobado en otra unidad (pendiente "Insumo aprobado: falta la
+  // conversión"): muestra SOLO su tarjeta de "Falta conversión". onVerTodo
+  // vuelve a la revisión completa.
+  soloConvertirInsumoId?: string | null
+  onVerTodo?: () => void
 }
 
 const TEXTO_NO_APLICA =
@@ -676,6 +681,8 @@ export function RevisionApuDialog({
   onCambio,
   presupuestoId,
   onModalidadCambiada,
+  soloConvertirInsumoId = null,
+  onVerTodo,
 }: Props) {
   const [datos, setDatos] = useState<LoteRevisionInfo | null>(null)
   // Ítem cuya mano de obra se va a dividir en trabajos (20270101004400).
@@ -1618,9 +1625,15 @@ export function RevisionApuDialog({
     rechazadosManoObra.length +
     rechazadosEquipo.length
 
+  // Solo la conversión de un insumo: lo demás del presupuesto no se muestra,
+  // así que no se avisa de lo que falta en otras líneas al cerrar.
+  const grupoSoloConversion = soloConvertirInsumoId
+    ? gruposPorConvertir.find((g) => g[0].convertirInsumoId === soloConvertirInsumoId) ?? null
+    : null
+
   function handleIntentoCerrar(siguienteEstado: boolean) {
     if (siguienteEstado) return
-    if (faltanPorResolver === 0 && !hayTrabajoSinGuardar) {
+    if ((faltanPorResolver === 0 || soloConvertirInsumoId) && !hayTrabajoSinGuardar) {
       onCerrar()
       return
     }
@@ -1663,7 +1676,9 @@ export function RevisionApuDialog({
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>{tituloRevision(itemIds, datos?.itemsPorId)}</DialogTitle>
+              <DialogTitle>
+                {soloConvertirInsumoId ? "Falta conversión" : tituloRevision(itemIds, datos?.itemsPorId)}
+              </DialogTitle>
             </DialogHeader>
 
             {cargando && (
@@ -1674,7 +1689,33 @@ export function RevisionApuDialog({
             )}
             {error && <p className="text-sm text-destructive">{error}</p>}
 
-            {!cargando && datos && (
+            {!cargando && datos && soloConvertirInsumoId && (
+              <section className="space-y-3">
+                <p className="text-xs text-muted-foreground">
+                  Este insumo se aprobó en otra unidad de compra. Confirma cuánto trae cada uno: queda en todas sus
+                  líneas de este presupuesto.
+                </p>
+                {grupoSoloConversion ? (
+                  <GrupoFaltaConversion
+                    filasGrupo={grupoSoloConversion}
+                    itemsPorId={datos.itemsPorId}
+                    guardando={grupoSoloConversion.some((f) => guardandoIds.has(f.id))}
+                    onGuardar={(conversion, confirmar) =>
+                      guardarConversion(grupoSoloConversion, soloConvertirInsumoId, conversion, confirmar)
+                    }
+                  />
+                ) : cargandoResto ? null : (
+                  <p className="text-sm text-emerald-700">✓ Este insumo ya no tiene líneas por convertir.</p>
+                )}
+                {onVerTodo && (
+                  <Button variant="outline" size="sm" onClick={onVerTodo}>
+                    Ver toda la revisión del presupuesto
+                  </Button>
+                )}
+              </section>
+            )}
+
+            {!cargando && datos && !soloConvertirInsumoId && (
               <div className="space-y-6">
                 {presupuestoId && (
                   <div className="rounded-lg border bg-muted/20 px-4 py-3">
@@ -2465,7 +2506,7 @@ export function RevisionApuDialog({
               <Button variant="outline" onClick={() => handleIntentoCerrar(false)}>
                 Cerrar
               </Button>
-              {!cargando && datos && faltanPorResolver === 0 && (
+              {!cargando && datos && faltanPorResolver === 0 && !soloConvertirInsumoId && (
                 <span className="text-sm text-emerald-700 self-center">✓ Todo resuelto</span>
               )}
             </DialogFooter>
