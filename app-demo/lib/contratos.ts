@@ -93,9 +93,11 @@ export const TIPOS_CONTRATO: { valor: TipoContrato; titulo: string; documentos: 
     valor: "suministro_instalacion",
     titulo: "Suministro e instalación",
     documentos: [
-      { tipo: "planilla_seguridad_social", titulo: "Planilla de seguridad social", obligatorio: true },
+      // Planilla y tarjeta profesional opcionales (decisión del usuario, 2026-11-30;
+      // la base igual en 20270101006700).
+      { tipo: "planilla_seguridad_social", titulo: "Planilla de seguridad social (si aplica)", obligatorio: false },
       { tipo: "certificado_alturas", titulo: "Certificado de trabajo en alturas (si aplica)", obligatorio: false },
-      { tipo: "tarjeta_profesional", titulo: "Tarjeta profesional", obligatorio: true },
+      { tipo: "tarjeta_profesional", titulo: "Tarjeta profesional (si aplica)", obligatorio: false },
     ],
   },
 ]
