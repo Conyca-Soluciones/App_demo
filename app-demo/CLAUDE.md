@@ -1560,6 +1560,20 @@ avisan, nada bloquea; sin recordatorio del corte del 27; las devoluciones vuelve
   que la RLS no lea otra tabla; los soportes se leen con `_rutas_cajas_menores_visibles` (INVOKER).
 - Avisos (entidad `caja_menor`), historial (`historial_eventos`, entidad `caja_menor`, se ve en el detalle), Mis
   pendientes (`caja_menor_por_revisar`, `caja_menor_por_aprobar`, `mi_caja_menor_devuelta`) y Drive (`Proyectos/<proyecto de la caja>/Cajas menores/<semana>/<CM>/`).
+- **Encargados de la caja** (`20270101008700`, reversa en `supabase/reversa/`, decisión de la usuaria 2026-11-30; caso: la
+  caja de Edinson también la monta la administradora de Yopal). El responsable NO cambia (su firma sigue en la relación
+  de gastos y el cuadro del reembolso es suyo); Financiera le agrega a la caja hasta 10 encargados en el diálogo de la
+  caja (`caja_menor_encargados`, `fijar_encargados_caja_menor`, sin acceso directo). Los encargados hacen lo mismo que
+  el responsable: ven la caja y el borrador, guardan, envían, corrigen y cancelan; les llegan los mismos avisos y la
+  devuelta en Mis pendientes. La app usa funciones nuevas que reciben la caja (`mis_cajas_menores`,
+  `guardar_borrador_caja_menor(caja, gastos)`, `descartar_borrador_caja_menor(caja)`,
+  `enviar_legalizacion_caja_menor(caja, id, gastos)`); las de antes (sin caja, solo el responsable) siguen en la base
+  sin uso. Lo demás amplía "es el responsable" con `_a_cargo_de_caja` / `_cajas_a_cargo` / `_personas_caja`
+  (políticas de lectura de las tres tablas incluidas). Los gastos siguen guardando `responsable_id` = el responsable
+  de la caja; cada quien sube los soportes a su carpeta y `_guardar_gastos_caja_menor` acepta las de todos los que
+  manejan la caja. Quien maneja varias cajas las elige arriba en Pagos administrativos › Caja menor. Si dos personas
+  editan el mismo borrador a la vez, gana el último que guarda. Un soporte subido por otra persona no se borra del
+  bucket al quitar el gasto (la política de borrado es por carpeta).
 - `contadores_proyecto_tipo_check` lista los tipos de consecutivo por proyecto: un código nuevo por proyecto
   necesita su tipo ahí (faltó `caja_menor`, se agregó en `20270101007500`).
 - Pendiente (no se hizo): arqueos, retenciones (las sigue haciendo Contabilidad al liquidar), que los gastos sumen
@@ -5292,6 +5306,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101008200` corregir una requisición administrativa rechazada y reenviarla a Subgerencia.
 `20270101008500` nómina en pagos administrativos (tipo `nomina`, soporte opcional).
 `20270101008600` registro de pagos administrativos y tercero sin RUT desde la nómina.
+`20270101008700` encargados de caja menor.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

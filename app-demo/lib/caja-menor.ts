@@ -68,8 +68,12 @@ export type CajaMenor = {
   cerradaEn: string | null
   motivoCierre: string | null
   ultimaLegalizacion: { id: string; codigo: string; estado: EstadoLegalizacion; enviadaEn: string; valorTotal: number } | null
-  // Los gastos que el responsable lleva guardados sin enviar (solo se lo devuelve a él).
+  // Los gastos guardados sin enviar (solo se le devuelve al responsable y a los encargados).
   borrador: { id: string; codigo: string; nGastos: number; valorTotal: number; actualizadoEn: string } | null
+  // Encargados (20270101008700): también manejan la caja (ven, guardan, envían y corrigen).
+  encargados: { id: string; nombre: string }[]
+  // Quien consulta es el responsable (no un encargado).
+  soyResponsable: boolean
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -117,7 +121,18 @@ export function mapCajaMenor(c: any): CajaMenor {
           actualizadoEn: String(b.actualizado_en ?? ""),
         }
       : null,
+    encargados: (Array.isArray(c.encargados) ? c.encargados : []).map((e: any) => ({
+      id: String(e.id),
+      nombre: String(e.nombre ?? ""),
+    })),
+    soyResponsable: c.soy_responsable !== false,
   }
+}
+
+/** "Edinson Pérez", o "Edinson Pérez (y 2 encargados)". */
+export function textoQuienesManejan(c: Pick<CajaMenor, "responsableNombre" | "encargados">): string {
+  const n = c.encargados.length
+  return n === 0 ? c.responsableNombre : `${c.responsableNombre} (y ${n} encargado${n === 1 ? "" : "s"})`
 }
 
 // Lo que devuelven las acciones que cambian algo (en producción Next.js esconde el
@@ -145,10 +160,14 @@ export type CajaMenorForm = {
   proyectoId: string
   monto: string
   descripcion: string
+  // Encargados (20270101008700): personas que también manejan la caja.
+  encargados: string[]
 }
 
 export function validarCajaMenor(c: CajaMenorForm): string | null {
   if (!c.responsableId) return "Elige el responsable de la caja."
+  if (c.encargados.includes(c.responsableId)) return "El responsable ya maneja la caja: no lo agregues como encargado."
+  if (c.encargados.length > 10) return "Una caja tiene como máximo 10 encargados."
   if (!c.terceroId) return "Elige el tercero a quien se reembolsa (tiene que estar en Terceros)."
   if (!c.cuentaId) return "Elige la cuenta del tercero."
   if (!c.empresaId) return "Elige el grupo empresarial."
