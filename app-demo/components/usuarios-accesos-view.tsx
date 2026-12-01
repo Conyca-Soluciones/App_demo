@@ -24,6 +24,7 @@ import { listarRolesConPermisos, type RolConPermisos } from "@/app/(app)/admin/r
 import {
   asignarRolUsuario,
   establecerProyectosUsuario,
+  fijarRevisorPagosAdmin,
   listarUsuariosAcceso,
   type UsuarioAcceso,
 } from "@/app/(app)/admin/accesos/actions"
@@ -134,6 +135,21 @@ export function UsuariosAccesosView() {
   }, [usuarios, busqueda])
 
   const nombreRol = (rolId: string | null) => roles.find((r) => r.id === rolId)?.nombre
+  const nombrePorId = useMemo(() => new Map((usuarios ?? []).map((u) => [u.id, u.nombre])), [usuarios])
+
+  async function cambiarRevisor(usuario: UsuarioAcceso, valor: string) {
+    const revisorId = valor === SIN_ROL ? null : valor
+    setGuardandoRol(usuario.id)
+    setError(null)
+    try {
+      await fijarRevisorPagosAdmin(usuario.id, revisorId)
+      setUsuarios((prev) => (prev ?? []).map((u) => (u.id === usuario.id ? { ...u, revisorPagosAdminId: revisorId } : u)))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo cambiar quién revisa sus pagos administrativos.")
+    } finally {
+      setGuardandoRol(null)
+    }
+  }
 
   async function cambiarRol(usuario: UsuarioAcceso, valor: string) {
     const rolId = valor === SIN_ROL ? null : valor
@@ -286,6 +302,33 @@ export function UsuariosAccesosView() {
       ),
     },
     {
+      // Revisión antes de Gerencia (20270101008900): sus cuadros de pagos y
+      // nóminas pasan primero por esta persona.
+      clave: "revisorPagos",
+      titulo: "Revisa sus pagos admin.",
+      ancho: 200,
+      texto: (u) => (u.revisorPagosAdminId ? (nombrePorId.get(u.revisorPagosAdminId) ?? "") : "Nadie (directo a Gerencia)"),
+      celda: (u) => (
+        <select
+          className="h-7 w-full rounded-md border bg-background px-2 text-sm disabled:opacity-60"
+          aria-label={`Quién revisa los pagos administrativos de ${u.nombre}`}
+          title="Sus cuadros de pagos y nóminas pasan primero por esta persona, que los pasa a Gerencia o los devuelve."
+          value={u.revisorPagosAdminId ?? SIN_ROL}
+          disabled={guardandoRol === u.id}
+          onChange={(e) => cambiarRevisor(u, e.target.value)}
+        >
+          <option value={SIN_ROL}>Nadie (directo a Gerencia)</option>
+          {(usuarios ?? [])
+            .filter((o) => o.id !== u.id)
+            .map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.nombre}
+              </option>
+            ))}
+        </select>
+      ),
+    },
+    {
       clave: "avisosCorreo",
       titulo: "Correos",
       ancho: 90,
@@ -397,7 +440,7 @@ export function UsuariosAccesosView() {
               titulo: (u) => u.nombre,
               subtitulo: (u) => u.email ?? u.username ?? "",
               esquina: (u) => columnas.find((c) => c.clave === "clave")!.celda!(u),
-              campos: ["rol", "proyectos"],
+              campos: ["rol", "proyectos", "revisorPagos"],
             }}
           />
         )
@@ -465,6 +508,10 @@ export function UsuariosAccesosView() {
             ? [
                 { etiqueta: "Rol general", valor: roles.find((r) => r.id === viendo.rolId)?.nombre ?? "Sin rol" },
                 { etiqueta: "Proyectos", valor: resumenProyectos(viendo) },
+                {
+                  etiqueta: "Revisa sus pagos administrativos",
+                  valor: viendo.revisorPagosAdminId ? (nombrePorId.get(viendo.revisorPagosAdminId) ?? "") : "Nadie (directo a Gerencia)",
+                },
                 ...(!viendo.rolId
                   ? [
                       {

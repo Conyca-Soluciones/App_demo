@@ -25,7 +25,9 @@ import { formatearFechaSinHora, hoyColombia } from "@/lib/fechas"
 export type MetodoReqAdmin = "transferencia" | "pse"
 // Del cuadro: el de sus ítems, o "mixto" si tiene de los dos.
 export type MetodoCuadroReqAdmin = MetodoReqAdmin | "mixto"
-export type EstadoReqAdmin = "por_aprobar" | "aprobada" | "rechazada" | "cancelada"
+// por_revisar / devuelta (20270101008900): el revisor de quien lo hizo (Subgerencia)
+// lo revisa antes de Gerencia; devuelta = el revisor lo devolvió para corregir.
+export type EstadoReqAdmin = "por_revisar" | "devuelta" | "por_aprobar" | "aprobada" | "rechazada" | "cancelada"
 
 export const MAX_ITEMS_REQ_ADMIN = 50
 
@@ -41,6 +43,8 @@ export function metodoDelCuadro(items: { metodo: MetodoReqAdmin }[]): MetodoCuad
 }
 
 export const ETIQUETA_ESTADO_REQ_ADMIN: Record<EstadoReqAdmin, string> = {
+  por_revisar: "Por revisar Subgerencia",
+  devuelta: "Devuelta por Subgerencia",
   por_aprobar: "Pagos por aprobar",
   aprobada: "Aprobada",
   rechazada: "Rechazada",
@@ -49,6 +53,8 @@ export const ETIQUETA_ESTADO_REQ_ADMIN: Record<EstadoReqAdmin, string> = {
 
 // Mismos colores que el resto de la app.
 export const CLASE_ESTADO_REQ_ADMIN: Record<EstadoReqAdmin, string> = {
+  por_revisar: "border-sky-300 bg-sky-50 text-sky-700",
+  devuelta: "border-orange-300 bg-orange-50 text-orange-700",
   por_aprobar: "border-amber-300 bg-amber-50 text-amber-700",
   aprobada: "border-green-300 bg-green-50 text-green-700",
   rechazada: "border-red-300 bg-red-50 text-red-700",
@@ -441,6 +447,14 @@ export type RequisicionAdminDetalle = Omit<RequisicionAdminFila, "empresas"> & {
   // ningún pago (lo calcula la base).
   editable: boolean
   motivoCancelacion: string | null
+  // Revisión antes de Gerencia (20270101008900).
+  revisorNombre: string | null
+  puedeRevisar: boolean // quien consulta es el revisor y está por revisar
+  revisadaEn: string | null
+  revisadaPorNombre: string | null
+  devueltaEn: string | null
+  devueltaPorNombre: string | null
+  motivoDevolucion: string | null
   items: ItemReqAdmin[]
 }
 
@@ -484,6 +498,13 @@ export function mapDetalleReqAdmin(r: any): RequisicionAdminDetalle {
     esMia: Boolean(r.es_mia),
     editable: Boolean(r.editable),
     motivoCancelacion: r.motivo_cancelacion ?? null,
+    revisorNombre: r.revisor_nombre ?? null,
+    puedeRevisar: Boolean(r.puede_revisar),
+    revisadaEn: r.revisada_en ?? null,
+    revisadaPorNombre: r.revisada_por_nombre ?? null,
+    devueltaEn: r.devuelta_en ?? null,
+    devueltaPorNombre: r.devuelta_por_nombre ?? null,
+    motivoDevolucion: r.motivo_devolucion ?? null,
     items: (Array.isArray(r.items) ? r.items : []).map((i: any) => ({
       id: String(i.id),
       orden: Number(i.orden),

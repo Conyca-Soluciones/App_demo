@@ -18,6 +18,8 @@ export type UsuarioAcceso = {
   rolId: string | null
   todosLosProyectos: boolean
   proyectoIds: string[]
+  // Quién revisa sus pagos administrativos antes de Gerencia (20270101008900).
+  revisorPagosAdminId: string | null
   // Con qué permisos seguía trabajando si NO tiene rol.
   banderasAnteriores: string[]
 }
@@ -45,6 +47,7 @@ export async function listarUsuariosAcceso(): Promise<UsuarioAcceso[]> {
     rolId: u.rol_id,
     todosLosProyectos: u.todos_los_proyectos,
     proyectoIds: u.proyecto_ids ?? [],
+    revisorPagosAdminId: u.revisor_pagos_admin_id ?? null,
     banderasAnteriores: Object.entries(u.banderas_anteriores ?? {})
       .filter(([, v]) => v === true)
       .map(([k]) => ETIQUETAS_BANDERAS[k] ?? k),
@@ -73,6 +76,18 @@ export async function establecerProyectosUsuario(
     p_usuario_id: usuarioId,
     p_todos: todos,
     p_proyectos: proyectoIds,
+  })
+  if (error) throw new Error(error.message)
+}
+
+// Quién revisa los pagos administrativos (cuadro y nómina) de un usuario antes de
+// que lleguen a Gerencia (20270101008900). null = van directo a Gerencia.
+export async function fijarRevisorPagosAdmin(usuarioId: string, revisorId: string | null) {
+  await requerirAdmin()
+  const supabase = await createClient()
+  const { error } = await supabase.rpc("fijar_revisor_pagos_admin", {
+    p_usuario: usuarioId,
+    p_revisor: revisorId,
   })
   if (error) throw new Error(error.message)
 }

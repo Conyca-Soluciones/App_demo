@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Eye, Loader2, Pencil, X } from "lucide-react"
+import { CornerUpLeft, Eye, Loader2, Pencil, Send, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -16,6 +16,7 @@ import { RequisicionAdminForm, type EdicionReqAdmin } from "@/components/requisi
 import { CajaMenorResponsable } from "@/components/caja-menor-responsable"
 import { formatoMoneda } from "@/lib/pagos"
 import { formatearFechaHora } from "@/lib/fechas"
+import { valorDe } from "@/lib/caja-menor"
 import {
   ETIQUETA_ESTADO_REQ_ADMIN,
   ETIQUETA_METODO_REQ_ADMIN,
@@ -32,15 +33,19 @@ import {
 } from "@/lib/requisiciones-admin"
 import {
   cancelarRequisicionAdmin,
+  infoRevisionPagosAdmin,
   listarMisRequisicionesAdmin,
+  listarRequisicionesAdminPorRevisar,
+  revisarRequisicionAdmin,
+  type InfoRevisionPagosAdmin,
   obtenerBorradorPagoAdmin,
   obtenerRequisicionAdmin,
   opcionesRequisicionAdmin,
 } from "@/app/(app)/ayf/pagos-administrativos/actions"
 
-type Pestana = "nueva" | "mias"
+type Pestana = "nueva" | "mias" | "revisar"
 
-const ESTADOS: EstadoReqAdmin[] = ["por_aprobar", "rechazada", "aprobada", "cancelada"]
+const ESTADOS: EstadoReqAdmin[] = ["por_revisar", "devuelta", "por_aprobar", "rechazada", "aprobada", "cancelada"]
 
 // Requisiciones administrativas: realizar una (o corregirla) y consultar las
 // mías. ?ver=<id> abre una (aviso de la campanita o Mis pendientes).
@@ -59,7 +64,7 @@ const edicionDesdeDetalle = (d: RequisicionAdminDetalle): EdicionReqAdmin => ({
   id: d.id,
   numero: d.numero,
   codigos: d.codigos,
-  rechazada: d.estado === "rechazada",
+  rechazada: d.estado === "rechazada" || d.estado === "devuelta",
   items: d.items.map(itemFormDesdeDetalle),
 })
 
@@ -145,6 +150,8 @@ function CuadroDePagos({
 
   // Borrador guardado de este tipo (20270101008800): undefined = cargando.
   const [borrador, setBorrador] = useState<BorradorPagoAdmin | null | undefined>(undefined)
+  // Revisión antes de Gerencia (20270101008900): quién revisa lo mío y si yo reviso a alguien.
+  const [revision, setRevision] = useState<InfoRevisionPagosAdmin>({ miRevisor: null, reviso: false })
 
   useEffect(() => {
     let vigente = true
@@ -155,11 +162,16 @@ function CuadroDePagos({
         console.error("No se pudo leer el borrador", e)
         return null
       }),
+      infoRevisionPagosAdmin().catch((e: unknown) => {
+        console.error("No se pudo leer la revisión de pagos administrativos", e)
+        return { miRevisor: null, reviso: false }
+      }),
     ])
-      .then(([o, b]: [OpcionesReqAdmin, BorradorPagoAdmin | null]) => {
+      .then(([o, b, r]: [OpcionesReqAdmin, BorradorPagoAdmin | null, InfoRevisionPagosAdmin]) => {
         if (!vigente) return
         setOpciones(o)
         setBorrador(b)
+        setRevision(r)
       })
       .catch((e) => vigente && setErrorOpciones(e instanceof Error ? e.message : "No se pudieron cargar las opciones."))
     return () => {
@@ -197,7 +209,8 @@ function CuadroDePagos({
                 : `${nomina ? "Realizar nómina" : "Realizar pago administrativo"}${borrador ? " (borrador)" : ""}`,
             },
             { valor: "mias", etiqueta: nomina ? "Mis nóminas" : "Mis pagos administrativos" },
-          ] as const
+            ...(revision.reviso ? [{ valor: "revisar", etiqueta: "Por revisar" }] : []),
+          ] as { valor: Pestana; etiqueta: string }[]
         ).map((p) => (
           <button
             key={p.valor}
@@ -228,10 +241,13 @@ function CuadroDePagos({
               edicion={edicion}
               borrador={borrador}
               onBorrador={setBorrador}
+              revisor={revision.miRevisor}
               onEnviada={alEnviar}
               onCancelarEdicion={() => setEdicion(null)}
             />
           )
+        ) : pestana === "revisar" ? (
+          <PorRevisarPagosAdmin key={version} tipo={tipo} onEditar={editar} />
         ) : (
           <MisRequisicionesAdmin key={version} tipo={tipo} verId={verId} onCerrarVer={() => setVerId(null)} onVer={setVerId} onEditar={editar} />
         )}
@@ -429,6 +445,24 @@ function VerRequisicionAdmin({
   const [motivo, setMotivo] = useState("")
   const [procesando, setProcesando] = useState(false)
   const [errorAccion, setErrorAccion] = useState<string | null>(null)
+  // Revisión (20270101008900): "pasar" pide confirmación; "devolver", el motivo.
+  const [revisando, setRevisando] = useState<"pasar" | "devolver" | null>(null)
+  const [motivoRevision, setMotivoRevision] = useState("")
+
+  async function revisar() {
+    if (!revisando) return
+    if (revisando === "devolver" && !motivoRevision.trim()) return
+    setProcesando(true)
+    setErrorAccion(null)
+    try {
+      valorDe(await revisarRequisicionAdmin(id, revisando === "pasar", motivoRevision))
+      onCancelada()
+    } catch (e) {
+      setErrorAccion(e instanceof Error ? e.message : "No se pudo guardar la revisión.")
+    } finally {
+      setProcesando(false)
+    }
+  }
 
   useEffect(() => {
     let vigente = true
@@ -491,7 +525,58 @@ function VerRequisicionAdmin({
             </div>
           </div>
         )}
+        {revisando && (
+          <div className="space-y-2 rounded-md border p-3">
+            {revisando === "pasar" ? (
+              <p className="text-sm">
+                Pasa a Aprobación de pagos (Gerencia) con {d?.nItems ?? 0} {d?.nItems === 1 ? "pago" : "pagos"} por{" "}
+                {formatoMoneda(d?.valorTotal ?? 0)}. Puedes dejar un comentario (opcional).
+              </p>
+            ) : (
+              <p className="text-sm">Vuelve a {d?.creadoPorNombre ?? "quien lo hizo"} para que lo corrija y lo envíe otra vez.</p>
+            )}
+            <Label htmlFor="motivo-revision-req-admin">{revisando === "pasar" ? "Comentario" : "Motivo de la devolución"}</Label>
+            <Textarea id="motivo-revision-req-admin" rows={2} value={motivoRevision} onChange={(e) => setMotivoRevision(e.target.value)} />
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="outline" onClick={() => setRevisando(null)} disabled={procesando}>
+                Volver
+              </Button>
+              <Button
+                size="sm"
+                variant={revisando === "pasar" ? "default" : "destructive"}
+                onClick={revisar}
+                disabled={procesando || (revisando === "devolver" && !motivoRevision.trim())}
+              >
+                {procesando && <Loader2 className="size-4 animate-spin" />}
+                {revisando === "pasar" ? "Pasar a Gerencia" : "Devolver"}
+              </Button>
+            </div>
+          </div>
+        )}
         {errorAccion && <p className="text-sm text-destructive">{errorAccion}</p>}
+
+        {d && d.puedeRevisar && !revisando && (
+          <DialogFooter>
+            <Button
+              variant="outline"
+              className="border-orange-300 text-orange-700 hover:bg-orange-50"
+              onClick={() => {
+                setMotivoRevision("")
+                setRevisando("devolver")
+              }}
+            >
+              <CornerUpLeft className="size-4" /> Devolver
+            </Button>
+            <Button
+              onClick={() => {
+                setMotivoRevision("")
+                setRevisando("pasar")
+              }}
+            >
+              <Send className="size-4" /> Pasar a Gerencia
+            </Button>
+          </DialogFooter>
+        )}
 
         {d && editable && !cancelando && (
           <DialogFooter>
@@ -499,11 +584,94 @@ function VerRequisicionAdmin({
               <X className="size-4" /> Cancelar pago administrativo
             </Button>
             <Button onClick={() => onEditar(d)}>
-              <Pencil className="size-4" /> {d.estado === "rechazada" ? "Corregir y enviar otra vez" : "Modificar"}
+              <Pencil className="size-4" /> {d.estado === "rechazada" || d.estado === "devuelta" ? "Corregir y enviar otra vez" : "Modificar"}
             </Button>
           </DialogFooter>
         )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+// Pestaña "Por revisar" (20270101008900): los cuadros o nóminas que le tocan a
+// quien consulta como revisor. Abre el mismo detalle, con Pasar a Gerencia y Devolver.
+function PorRevisarPagosAdmin({ tipo, onEditar }: { tipo: TipoFormReqAdmin; onEditar: (d: RequisicionAdminDetalle) => void }) {
+  const [filas, setFilas] = useState<RequisicionAdminFila[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [verId, setVerId] = useState<string | null>(null)
+  const [version, setVersion] = useState(0)
+  const nomina = tipo === "nomina"
+
+  useEffect(() => {
+    let vigente = true
+    listarRequisicionesAdminPorRevisar(tipo)
+      .then((f: RequisicionAdminFila[]) => vigente && setFilas(f))
+      .catch((e) => vigente && setError(e instanceof Error ? e.message : "No se pudieron cargar."))
+    return () => {
+      vigente = false
+    }
+  }, [tipo, version])
+
+  const columnas: ColumnaExcel<RequisicionAdminFila>[] = [
+    { clave: "numero", titulo: "Código", ancho: 190, fija: true, texto: (r) => etiquetaCuadroPa(r), claseCelda: "tabular-nums" },
+    { clave: "solicita", titulo: "Solicita", ancho: 180, texto: (r) => r.creadoPorNombre ?? "" },
+    { clave: "empresas", titulo: "Grupo empresarial", ancho: 240, flexible: true, texto: (r) => r.empresas ?? "" },
+    { clave: "items", titulo: "Ítems", ancho: 70, alinear: "center", texto: (r) => String(r.nItems) },
+    { clave: "total", titulo: "Total", ancho: 150, alinear: "right", claseCelda: "tabular-nums", texto: (r) => formatoMoneda(r.valorTotal) },
+    { clave: "enviada", titulo: "Enviada", ancho: 150, texto: (r) => formatearFechaHora(r.enviadaEn) },
+    {
+      clave: "acciones",
+      titulo: "Acciones",
+      ancho: 100,
+      ordenable: false,
+      texto: () => "",
+      celda: (r) => (
+        <Button size="sm" variant="outline" className="h-8" onClick={() => setVerId(r.id)}>
+          <Eye className="size-4" /> Revisar
+        </Button>
+      ),
+    },
+  ]
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        {nomina ? "Nóminas" : "Cuadros de pagos"} que te enviaron para revisar. Mientras no los pases, no llegan a Aprobación de pagos.
+      </p>
+      {error && <p className="rounded-md border border-destructive/50 bg-destructive/10 px-4 py-2 text-sm text-destructive">{error}</p>}
+      {filas === null && !error ? (
+        <p className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" /> Cargando…
+        </p>
+      ) : filas && filas.length === 0 ? (
+        <div className="rounded-lg border border-dashed p-12 text-center text-muted-foreground">
+          No tienes {nomina ? "nóminas" : "cuadros de pagos"} por revisar.
+        </div>
+      ) : filas ? (
+        <TablaExcel dosLineas
+          filas={filas}
+          columnas={columnas}
+          claveFila={(r) => r.id}
+          onDobleClickFila={(r) => setVerId(r.id)}
+          tarjeta={{
+            titulo: (r) => `${nomina ? "Nómina" : "Pago administrativo"} ${etiquetaCuadroPa(r)}`,
+            subtitulo: (r) => r.creadoPorNombre ?? "",
+            esquina: (r) => <span className="text-sm font-medium tabular-nums">{formatoMoneda(r.valorTotal)}</span>,
+            campos: ["empresas", "items", "enviada", "acciones"],
+          }}
+        />
+      ) : null}
+      {verId && (
+        <VerRequisicionAdmin
+          id={verId}
+          onCerrar={() => setVerId(null)}
+          onEditar={onEditar}
+          onCancelada={() => {
+            setVerId(null)
+            setVersion((v) => v + 1)
+          }}
+        />
+      )}
+    </div>
   )
 }

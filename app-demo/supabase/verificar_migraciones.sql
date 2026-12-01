@@ -797,5 +797,9 @@ select * from (
   union all
   select '20270101008800_borrador_pagos_administrativos',
          exists (select 1 from information_schema.tables where table_name = 'requisiciones_admin_borradores')
+  union all
+  select '20270101008900_revision_pagos_administrativos',
+         exists (select 1 from pg_proc where proname = 'revisar_requisicion_admin')
+         and exists (select 1 from pg_proc where proname = '_pendientes_de' and prosrc like '%req_admin_por_revisar%')
 ) t
 order by 1;

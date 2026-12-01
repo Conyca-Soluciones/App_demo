@@ -63,6 +63,7 @@ export function RequisicionAdminForm({
   edicion,
   borrador = null,
   onBorrador,
+  revisor = null,
   onEnviada,
   onCancelarEdicion,
   tipo = "cuadro",
@@ -72,6 +73,9 @@ export function RequisicionAdminForm({
   borrador?: BorradorPagoAdmin | null
   // Avisa al guardar o descartar el borrador (la página lo conserva al cambiar de pestaña).
   onBorrador?: (b: BorradorPagoAdmin | null) => void
+  // Quién revisa los pagos administrativos de quien lo hace (20270101008900):
+  // con revisor, al enviar va primero a esa persona y no a Gerencia.
+  revisor?: string | null
   onEnviada: (id: string) => void
   onCancelarEdicion?: () => void
   tipo?: TipoFormReqAdmin
@@ -347,8 +351,8 @@ export function RequisicionAdminForm({
       {edicion && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           <span>
-            {edicion.rechazada ? "Corrigiendo" : "Modificando"} {nomina ? "la nómina" : "el pago administrativo"} {etiquetaCuadroPa(edicion)}. Al enviarlo vuelve a Gerencia con
-            los mismos códigos; sus pagos por aprobar se reemplazan por los nuevos.
+            {edicion.rechazada ? "Corrigiendo" : "Modificando"} {nomina ? "la nómina" : "el pago administrativo"} {etiquetaCuadroPa(edicion)}. Al enviarlo vuelve{" "}
+            {revisor ? `a revisión de ${revisor}` : "a Gerencia"} con los mismos códigos; sus pagos por aprobar se reemplazan por los nuevos.
           </span>
           {onCancelarEdicion && (
             <Button size="sm" variant="outline" onClick={onCancelarEdicion}>
@@ -512,7 +516,14 @@ export function RequisicionAdminForm({
             }}
             disabled={ocupado || items.length === 0}
           >
-            <Send className="size-4" /> {edicion ? "Enviar otra vez a Gerencia" : "Enviar a Gerencia"}
+            <Send className="size-4" />{" "}
+            {revisor
+              ? edicion
+                ? "Enviar otra vez a revisión"
+                : "Enviar a revisión"
+              : edicion
+                ? "Enviar otra vez a Gerencia"
+                : "Enviar a Gerencia"}
           </Button>
         </div>
 
@@ -551,10 +562,13 @@ export function RequisicionAdminForm({
       <Dialog open={confirmar} onOpenChange={(a) => !a && !enviando && setConfirmar(false)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>¿Enviar {nombreCuadro} a Gerencia?</DialogTitle>
+            <DialogTitle>¿Enviar {nombreCuadro} a {revisor ? "revisión" : "Gerencia"}?</DialogTitle>
             <DialogDescription>
               {items.length > 0 ? ETIQUETA_METODO_REQ_ADMIN[metodoDelCuadro(items)] : ""} · {items.length} {items.length === 1 ? "ítem" : "ítems"} ·{" "}
-              {formatoMoneda(total)}. Pasa a Aprobación de pagos (Gerencia), que lo aprueba o rechaza completo.
+              {formatoMoneda(total)}.{" "}
+              {revisor
+                ? `Primero lo revisa ${revisor}: lo pasa a Aprobación de pagos (Gerencia) o te lo devuelve para corregir.`
+                : "Pasa a Aprobación de pagos (Gerencia), que lo aprueba o rechaza completo."}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -43,6 +43,9 @@ export const GRUPOS_PENDIENTES: Record<string, DefGrupo> = {
   mi_contrato_por_firmar: { titulo: "Contratos: subir la copia firmada por el contratista", accion: "Adjuntar", orden: 5.1 },
   mi_otrosi_por_firmar: { titulo: "Otrosí: subir la copia firmada por el contratista", accion: "Adjuntar", orden: 5.2 },
   mi_req_admin_rechazada: { titulo: "Mis pagos administrativos rechazados", accion: "Corregir", orden: 6 },
+  // Revisión antes de Gerencia (20270101008900).
+  mi_req_admin_devuelta: { titulo: "Mis pagos administrativos devueltos por Subgerencia", accion: "Corregir", orden: 6.1 },
+  req_admin_por_revisar: { titulo: "Pagos administrativos por revisar", accion: "Revisar", orden: 40.4 },
   // Caja menor (20270101007400).
   mi_caja_menor_devuelta: { titulo: "Mi caja menor devuelta", accion: "Corregir", orden: 6.2 },
   caja_menor_por_revisar: { titulo: "Cajas menores por revisar (soportes)", accion: "Revisar", orden: 40.2 },

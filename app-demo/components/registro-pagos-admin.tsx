@@ -26,7 +26,7 @@ import {
 import type { FiltrosCuadrosPagosAdmin } from "@/lib/requisiciones-admin-db"
 import { listarRegistroPagosAdmin, obtenerPagoAdminRegistro } from "@/app/(app)/ayf/registro-pagos-administrativos/actions"
 
-const ESTADOS: EstadoReqAdmin[] = ["por_aprobar", "rechazada", "aprobada", "cancelada"]
+const ESTADOS: EstadoReqAdmin[] = ["por_revisar", "devuelta", "por_aprobar", "rechazada", "aprobada", "cancelada"]
 const TIPOS: TipoCuadroReqAdmin[] = ["cuadro", "nomina", "caja_menor"]
 
 // Registro de pagos administrativos (20270101008600): los de todos, solo

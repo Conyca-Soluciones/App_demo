@@ -1616,6 +1616,31 @@ tercer tipo del selector "Tipo de pago" de `/ayf/pagos-administrativos` (Cuadro 
   (salta pagos sin cuenta salvo PSE), `pago_es_pse` / `fuera_dispersor` (Realizar Pagos › Otros pagos pendientes) y
   `marcar_pagos_pagados`.
 
+## Borrador y revisión de Subgerencia en pagos administrativos (2026-12-01)
+
+Decisiones de la usuaria.
+- **Borrador** (`20270101008800`, aplicada): el cuadro de pagos y la nómina NUEVOS se pueden guardar
+  ("Guardar borrador" / "Descartar borrador") y seguir otro día. Uno por persona y tipo
+  (`requisiciones_admin_borradores`, `datos` jsonb = ítems sin el File + "mismo proyecto"; RLS: solo el
+  dueño); guardar reemplaza. No crea pagos ni código PA. Los soportes se suben al guardar (bucket
+  `requisiciones_admin`, carpeta del usuario, así pasan la validación al enviar); al guardar otra vez,
+  descartar o enviar se borran los que ya no usa ningún ítem. Enviar borra el borrador. Al corregir uno ya
+  enviado no hay borrador. Acciones `obtenerBorradorPagoAdmin` / `guardarBorradorPagoAdmin` /
+  `descartarBorradorPagoAdmin`; `leerDatosBorrador` / `datosParaBorrador` en `lib/requisiciones-admin.ts`.
+- **Revisión antes de Gerencia** (`20270101008900`, reversa en `supabase/reversa/`; caso: Angie arma
+  pagos que Sandra Amaya, Subgerencia, revisa). POR PERSONA: `perfiles.revisor_pagos_admin_id`, en Admin ›
+  Usuarios y accesos (columna "Revisa sus pagos admin.", `fijar_revisor_pagos_admin`, historial del
+  usuario). Sin revisor, todo igual. Con revisor, el cuadro o la nómina (no caja menor) al crearse,
+  modificarse o corregirse queda `por_revisar` SIN pagos (`_enviar_requisicion_admin`; no sale en
+  Aprobación de pagos ni consolidados) y `revisor_id` = el revisor de ese momento. El revisor (pestaña
+  "Por revisar" de Pagos administrativos, Mis pendientes `req_admin_por_revisar`, aviso
+  `requisicion_admin_por_revisar`) lo **pasa a Gerencia** (`revisar_requisicion_admin(id, true)`: crea los
+  pagos por aprobar, aviso `requisicion_admin_revisada`) o lo **devuelve** con motivo (estado `devuelta`,
+  `mi_req_admin_devuelta`, aviso `requisicion_admin_devuelta`, también por correo). El revisor no edita;
+  quien lo hizo lo corrige (mismo número y códigos) y vuelve al revisor. El revisor lee el cuadro, sus ítems
+  y soportes (RLS e historial por `revisor_id`). El formulario dice "Enviar a revisión"
+  (`info_revision_pagos_admin`).
+
 ## Balances (A&F, 2026-11-12)
 
 `20270101001200_balances.sql` (reversa en `supabase/reversa/`; solo agrega, más un parche a
@@ -5307,6 +5332,8 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101008500` nómina en pagos administrativos (tipo `nomina`, soporte opcional).
 `20270101008600` registro de pagos administrativos y tercero sin RUT desde la nómina.
 `20270101008700` encargados de caja menor.
+`20270101008800` borrador de pagos administrativos.
+`20270101008900` revisión de Subgerencia antes de Gerencia en pagos administrativos.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

@@ -11,6 +11,7 @@ import {
   itemParaGuardar,
   leerDatosBorrador,
   mapDetalleReqAdmin,
+  mapFilaReqAdmin,
   mapOpciones,
   validarRequisicionAdmin,
   metodoDelCuadro,
@@ -198,5 +199,48 @@ export async function descartarBorradorPagoAdmin(tipo: TipoFormReqAdmin): Promis
     return { ok: true, valor: null }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "No se pudo descartar el borrador." }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Revisión antes de Gerencia (20270101008900): quien tiene revisor (Admin ›
+// Usuarios y accesos) manda sus cuadros y nóminas primero a esa persona.
+
+export type InfoRevisionPagosAdmin = {
+  miRevisor: string | null // quién revisa lo mío (nombre); null = directo a Gerencia
+  reviso: boolean // reviso los de alguien: se muestra la pestaña "Por revisar"
+}
+
+export async function infoRevisionPagosAdmin(): Promise<InfoRevisionPagosAdmin> {
+  const supabase = await clienteConPestana()
+  const { data, error } = await supabase.rpc("info_revision_pagos_admin")
+  if (error) throw new Error(error.message)
+  const d = (data ?? {}) as { mi_revisor?: string | null; reviso?: boolean }
+  return { miRevisor: d.mi_revisor ?? null, reviso: Boolean(d.reviso) }
+}
+
+export async function listarRequisicionesAdminPorRevisar(tipo: TipoFormReqAdmin): Promise<RequisicionAdminFila[]> {
+  const supabase = await clienteConPestana()
+  const { data, error } = await supabase.rpc("listar_requisiciones_admin_por_revisar", {
+    p_tipos: tipo === "nomina" ? ["nomina"] : ["cuadro"],
+  })
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as any[]).map(mapFilaReqAdmin)
+}
+
+// Pasar a Gerencia (crea los pagos por aprobar) o devolver con motivo.
+export async function revisarRequisicionAdmin(id: string, pasar: boolean, motivo: string): Promise<ResultadoAccion<null>> {
+  try {
+    if (!pasar && !motivo.trim()) return { ok: false, error: "Escribe el motivo de la devolución." }
+    const supabase = await clienteConPestana()
+    const { error } = await supabase.rpc("revisar_requisicion_admin", {
+      p_id: id,
+      p_pasar: pasar,
+      p_motivo: motivo.trim() || null,
+    })
+    if (error) return { ok: false, error: error.message }
+    return { ok: true, valor: null }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo guardar la revisión." }
   }
 }

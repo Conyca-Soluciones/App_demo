@@ -69,8 +69,11 @@ const EVENTOS_ACTA: Record<string, { etiqueta: string; tono: "ok" | "malo" | "av
 }
 
 const EVENTOS_REQUISICION_ADMIN: Record<string, { etiqueta: string; tono: "ok" | "malo" | "aviso" | "neutro" }> = {
-  creada: { etiqueta: "Cuadro de pagos enviado a Aprobación de pagos", tono: "neutro" },
+  creada: { etiqueta: "Cuadro de pagos enviado", tono: "neutro" },
   modificada: { etiqueta: "Cuadro de pagos modificado", tono: "aviso" },
+  // Revisión antes de Gerencia (20270101008900).
+  revisada: { etiqueta: "Revisado: pasó a Aprobación de pagos", tono: "ok" },
+  devuelta: { etiqueta: "Devuelto por el revisor para corregir", tono: "aviso" },
   reenviada: { etiqueta: "Cuadro de pagos corregido y enviado otra vez", tono: "neutro" },
   aprobada: { etiqueta: "Aprobada por A&F", tono: "ok" },
   rechazada: { etiqueta: "Rechazada por A&F", tono: "malo" },
@@ -245,6 +248,7 @@ const EVENTOS_USUARIO: Record<string, DefEvento> = {
   todos_proyectos: { etiqueta: "Acceso a todos los proyectos", tono: "aviso" },
   proyecto_asignado: { etiqueta: "Proyecto asignado", tono: "ok" },
   proyecto_quitado: { etiqueta: "Proyecto quitado", tono: "malo" },
+  revisor_pagos_admin: { etiqueta: "Cambió quién revisa sus pagos administrativos", tono: "aviso" },
 }
 
 // Lo propio de las órdenes de compra (lo demás sale de EVENTOS).
@@ -546,6 +550,7 @@ export function detalleEvento(e: EventoHistorial, tipo: TipoHistorial): string[]
   }
   if (tipo === "usuario") {
     if (e.evento === "rol_cambiado" || e.evento === "renombrado") return [`${formatoValor(d.de)} → ${formatoValor(d.a)}`]
+    if (e.evento === "revisor_pagos_admin") return [`${d.de ?? "Nadie"} → ${d.a ?? "Nadie (directo a Gerencia)"}`]
     if (e.evento === "todos_proyectos") return [d.a ? "Ve todos los proyectos" : "Ya no ve todos los proyectos"]
     if (e.evento === "proyecto_asignado" || e.evento === "proyecto_quitado") return d.proyecto ? [String(d.proyecto)] : []
     if (e.evento === "creado") return [d.nombre, d.rol].filter(Boolean).map(String)

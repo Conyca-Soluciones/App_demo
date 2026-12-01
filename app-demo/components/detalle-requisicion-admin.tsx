@@ -278,6 +278,12 @@ export function DetalleRequisicionAdmin({ detalle }: { detalle: RequisicionAdmin
         <Dato etiqueta="Total">
           <span className="tabular-nums">{formatoMoneda(detalle.valorTotal)}</span>
         </Dato>
+        {detalle.revisorNombre && (
+          <Dato etiqueta="Revisa">
+            {detalle.revisorNombre}
+            {detalle.revisadaEn ? ` · pasó a Gerencia el ${formatearFechaHora(detalle.revisadaEn)}` : ""}
+          </Dato>
+        )}
         {detalle.resueltaEn && (
           <Dato etiqueta={detalle.estado === "rechazada" ? "Rechazada" : "Aprobada"}>
             {formatearFechaHora(detalle.resueltaEn)}
@@ -289,6 +295,19 @@ export function DetalleRequisicionAdmin({ detalle }: { detalle: RequisicionAdmin
       {detalle.estado === "rechazada" && detalle.motivoRechazo && (
         <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
           <span className="font-medium">Motivo del rechazo:</span> {detalle.motivoRechazo}
+        </p>
+      )}
+      {detalle.estado === "por_revisar" && (
+        <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-800">
+          {detalle.puedeRevisar
+            ? "Te toca revisarlo: pásalo a Gerencia o devuélvelo con el motivo. Todavía no está en Aprobación de pagos."
+            : `Lo está revisando ${detalle.revisorNombre ?? "Subgerencia"}. Todavía no está en Aprobación de pagos.`}
+        </p>
+      )}
+      {detalle.estado === "devuelta" && detalle.motivoDevolucion && (
+        <p className="rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-900">
+          <span className="font-medium">Devuelto por {detalle.devueltaPorNombre ?? "Subgerencia"}</span>
+          {detalle.devueltaEn ? ` (${formatearFechaHora(detalle.devueltaEn)})` : ""}: {detalle.motivoDevolucion}
         </p>
       )}
       {detalle.estado === "cancelada" && detalle.motivoCancelacion && (
