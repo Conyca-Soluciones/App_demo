@@ -794,5 +794,8 @@ select * from (
          exists (select 1 from information_schema.tables where table_name = 'caja_menor_encargados')
          and exists (select 1 from pg_proc where proname = 'mis_cajas_menores')
          and exists (select 1 from pg_proc where proname = '_pendientes_de' and prosrc like '%_cajas_a_cargo(p_uid)%')
+  union all
+  select '20270101008800_borrador_pagos_administrativos',
+         exists (select 1 from information_schema.tables where table_name = 'requisiciones_admin_borradores')
 ) t
 order by 1;

@@ -21,6 +21,7 @@ import {
   ETIQUETA_METODO_REQ_ADMIN,
   ETIQUETA_TIPO_CUADRO_REQ_ADMIN,
   itemFormDesdeDetalle,
+  type BorradorPagoAdmin,
   type EstadoReqAdmin,
   type OpcionesReqAdmin,
   type RequisicionAdminDetalle,
@@ -32,6 +33,7 @@ import {
 import {
   cancelarRequisicionAdmin,
   listarMisRequisicionesAdmin,
+  obtenerBorradorPagoAdmin,
   obtenerRequisicionAdmin,
   opcionesRequisicionAdmin,
 } from "@/app/(app)/ayf/pagos-administrativos/actions"
@@ -141,15 +143,29 @@ function CuadroDePagos({
   const [version, setVersion] = useState(0)
   const [verId, setVerId] = useState<string | null>(verInicial)
 
+  // Borrador guardado de este tipo (20270101008800): undefined = cargando.
+  const [borrador, setBorrador] = useState<BorradorPagoAdmin | null | undefined>(undefined)
+
   useEffect(() => {
     let vigente = true
-    opcionesRequisicionAdmin()
-      .then((o: OpcionesReqAdmin) => vigente && setOpciones(o))
+    Promise.all([
+      opcionesRequisicionAdmin(),
+      // Si el borrador no se puede leer, el formulario abre vacío (no frena nada).
+      obtenerBorradorPagoAdmin(tipo).catch((e: unknown) => {
+        console.error("No se pudo leer el borrador", e)
+        return null
+      }),
+    ])
+      .then(([o, b]: [OpcionesReqAdmin, BorradorPagoAdmin | null]) => {
+        if (!vigente) return
+        setOpciones(o)
+        setBorrador(b)
+      })
       .catch((e) => vigente && setErrorOpciones(e instanceof Error ? e.message : "No se pudieron cargar las opciones."))
     return () => {
       vigente = false
     }
-  }, [])
+  }, [tipo])
 
   function editar(d: RequisicionAdminDetalle) {
     // Una nómina se corrige con el formulario de nómina (y un cuadro, con el del cuadro).
@@ -176,7 +192,9 @@ function CuadroDePagos({
           [
             {
               valor: "nueva",
-              etiqueta: edicion ? `Corregir ${etiquetaCuadroPa(edicion)}` : nomina ? "Realizar nómina" : "Realizar pago administrativo",
+              etiqueta: edicion
+                ? `Corregir ${etiquetaCuadroPa(edicion)}`
+                : `${nomina ? "Realizar nómina" : "Realizar pago administrativo"}${borrador ? " (borrador)" : ""}`,
             },
             { valor: "mias", etiqueta: nomina ? "Mis nóminas" : "Mis pagos administrativos" },
           ] as const
@@ -198,7 +216,7 @@ function CuadroDePagos({
         {pestana === "nueva" ? (
           errorOpciones ? (
             <p className="text-sm text-destructive">{errorOpciones}</p>
-          ) : !opciones ? (
+          ) : !opciones || borrador === undefined ? (
             <p className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" /> Cargando…
             </p>
@@ -208,6 +226,8 @@ function CuadroDePagos({
               opciones={opciones}
               tipo={tipo}
               edicion={edicion}
+              borrador={borrador}
+              onBorrador={setBorrador}
               onEnviada={alEnviar}
               onCancelarEdicion={() => setEdicion(null)}
             />

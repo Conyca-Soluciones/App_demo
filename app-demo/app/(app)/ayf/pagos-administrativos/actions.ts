@@ -5,13 +5,18 @@ import { obtenerUsuarioId, requerirPestana } from "@/lib/permisos"
 import { listarCuadrosPagosAdmin, type FiltrosCuadrosPagosAdmin } from "@/lib/requisiciones-admin-db"
 import { limiteBusqueda } from "@/lib/busqueda"
 import { documentoFormateado } from "@/lib/terceros"
+import type { ResultadoAccion } from "@/lib/caja-menor"
 import {
+  datosParaBorrador,
   itemParaGuardar,
+  leerDatosBorrador,
   mapDetalleReqAdmin,
   mapOpciones,
   validarRequisicionAdmin,
   metodoDelCuadro,
+  type BorradorPagoAdmin,
   type CuentaReqAdmin,
+  type DatosBorradorPagoAdmin,
   type ItemFormReqAdmin,
   type OpcionesReqAdmin,
   type RequisicionAdminDetalle,
@@ -137,4 +142,61 @@ export async function obtenerRequisicionAdmin(id: string): Promise<RequisicionAd
   const { data, error } = await supabase.rpc("detalle_requisicion_admin", { p_id: id })
   if (error) throw new Error(error.message)
   return mapDetalleReqAdmin(data)
+}
+
+// ---------------------------------------------------------------------------
+// Borrador (20270101008800): uno por persona y tipo (cuadro o nómina). La RLS
+// deja leer y escribir solo el propio. Las que cambian algo devuelven
+// ResultadoAccion (en producción Next.js esconde el mensaje de un error lanzado).
+
+export async function obtenerBorradorPagoAdmin(tipo: TipoFormReqAdmin): Promise<BorradorPagoAdmin | null> {
+  const supabase = await clienteConPestana()
+  const uid = await obtenerUsuarioId()
+  const { data, error } = await supabase
+    .from("requisiciones_admin_borradores")
+    .select("datos, actualizado_at")
+    .eq("usuario_id", uid!)
+    .eq("tipo", tipo)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) return null
+  return { ...leerDatosBorrador(data.datos, tipo), actualizadoAt: data.actualizado_at as string }
+}
+
+export async function guardarBorradorPagoAdmin(
+  tipo: TipoFormReqAdmin,
+  datos: DatosBorradorPagoAdmin
+): Promise<ResultadoAccion<string>> {
+  try {
+    if (datos.items.length === 0) return { ok: false, error: "Agrega al menos un ítem para guardar el borrador." }
+    const supabase = await clienteConPestana()
+    const uid = await obtenerUsuarioId()
+    const actualizadoAt = new Date().toISOString()
+    const { error } = await supabase
+      .from("requisiciones_admin_borradores")
+      .upsert(
+        { usuario_id: uid!, tipo, datos: datosParaBorrador(datos), actualizado_at: actualizadoAt },
+        { onConflict: "usuario_id,tipo" }
+      )
+    if (error) return { ok: false, error: error.message }
+    return { ok: true, valor: actualizadoAt }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo guardar el borrador." }
+  }
+}
+
+export async function descartarBorradorPagoAdmin(tipo: TipoFormReqAdmin): Promise<ResultadoAccion<null>> {
+  try {
+    const supabase = await clienteConPestana()
+    const uid = await obtenerUsuarioId()
+    const { error } = await supabase
+      .from("requisiciones_admin_borradores")
+      .delete()
+      .eq("usuario_id", uid!)
+      .eq("tipo", tipo)
+    if (error) return { ok: false, error: error.message }
+    return { ok: true, valor: null }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo descartar el borrador." }
+  }
 }

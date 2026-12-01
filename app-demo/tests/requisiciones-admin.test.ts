@@ -18,6 +18,9 @@ import {
   valorItem,
   conceptoNomina,
   itemVacioNomina,
+  datosParaBorrador,
+  leerDatosBorrador,
+  rutasSoportesItems,
   type ItemFormReqAdmin,
   type OpcionesReqAdmin,
 } from "@/lib/requisiciones-admin"
@@ -500,5 +503,38 @@ describe("nómina (20270101008500)", () => {
     expect(validarItemReqAdmin(f, "nomina")).toBeNull()
     expect(mapFilaReqAdmin({ id: "n1", tipo: "nomina", estado: "por_aprobar" }).tipo).toBe("nomina")
     expect(mapFilaReqAdmin({ id: "c1", estado: "por_aprobar" }).tipo).toBe("cuadro")
+  })
+})
+
+describe("borrador de pagos administrativos", () => {
+  it("guarda los ítems sin el archivo elegido y sin proyecto común si no aplica", () => {
+    const it0 = { ...itemVacio(), concepto: "Arriendo", archivoSoporte: new File(["x"], "f.pdf") }
+    const d = datosParaBorrador({ items: [it0], mismoProyecto: false, proyectoComun: "p1" })
+    expect(d.items[0]).not.toHaveProperty("archivoSoporte")
+    expect(d.items[0].concepto).toBe("Arriendo")
+    expect(d.proyectoComun).toBe("")
+  })
+
+  it("lee un borrador: completa campos que falten, claves nuevas y sin archivo", () => {
+    const guardado = {
+      items: [{ concepto: "Nómina vieja", valor: "1.000", soporte: { ruta: "u/borrador-1.pdf", nombre: "a.pdf", mime: null, tamano: null, tipo: "nomina" } }],
+      mismoProyecto: true,
+      proyectoComun: "p1",
+    }
+    const d = leerDatosBorrador(JSON.parse(JSON.stringify(guardado)), "nomina")
+    expect(d.items).toHaveLength(1)
+    expect(d.items[0].concepto).toBe("Nómina vieja")
+    expect(d.items[0].metodo).toBe("transferencia")
+    expect(d.items[0].tipoSoporte).toBe("nomina")
+    expect(d.items[0].archivoSoporte).toBeNull()
+    expect(d.items[0].clave).toMatch(/^item-/)
+    expect(d.mismoProyecto).toBe(true)
+    expect(d.proyectoComun).toBe("p1")
+    expect(rutasSoportesItems(d.items)).toEqual(["u/borrador-1.pdf"])
+  })
+
+  it("un borrador dañado se lee vacío", () => {
+    expect(leerDatosBorrador(null, "cuadro")).toEqual({ items: [], mismoProyecto: false, proyectoComun: "" })
+    expect(leerDatosBorrador({ items: "x" }, "cuadro").items).toEqual([])
   })
 })

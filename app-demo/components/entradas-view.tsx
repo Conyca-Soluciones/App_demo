@@ -222,12 +222,13 @@ function EntradasProyecto({ proyectoId }: { proyectoId: string }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex min-h-0 flex-1 gap-4 con-filtros">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row con-filtros">
         <PanelFiltros
           cargando={cargando}
           onConsultar={handleConsultar}
           onLimpiar={limpiar}
           ayuda="Ningún filtro es obligatorio: sin filtros se consultan todas."
+          apilarEnCelular
         >
           <div className="space-y-1.5">
             <Label htmlFor="numero-oc-entradas">Número de OC</Label>
@@ -587,14 +588,41 @@ function DetalleEntrada({
     }
   }
 
+  // Campo "Recibir ahora" de una línea (lo usan la tabla y las tarjetas).
+  function campoRecibir(l: DetalleOrdenEntrada["lineas"][number], claseInput: string) {
+    if (l.cantidadPendiente <= 0) return <span className="text-emerald-700">Completo</span>
+    return (
+      <div className="flex items-center justify-end gap-1">
+        <Input
+          inputMode="numeric"
+          aria-label={`Cantidad a recibir de ${l.insumoDescripcion}`}
+          className={`${claseInput} text-right`}
+          placeholder="0"
+          value={cantidades[l.id] ?? ""}
+          onChange={(e) => setCantidades((prev) => ({ ...prev, [l.id]: e.target.value }))}
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          title="Recibir todo lo pendiente"
+          aria-label={`Recibir todo lo pendiente de ${l.insumoDescripcion}`}
+          onClick={() => setCantidades((prev) => ({ ...prev, [l.id]: String(l.cantidadPendiente) }))}
+        >
+          Todo
+        </Button>
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 overflow-auto">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button variant="outline" size="sm" onClick={onVolver}>
           <ArrowLeft className="mr-1 h-4 w-4" /> Volver
         </Button>
         <TituloPestana titulo={`Entrada — ${detalle.codigo}`} />
-        <h1 className="text-2xl font-semibold">Entrada — {detalle.codigo}</h1>
+        <h1 className="text-xl font-semibold sm:text-2xl">Entrada — {detalle.codigo}</h1>
         <Badge variant="outline" className={badge.clase}>{badge.label}</Badge>
       </div>
 
@@ -613,65 +641,68 @@ function DetalleEntrada({
         </div>
       )}
 
-      <div className="overflow-auto rounded-lg border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Código</TableHead>
-              <TableHead>Insumo</TableHead>
-              <TableHead>UM</TableHead>
-              <TableHead className="text-right">Ordenado</TableHead>
-              <TableHead className="text-right">Ya recibido</TableHead>
-              <TableHead className="text-right">Pendiente</TableHead>
-              <TableHead className="w-40 text-right">Recibir ahora</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {detalle.lineas.map((l) => (
-              <TableRow key={l.id}>
-                <TableCell>{l.insumoCodigo}</TableCell>
-                <TableCell>{l.insumoDescripcion}</TableCell>
-                <TableCell>{l.um ?? "—"}</TableCell>
-                <TableCell className="text-right">{formatoNumero.format(l.cantidadOrdenada)}</TableCell>
-                <TableCell className="text-right">{formatoNumero.format(l.cantidadRecibida)}</TableCell>
-                <TableCell className="text-right">{formatoNumero.format(l.cantidadPendiente)}</TableCell>
-                <TableCell className="text-right">
-                  {l.cantidadPendiente > 0 ? (
-                    <div className="flex items-center justify-end gap-1">
-                      <Input
-                        inputMode="numeric"
-                        aria-label={`Cantidad a recibir de ${l.insumoDescripcion}`}
-                        className="h-8 w-24 text-right"
-                        placeholder="0"
-                        value={cantidades[l.id] ?? ""}
-                        onChange={(e) =>
-                          setCantidades((prev) => ({ ...prev, [l.id]: e.target.value }))
-                        }
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        title="Recibir todo lo pendiente"
-                        aria-label={`Recibir todo lo pendiente de ${l.insumoDescripcion}`}
-                        onClick={() =>
-                          setCantidades((prev) => ({
-                            ...prev,
-                            [l.id]: String(l.cantidadPendiente),
-                          }))
-                        }
-                      >
-                        Todo
-                      </Button>
-                    </div>
-                  ) : (
-                    <span className="text-emerald-700">Completo</span>
-                  )}
-                </TableCell>
+      {/* Tabla en pantallas anchas; tarjetas por insumo en el celular (el
+          almacenista recibe en bodega, muchas veces sin computador). */}
+      <div className="@container">
+        <div className="hidden overflow-auto rounded-lg border @3xl:block">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Código</TableHead>
+                <TableHead>Insumo</TableHead>
+                <TableHead>UM</TableHead>
+                <TableHead className="text-right">Ordenado</TableHead>
+                <TableHead className="text-right">Ya recibido</TableHead>
+                <TableHead className="text-right">Pendiente</TableHead>
+                <TableHead className="w-40 text-right">Recibir ahora</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {detalle.lineas.map((l) => (
+                <TableRow key={l.id}>
+                  <TableCell>{l.insumoCodigo}</TableCell>
+                  <TableCell>{l.insumoDescripcion}</TableCell>
+                  <TableCell>{l.um ?? "—"}</TableCell>
+                  <TableCell className="text-right">{formatoNumero.format(l.cantidadOrdenada)}</TableCell>
+                  <TableCell className="text-right">{formatoNumero.format(l.cantidadRecibida)}</TableCell>
+                  <TableCell className="text-right">{formatoNumero.format(l.cantidadPendiente)}</TableCell>
+                  <TableCell className="text-right">{campoRecibir(l, "h-8 w-24")}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+
+        <ul className="grid items-start gap-3 @xl:grid-cols-2 @3xl:hidden">
+          {detalle.lineas.map((l) => (
+            <li key={l.id} className="overflow-hidden rounded-lg border">
+              <div className="border-b bg-muted/40 px-3 py-2">
+                <div className="font-medium break-words">{l.insumoDescripcion}</div>
+                <div className="text-xs text-muted-foreground">
+                  Código {l.insumoCodigo} · {l.um ?? "—"}
+                </div>
+              </div>
+              <dl className="grid grid-cols-3 border-b text-center text-sm">
+                <div className="px-2 py-2">
+                  <dt className="text-xs text-muted-foreground">Ordenado</dt>
+                  <dd className="tabular-nums">{formatoNumero.format(l.cantidadOrdenada)}</dd>
+                </div>
+                <div className="border-x px-2 py-2">
+                  <dt className="text-xs text-muted-foreground">Ya recibido</dt>
+                  <dd className="tabular-nums">{formatoNumero.format(l.cantidadRecibida)}</dd>
+                </div>
+                <div className="px-2 py-2">
+                  <dt className="text-xs text-muted-foreground">Pendiente</dt>
+                  <dd className="font-medium tabular-nums">{formatoNumero.format(l.cantidadPendiente)}</dd>
+                </div>
+              </dl>
+              <div className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className="text-sm text-muted-foreground">Recibir ahora</span>
+                {campoRecibir(l, "h-10 w-28 text-base")}
+              </div>
+            </li>
+          ))}
+        </ul>
       </div>
 
       {!completa && (
@@ -699,7 +730,7 @@ function DetalleEntrada({
 
       {!completa && (
         <div>
-          <Button onClick={handleGuardar} disabled={guardando}>
+          <Button className="w-full sm:w-auto" onClick={handleGuardar} disabled={guardando}>
             {guardando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Registrar entrada
           </Button>
@@ -780,20 +811,20 @@ function DetalleEntrada({
           if (!abierto) setEditando(null)
         }}
       >
-        <DialogContent>
+        <DialogContent className="max-h-[90svh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Editar entrada #{editando?.numero}</DialogTitle>
           </DialogHeader>
           <div className="space-y-2">
             {editando?.lineas.map((l) => (
               <div key={l.id} className="flex items-center justify-between gap-3 text-sm">
-                <span>
+                <span className="min-w-0">
                   {l.insumoDescripcion} {l.um ? `(${l.um})` : ""}
                 </span>
                 <Input
                   inputMode="numeric"
                   aria-label={`Cantidad recibida de ${l.insumoDescripcion}`}
-                  className="h-8 w-28 text-right"
+                  className="h-8 w-28 shrink-0 text-right"
                   value={edCantidades[l.id] ?? ""}
                   onChange={(ev) => setEdCantidades((prev) => ({ ...prev, [l.id]: ev.target.value }))}
                 />

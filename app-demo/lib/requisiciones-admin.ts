@@ -193,6 +193,46 @@ export function itemVacioNomina(fecha: string = hoyColombia()): ItemFormReqAdmin
   return { ...itemVacio("transferencia"), concepto: conceptoNomina(fecha), tipoSoporte: "nomina" }
 }
 
+// ---------------------------------------------------------------------------
+// Borrador (20270101008800): lo que quien arma un cuadro o una nómina guardó
+// para seguir después. Uno por persona y tipo; solo lo ve su dueño.
+export type DatosBorradorPagoAdmin = {
+  items: ItemFormReqAdmin[] // sin el File: los soportes ya van subidos
+  mismoProyecto: boolean
+  proyectoComun: string
+}
+export type BorradorPagoAdmin = DatosBorradorPagoAdmin & { actualizadoAt: string }
+
+/** Lo que se guarda: los ítems sin el archivo elegido (ya se subió). */
+export function datosParaBorrador(d: DatosBorradorPagoAdmin): DatosBorradorPagoAdmin {
+  return {
+    items: d.items.map(({ archivoSoporte: _archivo, ...it }) => it),
+    mismoProyecto: d.mismoProyecto,
+    proyectoComun: d.mismoProyecto ? d.proyectoComun : "",
+  }
+}
+
+/** Lee el borrador guardado: completa los campos que falten (un borrador viejo
+ *  después de un cambio del formulario) y da claves nuevas a los ítems. */
+export function leerDatosBorrador(datos: unknown, tipo: TipoFormReqAdmin): DatosBorradorPagoAdmin {
+  const d = (datos && typeof datos === "object" ? datos : {}) as Record<string, unknown>
+  const items = Array.isArray(d.items) ? d.items : []
+  const base = tipo === "nomina" ? itemVacioNomina() : itemVacio()
+  return {
+    items: items
+      .filter((it): it is Record<string, unknown> => Boolean(it) && typeof it === "object")
+      .slice(0, MAX_ITEMS_REQ_ADMIN)
+      .map((it) => ({ ...base, ...(it as Partial<ItemFormReqAdmin>), clave: nuevaClaveItem(), archivoSoporte: null })),
+    mismoProyecto: d.mismoProyecto === true,
+    proyectoComun: typeof d.proyectoComun === "string" ? d.proyectoComun : "",
+  }
+}
+
+/** Rutas de los soportes subidos que usan los ítems. */
+export function rutasSoportesItems(items: ItemFormReqAdmin[]): string[] {
+  return items.map((it) => it.soporte?.ruta).filter((r): r is string => Boolean(r))
+}
+
 // Al cambiar el método del ítem se conservan grupo, proyecto, concepto, valor y
 // observaciones; los datos del tercero y la cuenta se vuelven a llenar.
 export function itemParaMetodo(item: ItemFormReqAdmin, metodo: MetodoReqAdmin): ItemFormReqAdmin {

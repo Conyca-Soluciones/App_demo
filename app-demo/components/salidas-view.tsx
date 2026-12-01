@@ -24,6 +24,10 @@ const formatoNumero = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 4 
 // Una línea de la tabla de salida: el insumo elegido y la cantidad que sale.
 type LineaSalida = { key: string; insumo: OpcionBuscador | null; um: string | null; cantidad: string }
 
+// Columnas de la grilla de "Nueva salida" cuando hay espacio (como tabla).
+const GRILLA_ANCHA =
+  "@2xl:grid-cols-[2.5rem_minmax(0,1fr)_6rem_7rem_9rem_3rem] @2xl:[grid-template-areas:'num_buscar_um_disp_cant_quitar']"
+
 export function SalidasView() {
   // Proyecto escogido en /inicio o en la barra de arriba (ver
   // lib/proyecto-actual.ts). key: al cambiar de proyecto se empieza de cero
@@ -214,80 +218,89 @@ function SalidasDeProyecto({ proyectoId }: { proyectoId: string | null }) {
               </p>
             </div>
 
-            <div className="min-h-[26rem] rounded-lg border">
-              <table className="w-full caption-bottom text-sm">
-                <thead className="border-b">
-                  <tr className="text-left text-muted-foreground">
-                    <th className="h-11 w-10 px-3 text-center font-medium">#</th>
-                    <th className="h-11 px-3 font-medium">Insumo</th>
-                    <th className="h-11 w-24 px-3 font-medium">UM</th>
-                    <th className="h-11 w-28 px-3 text-right font-medium">Disponible</th>
-                    <th className="h-11 w-44 px-3 text-right font-medium">Cantidad a sacar</th>
-                    <th className="h-11 w-12 px-3" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {lineas.map((l, idx) => (
-                    <tr key={l.key} className="border-b last:border-b-0 align-top">
-                      <td className="px-3 py-3 text-center text-muted-foreground">{idx + 1}</td>
-                      <td className="min-w-72 px-3 py-2">
-                        <BuscadorAsync
-                          inputId={`salida-buscar-${l.key}`}
-                          placeholder="Buscar insumo (o _ para ver todos)"
-                          valorSeleccionado={l.insumo}
-                          onSeleccionar={(o) => elegirInsumo(l.key, o)}
-                          buscar={buscarInsumo}
-                        />
-                      </td>
-                      <td className="px-3 py-3">{l.insumo ? l.um ?? "—" : ""}</td>
-                      <td className="px-3 py-3 text-right tabular-nums">
-                        {l.insumo ? formatoNumero.format(inventarioPorId.get(l.insumo.id)?.cantidadDisponible ?? 0) : ""}
-                      </td>
-                      <td className="px-3 py-2 text-right">
-                        <Input
-                          id={`salida-cant-${l.key}`}
-                          aria-label={l.insumo ? `Cantidad a sacar de ${l.insumo.etiqueta}` : `Cantidad a sacar, línea ${idx + 1}`}
-                          aria-invalid={
-                            !!l.insumo &&
-                            leerCantidadEntera(l.cantidad).ok &&
-                            (leerCantidadEntera(l.cantidad) as { valor: number }).valor > (inventarioPorId.get(l.insumo.id)?.cantidadDisponible ?? 0)
+            {/* Filas en grilla: en pantallas anchas se ven como tabla; en el
+                celular cada línea se apila (buscador arriba, datos y cantidad
+                debajo). Una sola copia de cada campo: el Enter pasa a la
+                siguiente línea por id. */}
+            <div className="@container min-h-[26rem] rounded-lg border">
+              <div className={`hidden rounded-t-lg bg-primary text-sm font-medium text-primary-foreground @2xl:grid ${GRILLA_ANCHA}`}>
+                <div className="px-3 py-3 text-center">#</div>
+                <div className="px-3 py-3">Insumo</div>
+                <div className="px-3 py-3">UM</div>
+                <div className="px-3 py-3 text-right">Disponible</div>
+                <div className="px-3 py-3 text-right">Cantidad a sacar</div>
+                <div />
+              </div>
+              {lineas.map((l, idx) => {
+                const disponible = l.insumo ? inventarioPorId.get(l.insumo.id)?.cantidadDisponible ?? 0 : null
+                const leida = leerCantidadEntera(l.cantidad)
+                return (
+                  <div
+                    key={l.key}
+                    className={`grid items-center gap-x-3 gap-y-2 border-b p-3 text-sm last:border-b-0 [grid-template-areas:'buscar_buscar_quitar'_'um_disp_cant'] grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @2xl:items-start @2xl:gap-0 @2xl:p-0 ${GRILLA_ANCHA}`}
+                  >
+                    <div className="hidden px-3 py-3 text-center text-muted-foreground [grid-area:num] @2xl:block">{idx + 1}</div>
+                    <div className="min-w-0 [grid-area:buscar] @2xl:px-3 @2xl:py-2">
+                      <BuscadorAsync
+                        inputId={`salida-buscar-${l.key}`}
+                        placeholder="Buscar insumo (o _ para ver todos)"
+                        valorSeleccionado={l.insumo}
+                        onSeleccionar={(o) => elegirInsumo(l.key, o)}
+                        buscar={buscarInsumo}
+                      />
+                    </div>
+                    <div className="[grid-area:um] @2xl:px-3 @2xl:py-3">
+                      <span className="block text-xs text-muted-foreground @2xl:hidden">UM</span>
+                      {l.insumo ? l.um ?? "—" : <span className="text-muted-foreground @2xl:hidden">—</span>}
+                    </div>
+                    <div className="[grid-area:disp] @2xl:px-3 @2xl:py-3 @2xl:text-right">
+                      <span className="block text-xs text-muted-foreground @2xl:hidden">Disponible</span>
+                      <span className="tabular-nums">
+                        {disponible !== null ? formatoNumero.format(disponible) : <span className="text-muted-foreground @2xl:hidden">—</span>}
+                      </span>
+                    </div>
+                    <div className="[grid-area:cant] @2xl:px-3 @2xl:py-2 @2xl:text-right">
+                      <span className="block text-right text-xs text-muted-foreground @2xl:hidden">Cantidad</span>
+                      <Input
+                        id={`salida-cant-${l.key}`}
+                        aria-label={l.insumo ? `Cantidad a sacar de ${l.insumo.etiqueta}` : `Cantidad a sacar, línea ${idx + 1}`}
+                        aria-invalid={disponible !== null && leida.ok && leida.valor > disponible}
+                        inputMode="numeric"
+                        enterKeyHint="next"
+                        className="ml-auto h-10 w-28 text-right text-base @2xl:h-9 @2xl:text-sm"
+                        placeholder="0"
+                        disabled={!l.insumo}
+                        value={l.cantidad}
+                        onChange={(e) =>
+                          setLineas((prev) =>
+                            prev.map((x) => (x.key === l.key ? { ...x, cantidad: e.target.value } : x))
+                          )
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault()
+                            siguienteLinea(l.key)
                           }
-                          inputMode="numeric"
-                          className="ml-auto h-9 w-28 text-right"
-                          placeholder="0"
-                          disabled={!l.insumo}
-                          value={l.cantidad}
-                          onChange={(e) =>
-                            setLineas((prev) =>
-                              prev.map((x) => (x.key === l.key ? { ...x, cantidad: e.target.value } : x))
-                            )
-                          }
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault()
-                              siguienteLinea(l.key)
-                            }
-                          }}
-                        />
-                      </td>
-                      <td className="px-3 py-2 text-center">
-                        {l.insumo && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            title="Quitar esta línea"
-                            aria-label="Quitar esta línea"
-                            onClick={() => quitarLinea(l.key)}
-                          >
-                            <X className="h-4 w-4" />
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        }}
+                      />
+                    </div>
+                    <div className="self-start text-center [grid-area:quitar] @2xl:px-3 @2xl:py-2">
+                      {l.insumo && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          title="Quitar esta línea"
+                          aria-label="Quitar esta línea"
+                          onClick={() => quitarLinea(l.key)}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -306,7 +319,7 @@ function SalidasDeProyecto({ proyectoId }: { proyectoId: string | null }) {
               />
             </div>
             <div>
-              <Button onClick={handleRegistrar} disabled={guardando}>
+              <Button className="w-full sm:w-auto" onClick={handleRegistrar} disabled={guardando}>
                 {guardando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Registrar salida
               </Button>

@@ -133,7 +133,7 @@ function InventarioDeProyecto({
   }
 
   return (
-    <div className="flex h-full min-h-0 gap-4 con-filtros">
+    <div className="flex h-full min-h-0 flex-col gap-4 md:flex-row con-filtros">
       {proyectoId && inventario && (
         <PanelFiltros
           onConsultar={() => setInsumoAplicado(insumo)}
@@ -142,6 +142,7 @@ function InventarioDeProyecto({
             setInsumoAplicado(null)
           }}
           ayuda="Sin filtro se muestra todo el inventario del proyecto."
+          apilarEnCelular
         >
           <div className="space-y-1.5">
             <Label>Insumo</Label>
@@ -186,7 +187,7 @@ function InventarioDeProyecto({
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-muted-foreground">
-              {filtrado.length} {filtrado.length === 1 ? "insumo" : "insumos"}. Doble clic en uno para ver su detalle.
+              {filtrado.length} {filtrado.length === 1 ? "insumo" : "insumos"}. Doble clic en uno (en el celular, tócalo) para ver su detalle.
             </p>
             <Button
               size="sm"
@@ -213,8 +214,8 @@ function InventarioDeProyecto({
               campos: ["um", "entradas", "salidas", "disponible", "costo", "valor"],
             }}
           />
-          <div className="flex justify-end rounded-lg border bg-muted/40 px-3 py-2 text-sm font-semibold">
-            Valor total en bodega: <span className="ml-2 tabular-nums">{formatoMoneda.format(valorTotal)}</span>
+          <div className="flex flex-wrap justify-end gap-x-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm font-semibold">
+            Valor total en bodega: <span className="tabular-nums">{formatoMoneda.format(valorTotal)}</span>
           </div>
         </div>
       )}

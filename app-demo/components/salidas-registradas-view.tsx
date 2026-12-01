@@ -260,6 +260,7 @@ export function SalidasRegistradasView() {
         onLimpiar={limpiar}
         cargando={cargando}
         ayuda="Ningún filtro es obligatorio: sin filtros se consultan todas las salidas del proyecto."
+        apilarEnCelular
       >
         <div className="space-y-1.5">
           <Label htmlFor="salidas-insumo">Insumo</Label>

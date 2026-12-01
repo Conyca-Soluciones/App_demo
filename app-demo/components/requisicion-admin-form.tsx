@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useRef, useState } from "react"
-import { Download, FileSpreadsheet, Loader2, Pencil, Plus, Send, Trash2, Upload } from "lucide-react"
+import { Download, FileSpreadsheet, Loader2, Pencil, Plus, Save, Send, Trash2, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
@@ -22,14 +22,24 @@ import {
   metodoDelCuadro,
   totalItem,
   totalItems,
+  rutasSoportesItems,
   validarRequisicionAdmin,
   valorItem,
+  type BorradorPagoAdmin,
   type ItemFormReqAdmin,
   type OpcionesReqAdmin,
   type TipoFormReqAdmin,
   etiquetaCuadroPa,
 } from "@/lib/requisiciones-admin"
-import { crearNominaAdmin, crearRequisicionAdmin, modificarRequisicionAdmin } from "@/app/(app)/ayf/pagos-administrativos/actions"
+import {
+  crearNominaAdmin,
+  crearRequisicionAdmin,
+  descartarBorradorPagoAdmin,
+  guardarBorradorPagoAdmin,
+  modificarRequisicionAdmin,
+} from "@/app/(app)/ayf/pagos-administrativos/actions"
+import { valorDe } from "@/lib/caja-menor"
+import { formatearFechaHora } from "@/lib/fechas"
 import { createClient } from "@/lib/supabase/client"
 import { rutaSoporte } from "@/lib/soportes"
 
@@ -46,23 +56,32 @@ export type EdicionReqAdmin = {
 // subir con la plantilla de Excel.
 // Con tipo "nomina" (20270101008500) es una nómina: solo transferencia, soporte
 // opcional, concepto propuesto ("Nómina - dd/mm/aaaa") y sin Excel de PSE.
+// Borrador (20270101008800): uno nuevo (no al corregir) se puede guardar para
+// seguir después; llega en `borrador` y se borra al enviar.
 export function RequisicionAdminForm({
   opciones,
   edicion,
+  borrador = null,
+  onBorrador,
   onEnviada,
   onCancelarEdicion,
   tipo = "cuadro",
 }: {
   opciones: OpcionesReqAdmin
   edicion?: EdicionReqAdmin | null
+  borrador?: BorradorPagoAdmin | null
+  // Avisa al guardar o descartar el borrador (la página lo conserva al cambiar de pestaña).
+  onBorrador?: (b: BorradorPagoAdmin | null) => void
   onEnviada: (id: string) => void
   onCancelarEdicion?: () => void
   tipo?: TipoFormReqAdmin
 }) {
   const nomina = tipo === "nomina"
   const nombreCuadro = nomina ? "la nómina" : "el cuadro de pagos"
+  const conBorrador = !edicion
+  const inicial = conBorrador ? borrador : null
   const [verExcel, setVerExcel] = useState(false)
-  const [items, setItems] = useState<ItemFormReqAdmin[]>(edicion?.items ?? [])
+  const [items, setItems] = useState<ItemFormReqAdmin[]>(edicion?.items ?? inicial?.items ?? [])
   // Ítem abierto en el diálogo: su posición, o -1 para uno nuevo.
   const [editando, setEditando] = useState<{ indice: number; item: ItemFormReqAdmin } | null>(null)
   const [confirmar, setConfirmar] = useState(false)
@@ -74,8 +93,15 @@ export function RequisicionAdminForm({
   const archivoRef = useRef<HTMLInputElement>(null)
   // "¿Todos los pagos son del mismo proyecto?": los ítems nuevos vienen con ese
   // proyecto (y su empresa); al escogerlo se pone también en los que ya hay.
-  const [mismoProyecto, setMismoProyecto] = useState(false)
-  const [proyectoComun, setProyectoComun] = useState("")
+  const [mismoProyecto, setMismoProyecto] = useState(inicial?.mismoProyecto ?? false)
+  const [proyectoComun, setProyectoComun] = useState(inicial?.proyectoComun ?? "")
+  // Borrador guardado: cuándo y qué soportes usa (los que dejen de usarse se borran).
+  const [guardado, setGuardado] = useState<{ en: string; rutas: string[] } | null>(
+    inicial ? { en: inicial.actualizadoAt, rutas: rutasSoportesItems(inicial.items) } : null
+  )
+  const [guardandoBorrador, setGuardandoBorrador] = useState(false)
+  const [descartar, setDescartar] = useState(false)
+  const ocupado = enviando || guardandoBorrador
 
   function escogerProyectoComun(id: string) {
     setProyectoComun(id)
@@ -146,7 +172,7 @@ export function RequisicionAdminForm({
 
   // Sube los soportes elegidos (bucket privado requisiciones_admin, carpeta del
   // usuario) y devuelve los ítems listos para el servidor (sin el File).
-  async function itemsConSoportes(subidas: string[]): Promise<ItemFormReqAdmin[]> {
+  async function itemsConSoportes(subidas: string[], prefijo = "item"): Promise<ItemFormReqAdmin[]> {
     const pendientes = items.filter((it) => it.archivoSoporte)
     let uid: string | null = null
     if (pendientes.length > 0) {
@@ -158,7 +184,7 @@ export function RequisicionAdminForm({
     for (let i = 0; i < items.length; i++) {
       const { archivoSoporte, ...it } = items[i]
       if (archivoSoporte && uid) {
-        const ruta = rutaSoporte(uid, `item-${i + 1}`, archivoSoporte)
+        const ruta = rutaSoporte(uid, `${prefijo}-${i + 1}`, archivoSoporte)
         const { error: e } = await createClient().storage
           .from("requisiciones_admin")
           .upload(ruta, archivoSoporte, { contentType: archivoSoporte.type, upsert: false })
@@ -175,6 +201,58 @@ export function RequisicionAdminForm({
     return salida
   }
 
+  // Soportes del borrador anterior que ya no usa ningún ítem: se borran del
+  // bucket (la política no deja borrar uno que ya es soporte de un pago).
+  async function borrarSoportesSobrantes(usadas: string[]) {
+    const quedan = new Set(usadas)
+    const sobran = (guardado?.rutas ?? []).filter((r) => !quedan.has(r))
+    if (sobran.length > 0) await createClient().storage.from("requisiciones_admin").remove(sobran)
+  }
+
+  async function guardarBorrador() {
+    if (items.length === 0) {
+      setError("Agrega al menos un ítem para guardar el borrador.")
+      return
+    }
+    setGuardandoBorrador(true)
+    setError(null)
+    const subidas: string[] = []
+    try {
+      const listos = await itemsConSoportes(subidas, "borrador")
+      const en = valorDe(await guardarBorradorPagoAdmin(tipo, { items: listos, mismoProyecto, proyectoComun }))
+      const rutas = rutasSoportesItems(listos)
+      await borrarSoportesSobrantes(rutas)
+      // Los ítems quedan con el soporte ya subido (no se vuelve a subir al enviar).
+      setItems(listos)
+      setGuardado({ en, rutas })
+      onBorrador?.({ items: listos, mismoProyecto, proyectoComun: mismoProyecto ? proyectoComun : "", actualizadoAt: en })
+    } catch (e) {
+      if (subidas.length > 0) await createClient().storage.from("requisiciones_admin").remove(subidas)
+      setError(e instanceof Error ? e.message : "No se pudo guardar el borrador.")
+    } finally {
+      setGuardandoBorrador(false)
+    }
+  }
+
+  async function descartarBorrador() {
+    setGuardandoBorrador(true)
+    setError(null)
+    try {
+      valorDe(await descartarBorradorPagoAdmin(tipo))
+      await borrarSoportesSobrantes([])
+      setItems([])
+      setMismoProyecto(false)
+      setProyectoComun("")
+      setGuardado(null)
+      setDescartar(false)
+      onBorrador?.(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo descartar el borrador.")
+    } finally {
+      setGuardandoBorrador(false)
+    }
+  }
+
   async function enviar() {
     setEnviando(true)
     setError(null)
@@ -185,7 +263,19 @@ export function RequisicionAdminForm({
         await modificarRequisicionAdmin(edicion.id, listos, tipo)
         onEnviada(edicion.id)
       } else {
-        onEnviada(await (nomina ? crearNominaAdmin(listos) : crearRequisicionAdmin(listos)))
+        const id = await (nomina ? crearNominaAdmin(listos) : crearRequisicionAdmin(listos))
+        // Ya se envió: el borrador sobra. Si no se puede borrar, se avisa en la
+        // consola y el envío sigue siendo válido.
+        if (guardado) {
+          try {
+            valorDe(await descartarBorradorPagoAdmin(tipo))
+            await borrarSoportesSobrantes(rutasSoportesItems(listos))
+          } catch (e) {
+            console.error("No se pudo borrar el borrador después de enviar", e)
+          }
+          onBorrador?.(null)
+        }
+        onEnviada(id)
       }
     } catch (e) {
       // Lo que se alcanzó a subir no quedó en ningún ítem: se borra.
@@ -396,7 +486,20 @@ export function RequisicionAdminForm({
 
       {error && <p className="rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
 
-      <div className="flex justify-end border-t pt-4">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+          {conBorrador && guardado && (
+            <span className="mr-auto text-xs text-muted-foreground">Borrador guardado el {formatearFechaHora(guardado.en)}</span>
+          )}
+          {conBorrador && guardado && (
+            <Button variant="ghost" onClick={() => setDescartar(true)} disabled={ocupado}>
+              Descartar borrador
+            </Button>
+          )}
+          {conBorrador && (
+            <Button variant="outline" onClick={guardarBorrador} disabled={ocupado || items.length === 0}>
+              {guardandoBorrador ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Guardar borrador
+            </Button>
+          )}
           <Button
             onClick={() => {
               if (errores.length > 0) {
@@ -407,7 +510,7 @@ export function RequisicionAdminForm({
               setError(null)
               setConfirmar(true)
             }}
-            disabled={enviando || items.length === 0}
+            disabled={ocupado || items.length === 0}
           >
             <Send className="size-4" /> {edicion ? "Enviar otra vez a Gerencia" : "Enviar a Gerencia"}
           </Button>
@@ -425,6 +528,25 @@ export function RequisicionAdminForm({
           tipo={tipo}
         />
       )}
+
+      <Dialog open={descartar} onOpenChange={(a) => !a && !guardandoBorrador && setDescartar(false)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Descartar el borrador</DialogTitle>
+            <DialogDescription>
+              Se borran los ítems guardados y sus soportes. No se puede deshacer.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDescartar(false)} disabled={guardandoBorrador}>
+              Volver
+            </Button>
+            <Button variant="destructive" onClick={descartarBorrador} disabled={guardandoBorrador}>
+              {guardandoBorrador && <Loader2 className="size-4 animate-spin" />} Descartar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={confirmar} onOpenChange={(a) => !a && !enviando && setConfirmar(false)}>
         <DialogContent>
