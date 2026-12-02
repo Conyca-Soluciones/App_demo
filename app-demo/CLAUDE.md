@@ -4281,6 +4281,28 @@ aprobada).
   `historial_entidad`), como la de Pre-aprobación.
 
 
+## Anexos adicionales y documentos del tercero en los contratos (2026-12-02)
+
+`20270101009000_anexos_contratos.sql` (reversa en `supabase/reversa/`), decisiones de la usuaria. Caso: Jurídica
+devolvió CJ-001-0002 y CJ-001-0003 pidiendo cámara de comercio, consulta de Oficial de Cumplimiento y certificado
+bancario, y no tenía dónde verlos ni el ingeniero dónde subirlos.
+- **Anexos adicionales** (`contrato_anexos`, `components/anexos-contrato.tsx`, `lib/anexos-contrato.ts`): en TODOS
+  los contratos (por grupos y generales), uno o más archivos que Jurídica pida aparte de los documentos del tipo,
+  con descripción opcional; hasta 20, 10 MB, PDF, imagen, Excel o Word. En el formulario nuevo
+  (`CampoAnexosContratoNuevos`, se suben después de crear; si alguno falla, el aviso lo dice y se agrega desde el
+  detalle), al corregir y en el detalle (`AnexosContrato`, sube al momento). Agregan quien pide contratos
+  (`solicitar_contratos`) o Jurídica (`aprobar_contratos`) si ven el proyecto, mientras el contrato no esté rechazado
+  ni liquidado (`agregar_anexo_contrato`); quita solo quien lo subió y hasta que se apruebe la minuta
+  (`eliminar_anexo_contrato`). Los ve quien ve los documentos del contrato (misma RLS que `contrato_documentos`).
+  Archivo en el bucket `contratos`, carpeta `<contrato>/anexos/` (políticas `contratos_anexos_insert` /
+  `_delete`; `contratos_archivos_delete` ya no toca esa carpeta; el bucket ahora acepta también WEBP, Excel y
+  Word). Historial `anexo_agregado` / `anexo_eliminado`; Drive `Contratos/<CJ>/Anexos/`.
+- **Documentos del contratista y su tercero** en el detalle de la solicitud (también en los generales, que antes no
+  mostraban ninguno): los que pide su tipo de persona (Falta / No aplica), cualquier otro documento guardado que su
+  tipo ya no pide, el RUT y los datos del tercero en Terceros (`tercero_de_contratista`, enlace firmado con la
+  service role porque el bucket `terceros` solo lo lee A&F) y la certificación bancaria de sus cuentas (como antes,
+  solo con `ver_datos_bancarios`).
+
 ## Contratos generales `/contratos/generales` (2026-10-15)
 
 Pestaña `contratos.contratos` (`20261113000000_contratos_generales.sql`). Como
@@ -5334,6 +5356,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101008700` encargados de caja menor.
 `20270101008800` borrador de pagos administrativos.
 `20270101008900` revisión de Subgerencia antes de Gerencia en pagos administrativos.
+`20270101009000` anexos adicionales de los contratos y documentos del tercero para Jurídica.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

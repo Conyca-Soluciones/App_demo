@@ -20,10 +20,13 @@ import { listarContratistas } from "@/app/(app)/contratos/contratistas/actions"
 import { crearContratoGeneral, reenviarContratoGeneral } from "@/app/(app)/contratos/generales/actions"
 import { CampoFecha } from "@/components/ui/campo-fecha"
 import { MetodoPagoContrato } from "@/components/metodo-pago-contrato"
+import { AnexosContrato, CampoAnexosContratoNuevos, subirAnexosContrato } from "@/components/anexos-contrato"
+import type { AnexoNuevo } from "@/lib/anexos-contrato"
 
 // ---------------------------------------------------------------------------
 // Formulario del contrato general (como el "Contrato General" de Sinco): es
-// una hoja con datos y observaciones, sin documentos (decisión del usuario).
+// una hoja con datos y observaciones, sin documentos por tipo (decisión del
+// usuario); sí admite anexos adicionales que pida Jurídica (20270101009000).
 // Tipo Servicios u Otro (con cuál), contratista, descripción, valor global,
 // fechas, forma de pago, retenciones, referencia y observaciones. Va a
 // pre-aprobación de Jurídica como los de por grupos. El buscador de
@@ -91,12 +94,14 @@ export function ContratoGeneralFormulario({
   // Contrato general DEVUELTO que se corrige y reenvía (mismo número).
   edicion?: SolicitudContratoDetalle
   onCancelar: () => void
-  onEnviado: (codigo: string) => void
+  // `avisoAnexos`: los anexos adicionales que no se pudieron subir (el contrato sí quedó).
+  onEnviado: (codigo: string, avisoAnexos?: string) => void
 }) {
   const [f, setF] = useState<ContratoGeneralForm>(() => (edicion ? contratoGeneralDesde(edicion) : CONTRATO_GENERAL_VACIO))
   const [errores, setErrores] = useState<Partial<Record<CampoContratoGeneral, string>>>({})
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
+  const [anexosNuevos, setAnexosNuevos] = useState<AnexoNuevo[]>([])
 
   const [contratistas, setContratistas] = useState<Contratista[] | null>(null)
   const [errorContratistas, setErrorContratistas] = useState<string | null>(null)
@@ -149,10 +154,13 @@ export function ContratoGeneralFormulario({
     }
     setEnviando(true)
     try {
+      const id = edicion?.id ?? crypto.randomUUID()
       const numero = edicion
-        ? await reenviarContratoGeneral(edicion.id, proyectoId, f, [])
-        : await crearContratoGeneral(crypto.randomUUID(), proyectoId, f, [])
-      onEnviado(numero)
+        ? await reenviarContratoGeneral(id, proyectoId, f, [])
+        : await crearContratoGeneral(id, proyectoId, f, [])
+      // El contrato ya quedó: los anexos que fallen se agregan después desde su detalle.
+      const erroresAnexos = !edicion && anexosNuevos.length > 0 ? await subirAnexosContrato(id, anexosNuevos) : []
+      onEnviado(numero, erroresAnexos.length > 0 ? `No se pudieron subir estos anexos (agrégalos desde el contrato): ${erroresAnexos.join("; ")}` : undefined)
     } catch (err) {
       setErrorGeneral(err instanceof Error ? err.message : "No se pudo mandar el contrato.")
     } finally {
@@ -419,6 +427,15 @@ export function ContratoGeneralFormulario({
             className={claseArea()}
           />
         </Campo>
+      </Seccion>
+
+      {/* Anexos adicionales: lo que Jurídica pida (20270101009000). */}
+      <Seccion titulo="Anexos adicionales" ayuda="Uno o más archivos que Jurídica pida para este contrato.">
+        {edicion ? (
+          <AnexosContrato contratoId={edicion.id} titulo="Anexos del contrato" />
+        ) : (
+          <CampoAnexosContratoNuevos anexos={anexosNuevos} onCambio={setAnexosNuevos} disabled={enviando} />
+        )}
       </Seccion>
 
       <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-end gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">

@@ -87,6 +87,8 @@ const EVENTOS_CONTRATO: Record<string, { etiqueta: string; tono: "ok" | "malo" |
   devuelta: { etiqueta: "Devuelta para corregir", tono: "aviso" },
   rechazada: { etiqueta: "Rechazada", tono: "malo" },
   tope_autorizado: { etiqueta: "Gerencia autorizó los valores sobre el tope", tono: "ok" },
+  anexo_agregado: { etiqueta: "Anexo adicional agregado", tono: "neutro" },
+  anexo_eliminado: { etiqueta: "Anexo adicional quitado", tono: "aviso" },
   tope_devuelto: { etiqueta: "Gerencia la devolvió (valores sobre el tope)", tono: "aviso" },
   tope_rechazado: { etiqueta: "Gerencia la rechazó (valores sobre el tope)", tono: "malo" },
   minuta_enviada: { etiqueta: "Minuta enviada a Gerencia", tono: "neutro" },
@@ -443,6 +445,8 @@ export function detalleEvento(e: EventoHistorial, tipo: TipoHistorial): string[]
   if (tipo === "orden_compra" && (e.evento === "factura_registrada" || e.evento === "factura_anulada")) {
     return [`${d.parcial ? "Parcial" : "Total"} · ${pesosTexto(d.total)}`]
   }
+  if (tipo === "contrato" && (e.evento === "anexo_agregado" || e.evento === "anexo_eliminado") && d.archivo)
+    return [d.descripcion ? `${String(d.descripcion)} (${String(d.archivo)})` : String(d.archivo)]
   if (tipo === "orden_compra" && (e.evento === "soporte_agregado" || e.evento === "soporte_eliminado") && d.archivo)
     return [String(d.archivo)]
   if (tipo === "orden_compra" && e.evento === "soporte_cambiado") return [`${formatoValor(d.antes)} → ${formatoValor(d.archivo)}`]

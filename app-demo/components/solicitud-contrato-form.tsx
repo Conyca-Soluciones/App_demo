@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { DropdownFlotante } from "@/components/dropdown-flotante"
+import { AnexosContrato, CampoAnexosContratoNuevos, subirAnexosContrato } from "@/components/anexos-contrato"
+import type { AnexoNuevo } from "@/lib/anexos-contrato"
 import { createClient } from "@/lib/supabase/client"
 import {
   DOCUMENTOS_POR_PERSONA,
@@ -513,7 +515,8 @@ export function SolicitudContratoForm({
   // Solicitud DEVUELTA que se corrige y reenvía (mismo número). Sin esto, es nueva.
   edicion?: SolicitudContratoDetalle
   onCancelar: () => void
-  onEnviada: (codigo: string) => void
+  // `avisoAnexos`: los anexos adicionales que no se pudieron subir (la solicitud sí quedó).
+  onEnviada: (codigo: string, avisoAnexos?: string) => void
 }) {
   const [f, setF] = useState<SolicitudContratoForm>(() => (edicion ? formularioDesde(edicion) : FORMULARIO_VACIO))
   // Documentos que ya tiene la solicitud devuelta: se conservan salvo que se
@@ -528,6 +531,9 @@ export function SolicitudContratoForm({
   )
   const [errores, setErrores] = useState<Partial<Record<CampoSolicitud, string>>>({})
   const [archivos, setArchivos] = useState<Partial<Record<TipoDocumentoContrato, File>>>({})
+  // Anexos adicionales (20270101009000): en una solicitud nueva se suben al guardarla;
+  // al corregir, se manejan directo en la lista de la solicitud.
+  const [anexosNuevos, setAnexosNuevos] = useState<AnexoNuevo[]>([])
   const [erroresArchivo, setErroresArchivo] = useState<Partial<Record<TipoDocumentoContrato, string>>>({})
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null)
   const [paso, setPaso] = useState<"subiendo" | "guardando" | null>(null)
@@ -740,7 +746,9 @@ export function SolicitudContratoForm({
         const sobran = edicion.documentos.map((x) => x.ruta).filter((r) => !enUso.has(r))
         if (sobran.length > 0) await supabase.storage.from("contratos").remove(sobran)
       }
-      onEnviada(numero)
+      // La solicitud ya quedó: los anexos que fallen se agregan después desde su detalle.
+      const erroresAnexos = !edicion && anexosNuevos.length > 0 ? await subirAnexosContrato(id, anexosNuevos) : []
+      onEnviada(numero, erroresAnexos.length > 0 ? `No se pudieron subir estos anexos (agrégalos desde la solicitud): ${erroresAnexos.join("; ")}` : undefined)
     } catch (err) {
       // No se guardó (es una sola transacción): se borran los archivos nuevos.
       if (subidos.length > 0) await supabase.storage.from("contratos").remove(subidos.map((s) => s.ruta))
@@ -1812,6 +1820,15 @@ export function SolicitudContratoForm({
               )
             })}
           </ul>
+        )}
+      </Seccion>
+
+      {/* 11. Anexos adicionales: lo que Jurídica pida aparte (20270101009000). */}
+      <Seccion titulo="Anexos adicionales" ayuda="Uno o más archivos que Jurídica pida aparte de los documentos del contrato.">
+        {edicion ? (
+          <AnexosContrato contratoId={edicion.id} titulo="Anexos de la solicitud" />
+        ) : (
+          <CampoAnexosContratoNuevos anexos={anexosNuevos} onCambio={setAnexosNuevos} disabled={enviando} />
         )}
       </Seccion>
 

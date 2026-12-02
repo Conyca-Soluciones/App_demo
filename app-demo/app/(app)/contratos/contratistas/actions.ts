@@ -15,6 +15,7 @@ import {
   type Contratista,
   type DatosContratista,
   type FiltrosContratistas,
+  type TerceroDeContratista,
   type TipoDocumentoContratista,
 } from "@/lib/contratistas"
 
@@ -372,4 +373,45 @@ export async function enlaceDocumentoContratista(documentoId: string): Promise<s
   const { data, error: errorUrl } = await supabase.storage.from("contratistas").createSignedUrl(doc.ruta, 120)
   if (errorUrl || !data) throw new Error(errorUrl?.message ?? "No se pudo abrir el documento.")
   return data.signedUrl
+}
+
+// Datos y RUT del tercero del contratista (20270101009000), para que Jurídica vea en
+// la solicitud todo lo que se subió. null = sin permiso o sin la migración.
+export async function terceroDeContratista(id: string): Promise<TerceroDeContratista | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc("tercero_de_contratista", { p_id: id })
+  if (error) return null
+  const f = ((data ?? []) as any[])[0]
+  if (!f) return null
+  return {
+    terceroId: f.tercero_id,
+    tipoDocumento: f.tipo_documento,
+    numeroDocumento: f.numero_documento,
+    dv: f.dv,
+    nombre: f.razon_social,
+    correo: f.correo,
+    telefono: f.telefono,
+    direccion: f.direccion,
+    ciudad: f.ciudad,
+    rut: f.rut_ruta
+      ? { nombreArchivo: f.rut_nombre ?? "RUT", mime: f.rut_mime ?? "application/pdf", subidoEn: f.rut_subido_en, porRevisar: Boolean(f.rut_por_revisar) }
+      : null,
+  }
+}
+
+// Enlace de 2 minutos al RUT del tercero. El bucket `terceros` solo lo lee A&F: la
+// base decide (tercero_de_contratista) y el enlace se firma con la service role.
+export async function enlaceRutTerceroContratista(id: string): Promise<string> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc("tercero_de_contratista", { p_id: id })
+  if (error) throw new Error(error.message)
+  const ruta = ((data ?? []) as any[])[0]?.rut_ruta as string | undefined
+  if (!ruta) throw new Error("El tercero no tiene RUT o no tienes acceso.")
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) throw new Error("No se pudo abrir el RUT.")
+  const { data: firmado, error: errorUrl } = await createAdminClient().storage.from("terceros").createSignedUrl(ruta, 120)
+  if (errorUrl || !firmado) {
+    console.error("enlaceRutTerceroContratista:", errorUrl?.message)
+    throw new Error("No se pudo abrir el RUT.")
+  }
+  return firmado.signedUrl
 }

@@ -30,9 +30,14 @@ import {
   sumaItemsGlobales,
   type SolicitudContratoDetalle,
 } from "@/lib/contratos"
-import { DOCUMENTOS_POR_PERSONA } from "@/lib/contratistas"
+import { DOCUMENTOS_POR_PERSONA, TITULO_DOCUMENTO, type TerceroDeContratista } from "@/lib/contratistas"
+import { AnexosContrato } from "@/components/anexos-contrato"
 import { enlaceDocumentoContrato, obtenerSolicitudContrato } from "@/app/(app)/contratos/solicitar/actions"
-import { enlaceDocumentoContratista } from "@/app/(app)/contratos/contratistas/actions"
+import {
+  enlaceDocumentoContratista,
+  enlaceRutTerceroContratista,
+  terceroDeContratista,
+} from "@/app/(app)/contratos/contratistas/actions"
 
 // ---------------------------------------------------------------------------
 // Detalle de una solicitud de contrato, compartido por Solicitud de contratos
@@ -89,7 +94,6 @@ export function DetalleSolicitudContrato({
   // Contrato general: sin minuta ni ítems; lleva referencia y retenciones.
   const general = detalle?.clase === "general"
   const docPorTipo = new Map(detalle?.documentos.map((d) => [d.tipo, d]) ?? [])
-  const docContratistaPorTipo = new Map(detalle?.contratistaDocumentos.map((d) => [d.tipo, d]) ?? [])
 
   function cerrar() {
     setDetalle(null)
@@ -397,11 +401,12 @@ export function DetalleSolicitudContrato({
                 />
               )}
 
-              {/* En modo resumen (Control del proyecto) no salen los documentos. */}
-              {/* Sin documentos: en modo resumen (Control del proyecto) y en los
-                  contratos generales, que son solo una hoja con datos. */}
-              {!resumen && !general && (
+              {/* En modo resumen (Control del proyecto) no salen los documentos. Los
+                  generales no tienen documentos por tipo, pero sí los del contratista y
+                  los anexos adicionales (20270101009000). */}
+              {!resumen && (
                 <>
+                {!general && (
                 <div className="space-y-2">
                   <h3 className="text-xs font-semibold text-muted-foreground uppercase">Documentos del contrato</h3>
                   <TablaDocumentos>
@@ -429,42 +434,11 @@ export function DetalleSolicitudContrato({
                     })}
                   </TablaDocumentos>
                 </div>
+                )}
 
-                <div className="space-y-2">
-                  <h3 className="text-xs font-semibold text-muted-foreground uppercase">Documentos generales del contratista</h3>
-                  <TablaDocumentos>
-                    {DOCUMENTOS_POR_PERSONA[detalle.contratistaTipoPersona].map((req) => {
-                      const doc = docContratistaPorTipo.get(req.tipo)
-                      return (
-                        <FilaDocumento
-                          key={req.tipo}
-                          titulo={req.titulo}
-                          nombreArchivo={doc?.nombreArchivo}
-                          sinArchivo={req.obligatorio ? "Falta" : "No aplica"}
-                          onVer={
-                            doc
-                              ? () =>
-                                  setViendo({
-                                    titulo: req.titulo,
-                                    nombreArchivo: doc.nombreArchivo,
-                                    mime: doc.mime,
-                                    cargarUrl: () => enlaceDocumentoContratista(doc.id),
-                                  })
-                              : undefined
-                          }
-                        />
-                      )
-                    })}
-                  </TablaDocumentos>
-                  {/* La certificación vive en la cuenta de su tercero (Terceros): sale la vigente. */}
-                  <CertificacionesContratista
-                    key={`cert-${detalle.contratistaId}`}
-                    contratistaId={detalle.contratistaId}
-                    titulo="Certificación bancaria (de su cuenta en Terceros)"
-                    anteriores={detalle.contratistaDocumentos.filter((d) => d.tipo === "certificacion_bancaria")}
-                    onVer={setViendo}
-                  />
-                </div>
+                <AnexosContrato key={`anexos-${detalle.id}`} contratoId={detalle.id} onVer={setViendo} />
+
+                <DocumentosContratistaYTercero key={`docs-${detalle.contratistaId}`} detalle={detalle} onVer={setViendo} />
                 </>
               )}
 
@@ -550,6 +524,105 @@ function ListaNumerada({ items }: { items: string[] }) {
         </li>
       ))}
     </ol>
+  )
+}
+
+// Todo lo que se subió del contratista y de su tercero (20270101009000): los documentos
+// que pide su tipo de persona, cualquier otro que tenga guardado (p. ej. de cuando
+// estaba registrado con otro tipo), el RUT y los datos del tercero en Terceros y la
+// certificación bancaria de sus cuentas (esta solo con ver_datos_bancarios).
+function DocumentosContratistaYTercero({
+  detalle,
+  onVer,
+}: {
+  detalle: SolicitudContratoDetalle
+  onVer: (d: DocumentoAbierto) => void
+}) {
+  const [tercero, setTercero] = useState<TerceroDeContratista | null | undefined>(undefined)
+  useEffect(() => {
+    let vigente = true
+    terceroDeContratista(detalle.contratistaId)
+      .then((t: TerceroDeContratista | null) => vigente && setTercero(t))
+      .catch(() => vigente && setTercero(null))
+    return () => {
+      vigente = false
+    }
+  }, [detalle.contratistaId])
+
+  const requeridos = DOCUMENTOS_POR_PERSONA[detalle.contratistaTipoPersona]
+  const tiposRequeridos = new Set<string>(requeridos.map((r) => r.tipo))
+  const porTipo = new Map(detalle.contratistaDocumentos.map((d) => [d.tipo, d]))
+  // Otros documentos guardados que su tipo de persona no pide (la certificación vieja va abajo).
+  const otros = detalle.contratistaDocumentos.filter((d) => !tiposRequeridos.has(d.tipo) && d.tipo !== "certificacion_bancaria")
+  const verDocumento = (titulo: string, d: { id: string; nombreArchivo: string; mime: string }) =>
+    onVer({ titulo, nombreArchivo: d.nombreArchivo, mime: d.mime, cargarUrl: () => enlaceDocumentoContratista(d.id) })
+
+  return (
+    <div className="space-y-2">
+      <h3 className="text-xs font-semibold text-muted-foreground uppercase">Documentos del contratista y su tercero</h3>
+      {tercero && (
+        <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs">
+          <p>
+            <span className="font-medium">En Terceros:</span> {tercero.nombre} · {tercero.tipoDocumento} {tercero.numeroDocumento}
+            {tercero.dv ? `-${tercero.dv}` : ""} · Persona {detalle.contratistaTipoPersona === "juridica" ? "jurídica" : "natural"}
+          </p>
+          {(tercero.correo || tercero.telefono || tercero.direccion || tercero.ciudad) && (
+            <p className="text-muted-foreground">
+              {[tercero.correo, tercero.telefono, [tercero.direccion, tercero.ciudad].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
+            </p>
+          )}
+        </div>
+      )}
+      <TablaDocumentos>
+        {requeridos.map((req) => {
+          const doc = porTipo.get(req.tipo)
+          return (
+            <FilaDocumento
+              key={req.tipo}
+              titulo={req.titulo}
+              nombreArchivo={doc?.nombreArchivo}
+              sinArchivo={req.obligatorio ? "Falta" : "No aplica"}
+              onVer={doc ? () => verDocumento(req.titulo, doc) : undefined}
+            />
+          )
+        })}
+        {otros.map((d) => (
+          <FilaDocumento
+            key={d.id}
+            titulo={`${TITULO_DOCUMENTO[d.tipo] ?? d.tipo} (no lo pide su tipo de persona)`}
+            nombreArchivo={d.nombreArchivo}
+            sinArchivo="No aplica"
+            onVer={() => verDocumento(TITULO_DOCUMENTO[d.tipo] ?? d.tipo, d)}
+          />
+        ))}
+        {tercero !== undefined && (
+          <FilaDocumento
+            titulo={tercero?.rut?.porRevisar ? "RUT en Terceros (nuevo, por revisar en Financiera)" : "RUT en Terceros"}
+            nombreArchivo={tercero?.rut?.nombreArchivo}
+            sinArchivo={tercero ? "Falta" : "No aplica"}
+            onVer={
+              tercero?.rut
+                ? () =>
+                    onVer({
+                      titulo: "RUT del tercero",
+                      nombreArchivo: tercero.rut!.nombreArchivo,
+                      mime: tercero.rut!.mime,
+                      cargarUrl: () => enlaceRutTerceroContratista(detalle.contratistaId),
+                    })
+                : undefined
+            }
+          />
+        )}
+      </TablaDocumentos>
+      {/* La certificación vive en la cuenta de su tercero (Terceros): sale la vigente. */}
+      <CertificacionesContratista
+        key={`cert-${detalle.contratistaId}`}
+        contratistaId={detalle.contratistaId}
+        titulo="Certificación bancaria (de su cuenta en Terceros)"
+        anteriores={detalle.contratistaDocumentos.filter((d) => d.tipo === "certificacion_bancaria")}
+        onVer={onVer}
+      />
+    </div>
   )
 }
 

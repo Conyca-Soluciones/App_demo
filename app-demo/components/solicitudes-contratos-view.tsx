@@ -166,11 +166,11 @@ function Solicitudes({
           proyectoNombre={proyectoNombre}
           edicion={formulario === "nueva" ? undefined : formulario}
           onCancelar={() => setFormulario(null)}
-          onEnviada={(n) => {
+          onEnviada={(n, avisoAnexos) => {
             setAviso(
-              formulario === "nueva"
+              (formulario === "nueva"
                 ? `Solicitud ${n} enviada a pre-aprobación.`
-                : `Solicitud ${n} corregida y reenviada a pre-aprobación.`
+                : `Solicitud ${n} corregida y reenviada a pre-aprobación.`) + (avisoAnexos ? ` ${avisoAnexos}` : "")
             )
             setFormulario(null)
             cargar()

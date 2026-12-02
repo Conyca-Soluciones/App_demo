@@ -246,6 +246,21 @@ export type CertificacionCuenta = {
   subidaEn: string | null
 }
 
+// Datos y RUT del tercero del contratista (Terceros), para el detalle de la solicitud
+// de contrato (20270101009000).
+export type TerceroDeContratista = {
+  terceroId: string
+  tipoDocumento: string
+  numeroDocumento: string
+  dv: string | null
+  nombre: string
+  correo: string | null
+  telefono: string | null
+  direccion: string | null
+  ciudad: string | null
+  rut: { nombreArchivo: string; mime: string; subidoEn: string | null; porRevisar: boolean } | null
+}
+
 export function documentoFormateado(c: Pick<Contratista, "tipoDocumento" | "numeroDocumento" | "digitoVerificacion">) {
   return c.tipoDocumento === "NIT"
     ? `NIT ${c.numeroDocumento}-${c.digitoVerificacion ?? ""}`

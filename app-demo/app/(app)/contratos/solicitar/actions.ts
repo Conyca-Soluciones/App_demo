@@ -2,7 +2,8 @@
 
 import { createClient } from "@/lib/supabase/server"
 import { traerTodo } from "@/lib/supabase/traer-todo"
-import { obtenerPermisosRol, requerirAccion, requerirPestana } from "@/lib/permisos"
+import { obtenerPermisosRol, obtenerUsuarioId, requerirAccion, requerirPestana } from "@/lib/permisos"
+import type { AnexoContrato, AnexosDeContrato } from "@/lib/anexos-contrato"
 import { MIME_PERMITIDOS, TAMANO_MAXIMO } from "@/lib/contratistas"
 import {
   TIPO_CONTRATO_POR_VALOR,
@@ -256,5 +257,94 @@ export async function enlaceDocumentoContrato(documentoId: string): Promise<stri
   if (!doc) throw new Error("El documento no existe o no tienes acceso.")
   const { data, error: errorUrl } = await supabase.storage.from("contratos").createSignedUrl(doc.ruta, 120)
   if (errorUrl || !data) throw new Error(errorUrl?.message ?? "No se pudo abrir el documento.")
+  return data.signedUrl
+}
+
+// ---------------------------------------------------------------------------
+// Anexos adicionales del contrato (20270101009000). Los ve quien ve los documentos
+// del contrato; los agrega quien pide contratos o Jurídica (aprobar_contratos) y los
+// quita quien los subió (la base lo revisa todo otra vez).
+// ---------------------------------------------------------------------------
+
+export async function listarAnexosContrato(contratoId: string): Promise<AnexosDeContrato> {
+  const permisos = await obtenerPermisosRol()
+  const verDocumentos =
+    permisos &&
+    (permisos.esAdministrador ||
+      ["contratos.solicitar", "contratos.preaprobacion", "contratos.contratos", "contratos.aprobar_minutas"].some((t) =>
+        permisos.pestanas.includes(t)
+      ))
+  if (!verDocumentos) return { anexos: [], puedeAgregar: false, puedeQuitar: false }
+  const supabase = await createClient()
+  const [uid, anexos, contrato] = await Promise.all([
+    obtenerUsuarioId(),
+    supabase
+      .from("contrato_anexos")
+      .select("id, nombre_archivo, descripcion, mime, tamano, subido_por, created_at, subidor:perfiles!contrato_anexos_subido_por_fkey(nombre)")
+      .eq("contrato_id", contratoId)
+      .order("created_at", { ascending: true }),
+    supabase.from("contratos").select("estado, minuta_estado, liquidado_at").eq("id", contratoId).maybeSingle(),
+  ])
+  // Sin la migración todavía, el detalle se sigue viendo (sin anexos).
+  if (anexos.error || contrato.error || !contrato.data) return { anexos: [], puedeAgregar: false, puedeQuitar: false }
+  const c = contrato.data as { estado: string; minuta_estado: string | null; liquidado_at: string | null }
+  const conAccion = Boolean(
+    permisos!.esAdministrador || permisos!.acciones.includes("solicitar_contratos") || permisos!.acciones.includes("aprobar_contratos")
+  )
+  const abierto = c.estado !== "rechazada" && !c.liquidado_at
+  return {
+    anexos: ((anexos.data ?? []) as any[]).map(
+      (a): AnexoContrato => ({
+        id: a.id,
+        nombreArchivo: a.nombre_archivo,
+        descripcion: a.descripcion,
+        mime: a.mime,
+        tamano: a.tamano != null ? Number(a.tamano) : null,
+        subidoPorNombre: a.subidor?.nombre ?? null,
+        esMio: Boolean(uid) && a.subido_por === uid,
+        creadoEn: a.created_at,
+      })
+    ),
+    puedeAgregar: conAccion && abierto,
+    puedeQuitar: conAccion && abierto && !(c.estado === "aprobada" && c.minuta_estado === "aprobada"),
+  }
+}
+
+export async function agregarAnexoContrato(
+  contratoId: string,
+  anexo: { ruta: string; nombreArchivo: string; mime: string; tamano: number; descripcion: string }
+): Promise<void> {
+  const supabase = await createClient()
+  const { error } = await supabase.rpc("agregar_anexo_contrato", {
+    p_contrato: contratoId,
+    p_anexo: {
+      ruta: anexo.ruta,
+      nombre_archivo: anexo.nombreArchivo,
+      mime: anexo.mime,
+      tamano: anexo.tamano,
+      descripcion: anexo.descripcion,
+    },
+  })
+  if (error) throw new Error(error.message)
+}
+
+export async function eliminarAnexoContrato(anexoId: string): Promise<void> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc("eliminar_anexo_contrato", { p_anexo: anexoId })
+  if (error) throw new Error(error.message)
+  const ruta = data as string | null
+  if (ruta) {
+    const { error: e } = await supabase.storage.from("contratos").remove([ruta])
+    if (e) console.error("No se pudo borrar el archivo del anexo:", e.message)
+  }
+}
+
+// Enlace de 2 minutos (la RLS de contrato_anexos y la política del bucket deciden).
+export async function enlaceAnexoContrato(anexoId: string): Promise<string> {
+  const supabase = await createClient()
+  const { data: a, error } = await supabase.from("contrato_anexos").select("ruta").eq("id", anexoId).maybeSingle()
+  if (error || !a) throw new Error("El anexo no existe o no tienes acceso.")
+  const { data, error: e } = await supabase.storage.from("contratos").createSignedUrl(a.ruta as string, 120)
+  if (e || !data) throw new Error("No se pudo abrir el anexo.")
   return data.signedUrl
 }

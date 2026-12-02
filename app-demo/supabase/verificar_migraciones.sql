@@ -801,5 +801,10 @@ select * from (
   select '20270101008900_revision_pagos_administrativos',
          exists (select 1 from pg_proc where proname = 'revisar_requisicion_admin')
          and exists (select 1 from pg_proc where proname = '_pendientes_de' and prosrc like '%req_admin_por_revisar%')
+  union all
+  select '20270101009000_anexos_contratos',
+         exists (select 1 from information_schema.tables where table_name = 'contrato_anexos')
+         and exists (select 1 from pg_proc where proname = 'tercero_de_contratista')
+         and exists (select 1 from pg_proc where proname = '_drive_destino' and prosrc like '%contrato_anexos%')
 ) t
 order by 1;
