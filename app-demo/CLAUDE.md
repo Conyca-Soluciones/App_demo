@@ -1645,6 +1645,8 @@ Decisiones de la usuaria.
 
 `20270101009200_anticipos_pagos_administrativos.sql` (reversa en `supabase/reversa/`; va ANTES del código: la
 lista de pagos lee `requisicion_admin_items.anticipo_porcentaje`). Decisiones de la usuaria, como en Compras.
+- El campo "Anticipos y/o descuentos" ya no sale al montar un ítem del cuadro (decisión de la usuaria): solo en nómina,
+  en el saldo de un anticipo y en ítems que ya traían un descuento. La columna sale si algún ítem lo tiene.
 - **Ítem con anticipo** (solo el cuadro de pagos, no nómina): casilla "Tiene anticipo", % del total (valor −
   descuentos; pesos enteros, `anticipoItem` en TS = `_guardar_requisicion_admin`) y cuándo se paga el saldo:
   contraentrega o en una fecha. El cuadro suma y paga solo el anticipo (`pagos.tipo = 'anticipo'`, valor documento

@@ -239,6 +239,9 @@ export function ItemRequisicionAdminDialog({
   const valor = valorItem(item)
   const descuentos = descuentosItem(item)
   const total = totalItem(item)
+  // "Anticipos y/o descuentos" ya no se escribe en el cuadro de pagos: el anticipo va con la
+  // casilla. Sale en nómina, en el saldo de un anticipo y en ítems que ya traían un descuento.
+  const conDescuentos = nomina || esSaldo || (descuentosItem(inicial) ?? 1) !== 0
   const anticipo = anticipoItem(item)
   const hoy = hoyColombia()
 
@@ -442,16 +445,18 @@ export function ItemRequisicionAdminDialog({
         <Campo etiqueta={nomina ? "Concepto" : "Concepto de la factura"}>
           <Input value={item.concepto} onChange={(e) => cambiar({ concepto: e.target.value })} />
         </Campo>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className={`grid gap-4 ${conDescuentos ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
           <Campo etiqueta="Valor documento" ayuda={valor != null && valor > 0 ? formatoMoneda(valor) : undefined}>
             <Input inputMode="decimal" value={item.valor} onChange={(e) => cambiar({ valor: e.target.value })} placeholder="1.250.000" />
           </Campo>
-          <Campo
-            etiqueta="Anticipos y/o descuentos"
-            ayuda={descuentos == null ? "Escribe un número o déjalo vacío." : descuentos > 0 ? formatoMoneda(descuentos) : "Opcional"}
-          >
-            <Input inputMode="decimal" value={item.descuentos} onChange={(e) => cambiar({ descuentos: e.target.value })} placeholder="0" />
-          </Campo>
+          {conDescuentos && (
+            <Campo
+              etiqueta="Anticipos y/o descuentos"
+              ayuda={descuentos == null ? "Escribe un número o déjalo vacío." : descuentos > 0 ? formatoMoneda(descuentos) : "Opcional"}
+            >
+              <Input inputMode="decimal" value={item.descuentos} onChange={(e) => cambiar({ descuentos: e.target.value })} placeholder="0" />
+            </Campo>
+          )}
           <Campo etiqueta={item.conAnticipo ? "Total" : "Total a pagar"}>
             <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 font-medium tabular-nums">
               {total != null && valor != null && valor > 0 ? formatoMoneda(total) : "—"}
