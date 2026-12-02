@@ -1,4 +1,10 @@
+import type { Metadata } from "next"
 import "./globals.css"
+
+// Que no salga en buscadores (también robots.ts y X-Robots-Tag en next.config.ts).
+export const metadata: Metadata = {
+  robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
+}
 
 export default function RootLayout({
   children,
