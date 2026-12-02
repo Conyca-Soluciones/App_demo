@@ -34,6 +34,7 @@ import {
 import {
   ESTADOS_PENDIENTES,
   ETIQUETA_TIPO_PAGO,
+  textoAnticipoPa,
   claseEstadoPago,
   esSaldoActaPorPagar,
   esperaFacturaActa,
@@ -64,10 +65,17 @@ const ESTADOS_FILTRO: { valor: FiltroEstado; etiqueta: string }[] = [
 
 // Una requisición administrativa sale en una fila con el total de su cuadro y
 // se aprueba o rechaza completa, como una orden de compra.
+const textoAnticiposLote = (p: Pago) => {
+  const detalle = p.requisicionAdminLote?.detalle ?? []
+  const uno = detalle.length === 1 ? textoAnticipoPa(detalle[0].tipo, detalle[0].anticipoPorcentaje) : null
+  if (uno) return ` · ${uno}`
+  const n = detalle.filter((d) => d.tipo === "anticipo").length
+  return n > 0 ? ` · ${n} ${n === 1 ? "anticipo" : "anticipos"}` : ""
+}
 const valorFila = (p: Pago) => p.requisicionAdminLote?.total ?? p.valor
 const tipoFila = (p: Pago) =>
   p.requisicionAdminLote
-    ? `Requisición · ${p.requisicionAdminLote.items} ${p.requisicionAdminLote.items === 1 ? "ítem" : "ítems"}`
+    ? `Requisición · ${p.requisicionAdminLote.items} ${p.requisicionAdminLote.items === 1 ? "ítem" : "ítems"}${textoAnticiposLote(p)}`
     : p.saldoActa
       ? "Saldo de acta (avance)"
       : ETIQUETA_TIPO_PAGO[p.tipo]
@@ -89,6 +97,12 @@ function DesglosePa({ pago, compacto = false }: { pago: Pago; compacto?: boolean
         <span key={d.pagoId || d.codigo} className="flex min-w-0 justify-between gap-3" title={d.concepto ?? undefined}>
           <span className="min-w-0 truncate">
             <span className="font-medium tabular-nums">{d.codigo ?? "—"}</span>
+            {d.tipo !== "unico" && (
+              <span className="font-medium text-violet-700">
+                {` · ${textoAnticipoPa(d.tipo, d.anticipoPorcentaje)}`}
+                {d.tipo === "anticipo" && d.valorDocumento != null ? ` de ${formatoMoneda(d.valorDocumento)}` : ""}
+              </span>
+            )}
             {` · ${d.factura ?? "—"}`}
             {d.concepto && !compacto ? ` · ${d.concepto}` : ""}
             {d.metodo === "pse" ? " · PSE" : ""}

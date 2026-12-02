@@ -1641,6 +1641,31 @@ Decisiones de la usuaria.
   y soportes (RLS e historial por `revisor_id`). El formulario dice "Enviar a revisión"
   (`info_revision_pagos_admin`).
 
+## Anticipos en pagos administrativos (2026-12-02)
+
+`20270101009200_anticipos_pagos_administrativos.sql` (reversa en `supabase/reversa/`; va ANTES del código: la
+lista de pagos lee `requisicion_admin_items.anticipo_porcentaje`). Decisiones de la usuaria, como en Compras.
+- **Ítem con anticipo** (solo el cuadro de pagos, no nómina): casilla "Tiene anticipo", % del total (valor −
+  descuentos; pesos enteros, `anticipoItem` en TS = `_guardar_requisicion_admin`) y cuándo se paga el saldo:
+  contraentrega o en una fecha. El cuadro suma y paga solo el anticipo (`pagos.tipo = 'anticipo'`, valor documento
+  = el anticipo). Revisor, Gerencia y consolidado ven "Anticipo 50 % de $ X" (`textoAnticipoPa`).
+- **El saldo es un cuadro NUEVO de un ítem** (`requisiciones_admin.saldo_de_item_id`, un solo saldo vivo por
+  anticipo) con su código PA: valor documento completo y el anticipo en "anticipos y/o descuentos" (`pagos.tipo =
+  'saldo'`). Pasa por el revisor, Gerencia y el consolidado como cualquiera; se devuelve, rechaza, corrige y cancela
+  igual. Al corregirlo: un ítem, mismo proyecto y grupo empresarial, descuenta el anticipo y no pasa de lo acordado.
+  `saldo_de_item_id` va SIN llave foránea: con ella los embeds entre `requisicion_admin_items` y `requisiciones_admin`
+  quedan ambiguos. Antes de agregar una llave entre dos tablas ya relacionadas, buscar sus embeds sin nombre de llave.
+- **Contraentrega**: aprobado el anticipo queda pendiente de quien hizo el cuadro y de quien lo REVISÓ
+  (`revisor_id` del cuadro): Mis pendientes `saldo_req_admin` y arriba de "Mis pagos administrativos"
+  (`components/saldos-pagos-admin.tsx`, `listar_saldos_req_admin`). "Listo para pagar" (`solicitar_saldo_req_admin`,
+  soporte opcional: si no, el del anticipo) lo manda a revisión; si lo marca el mismo revisor va directo a Gerencia.
+- **En una fecha**: la app lo pide sola 3 días antes (`_solicitar_saldos_admin_por_fecha`, en la tarea de cada hora
+  `_liberar_pagos_programados` y al aprobar el anticipo) y pasa por revisor y Gerencia. Un saldo cancelado vuelve a
+  pendientes y ya no se pide solo. "No se va a pagar" (`cerrar_saldo_req_admin`, con motivo) lo saca de pendientes.
+- Crear, modificar y cancelar un cuadro devuelven `ResultadoAccion` (antes lanzaban y en producción no se veía el motivo).
+- **Funciones internas nuevas** (nombre con `_`): `revoke all ... from public, anon, authenticated`, salvo las que se
+  usan dentro de una política o de una función INVOKER.
+
 ## Balances (A&F, 2026-11-12)
 
 `20270101001200_balances.sql` (reversa en `supabase/reversa/`; solo agrega, más un parche a
@@ -3878,6 +3903,19 @@ Decisiones del usuario:
 - La función vieja `resumen_ejecucion_proyecto_completo` ya no la usa ninguna
   pantalla (sigue en la base).
 
+**En qué se ha gastado** (2026-12-02, `20270101009100_control_detalle_del_gasto.sql`, reversa en
+`supabase/reversa/`; caso: un "Administrativo" alto sin decir en qué). Reemplaza la barra
+"Distribución": la barra ahora es la composición de lo GASTADO (contra el presupuesto no se veía) y cada
+renglón se abre con cada gasto, del más alto al más bajo: compras del presupuesto, compras
+extraordinarias, actas, compras administrativas, pagos administrativos, caja menor (gasto por gasto) y
+nómina (`gastoPorGrupo` en `lib/control-proyecto.ts`; suman exactamente lo gastado). Las extraordinarias
+siempre contaron dentro de `compras` y en su ítem y capítulo; ahora `control_proyecto` las separa
+(`extraordinarias`, también por capítulo). Los capítulos con gasto también se abren.
+`detalle_gasto_control(proyecto, grupo, capítulo)` usa las mismas reglas que `control_proyecto`: si se
+cambia qué cuenta como gasto, cambiar las dos. Nómina persona por persona solo para quien tiene
+`_ve_requisiciones_admin`; a los demás (Director de obra) les sale un renglón por nómina. Máximo 300
+líneas por detalle.
+
 ## Regla de rendimiento: todo en tiempo lineal
 
 La app va a manejar mucho volumen, así que ningún cambio puede ser O(n²):
@@ -5357,6 +5395,8 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101008800` borrador de pagos administrativos.
 `20270101008900` revisión de Subgerencia antes de Gerencia en pagos administrativos.
 `20270101009000` anexos adicionales de los contratos y documentos del tercero para Jurídica.
+`20270101009100` Control del proyecto: separa las extraordinarias y da el detalle de cada gasto.
+`20270101009200` anticipos y saldos en pagos administrativos.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

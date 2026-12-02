@@ -13,7 +13,10 @@ import {
   CLASE_ESTADO_REQ_ADMIN,
   ETIQUETA_ESTADO_REQ_ADMIN,
   ETIQUETA_METODO_REQ_ADMIN,
-  ETIQUETA_TIPO_CUADRO_REQ_ADMIN,
+  etiquetaTipoFila,
+  textoPorcentaje,
+  textoSaldoModo,
+  type AnticipoItemReqAdmin,
   type EstadoReqAdmin,
   type ItemReqAdmin,
   type MetodoReqAdmin,
@@ -27,6 +30,14 @@ export function EtiquetaEstadoReqAdmin({ estado }: { estado: EstadoReqAdmin }) {
     </Badge>
   )
 }
+
+// " · PA-001-0031 (Por revisar…)" o " · no se va a pagar"; vacío si sigue pendiente.
+const textoEstadoSaldo = (a: Partial<AnticipoItemReqAdmin>) =>
+  a.saldoCodigo && a.saldoEstado
+    ? ` · ${a.saldoCodigo} (${ETIQUETA_ESTADO_REQ_ADMIN[a.saldoEstado]})`
+    : a.cerradoEn
+      ? ` · no se va a pagar${a.cierreMotivo ? `: ${a.cierreMotivo}` : ""}`
+      : ""
 
 const vacio = <span className="text-muted-foreground/60">—</span>
 
@@ -51,6 +62,8 @@ export function columnasItemsReqAdmin<T>(
     valor: number | null
     // Anticipos y/o descuentos (20270101001300); total = valor − descuentos.
     descuentos?: number | null
+    // Anticipo (20270101009200): lo que se paga ahora y cómo va el saldo.
+    anticipo?: (Pick<AnticipoItemReqAdmin, "porcentaje" | "valor" | "saldo" | "saldoModo" | "saldoFecha"> & Partial<AnticipoItemReqAdmin>) | null
     observaciones: string | null
     // Código del pago (PA-001-0001); los ítems del formulario todavía no lo tienen.
     codigo?: string | null
@@ -58,7 +71,7 @@ export function columnasItemsReqAdmin<T>(
     soporte?: { nombre: string; ver?: () => void } | null
   },
   // Nómina (20270101008500): quien factura es una persona.
-  { nomina = false }: { nomina?: boolean } = {}
+  { nomina = false, conAnticipo = false }: { nomina?: boolean; conAnticipo?: boolean } = {}
 ): ColumnaExcel<T>[] {
   const columnas: ColumnaExcel<T>[] = [
     {
@@ -152,6 +165,35 @@ export function columnasItemsReqAdmin<T>(
         return l.valor == null ? "" : formatoMoneda(l.valor - (l.descuentos ?? 0))
       },
     },
+    ...(conAnticipo
+      ? ([
+          {
+            clave: "anticipo",
+            titulo: "Se paga ahora",
+            ancho: 190,
+            alinear: "right",
+            claseCelda: "tabular-nums font-medium",
+            texto: (f) => {
+              const l = leer(f)
+              if (l.anticipo) return `Anticipo ${textoPorcentaje(l.anticipo.porcentaje)} · ${formatoMoneda(l.anticipo.valor)}`
+              return l.valor == null ? "" : formatoMoneda(l.valor - (l.descuentos ?? 0))
+            },
+          },
+          {
+            clave: "saldo",
+            titulo: "Saldo",
+            ancho: 240,
+            texto: (f) => {
+              const a = leer(f).anticipo
+              return a ? `${formatoMoneda(a.saldo)} ${textoSaldoModo(a.saldoModo, a.saldoFecha)}${textoEstadoSaldo(a)}` : ""
+            },
+            celda: (f) => {
+              const a = leer(f).anticipo
+              return a ? `${formatoMoneda(a.saldo)} ${textoSaldoModo(a.saldoModo, a.saldoFecha)}${textoEstadoSaldo(a)}` : vacio
+            },
+          },
+        ] as ColumnaExcel<T>[])
+      : []),
     {
       clave: "observaciones",
       titulo: "Observaciones",
@@ -203,6 +245,7 @@ const leerItem = (i: ItemReqAdmin) => ({
   proyecto: i.proyectoCodigo ?? i.proyectoNombre,
   valor: i.valor,
   descuentos: i.descuentos,
+  anticipo: i.anticipo,
   observaciones: i.observaciones,
   soporte: i.soporte ? { nombre: i.soporte.nombre, ver: () => verSoporteReqAdmin(i.soporte!.ruta) } : null,
 })
@@ -233,7 +276,11 @@ function Dato({ etiqueta, children }: { etiqueta: string; children: React.ReactN
 // Detalle de un cuadro de pagos administrativos (quien lo hizo y A&F). Los
 // botones los pone cada pantalla.
 export function DetalleRequisicionAdmin({ detalle }: { detalle: RequisicionAdminDetalle }) {
-  const columnas = columnasItemsReqAdmin<ItemReqAdmin>(leerItem, { nomina: detalle.tipo === "nomina" })
+  const columnas = columnasItemsReqAdmin<ItemReqAdmin>(leerItem, {
+    nomina: detalle.tipo === "nomina",
+    conAnticipo: detalle.conAnticipo,
+  })
+  const conAnticipo = detalle.items.filter((i) => i.anticipo)
   // Pago de cada ítem (una fila del consolidado); A&F los aprueba o rechaza
   // juntos, con la requisición.
   columnas.push({
@@ -267,7 +314,7 @@ export function DetalleRequisicionAdmin({ detalle }: { detalle: RequisicionAdmin
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/30 p-3 sm:grid-cols-4">
-        <Dato etiqueta="Tipo">{ETIQUETA_TIPO_CUADRO_REQ_ADMIN[detalle.tipo]}</Dato>
+        <Dato etiqueta="Tipo">{etiquetaTipoFila(detalle)}</Dato>
         <Dato etiqueta="Estado">
           <EtiquetaEstadoReqAdmin estado={detalle.estado} />
         </Dato>
@@ -275,7 +322,7 @@ export function DetalleRequisicionAdmin({ detalle }: { detalle: RequisicionAdmin
         <Dato etiqueta="Solicita">{detalle.creadoPorNombre ?? "—"}</Dato>
         <Dato etiqueta="Enviada">{formatearFechaHora(detalle.enviadaEn)}</Dato>
         <Dato etiqueta="Ítems">{detalle.nItems}</Dato>
-        <Dato etiqueta="Total">
+        <Dato etiqueta={detalle.conAnticipo ? "Se paga ahora" : "Total"}>
           <span className="tabular-nums">{formatoMoneda(detalle.valorTotal)}</span>
         </Dato>
         {detalle.revisorNombre && (
@@ -316,6 +363,27 @@ export function DetalleRequisicionAdmin({ detalle }: { detalle: RequisicionAdmin
         </p>
       )}
 
+      {(conAnticipo.length > 0 || detalle.saldoDe) && (
+        <div className="space-y-1 rounded-md border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900">
+          {detalle.saldoDe && (
+            <p>
+              <span className="font-medium">Es el saldo del anticipo {detalle.saldoDe.codigo}</span>: ya se aprobó el {textoPorcentaje(detalle.saldoDe.porcentaje)} (
+              {formatoMoneda(detalle.saldoDe.valor)}).
+            </p>
+          )}
+          {conAnticipo.map((i) => (
+            <p key={i.id}>
+              <span className="font-medium">
+                {i.codigo ?? `Ítem ${i.orden}`}: es un anticipo del {textoPorcentaje(i.anticipo!.porcentaje)}.
+              </span>{" "}
+              Se pagan {formatoMoneda(i.anticipo!.valor)} de {formatoMoneda(i.valor - i.descuentos)}; el saldo de {formatoMoneda(i.anticipo!.saldo)} se paga{" "}
+              {textoSaldoModo(i.anticipo!.saldoModo, i.anticipo!.saldoFecha)}
+              {textoEstadoSaldo(i.anticipo!)}.
+            </p>
+          ))}
+        </div>
+      )}
+
       {detalle.tipo === "caja_menor" && detalle.cajaMenorLegalizacionId && (
         <GastosDeCuadroCajaMenor legalizacionId={detalle.cajaMenorLegalizacionId} />
       )}
@@ -328,12 +396,12 @@ export function DetalleRequisicionAdmin({ detalle }: { detalle: RequisicionAdmin
         tarjeta={{
           titulo: (i) => `${i.orden}. ${i.facturaNombre}`,
           subtitulo: (i) => i.concepto,
-          esquina: (i) => <span className="text-sm font-medium tabular-nums">{formatoMoneda(i.valor)}</span>,
-          campos: ["metodo", "empresa", "titular", "documento", "banco", "numeroCuenta", "proyecto", "observaciones", "pago"],
+          esquina: (i) => <span className="text-sm font-medium tabular-nums">{formatoMoneda(i.anticipo?.valor ?? i.valor)}</span>,
+          campos: ["metodo", "empresa", "titular", "documento", "banco", "numeroCuenta", "proyecto", "anticipo", "saldo", "observaciones", "pago"],
         }}
       />
       <p className="text-right text-sm">
-        Total: <span className="font-semibold tabular-nums">{formatoMoneda(detalle.valorTotal)}</span>
+        {detalle.conAnticipo ? "Se paga ahora" : "Total"}: <span className="font-semibold tabular-nums">{formatoMoneda(detalle.valorTotal)}</span>
       </p>
 
       <div>

@@ -55,7 +55,19 @@ export type PagoDeCuadroPa = {
   proyecto: string | null
   valor: number
   metodo: string | null
+  // Anticipo o saldo (20270101009200).
+  tipo: TipoPago
+  anticipoPorcentaje: number | null
+  valorDocumento: number | null // total del ítem (del que sale el %)
 }
+
+/** "Anticipo 50 %" / "Saldo" de un pago administrativo; null si se paga completo. */
+export const textoAnticipoPa = (tipo: string, porcentaje: number | null | undefined): string | null =>
+  tipo === "anticipo"
+    ? `Anticipo${porcentaje ? ` ${Number(porcentaje).toLocaleString("es-CO", { maximumFractionDigits: 2 })} %` : ""}`
+    : tipo === "saldo"
+      ? "Saldo"
+      : null
 
 export type Pago = {
   id: string
@@ -266,6 +278,8 @@ export type RequisicionAdminDePago = {
   concepto: string
   proyecto: string | null
   valor: number
+  // "Anticipo 50 %: se pagan $X de $Y…" (20270101009200); null si se paga completo.
+  anticipo: string | null
   observaciones: string | null
 }
 

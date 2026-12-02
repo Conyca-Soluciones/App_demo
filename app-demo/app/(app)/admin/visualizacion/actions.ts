@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server"
 import { requerirPestana } from "@/lib/permisos"
-import { mapControlProyecto, type ControlProyecto } from "@/lib/control-proyecto"
+import { mapControlProyecto, mapDetalleGasto, type ControlProyecto, type DetalleGasto, type GrupoGasto } from "@/lib/control-proyecto"
 
 // ---------------------------------------------------------------------------
 // Control del proyecto (Control › Visualización): a dónde va la plata de un
@@ -19,4 +19,23 @@ export async function obtenerControlProyecto(proyectoId: string): Promise<Contro
   const { data, error } = await supabase.rpc("control_proyecto", { p_proyecto_id: proyectoId })
   if (error) throw new Error(error.message)
   return mapControlProyecto(data)
+}
+
+// Cada gasto de un renglón ("En qué se ha gastado") o de un capítulo
+// (detalle_gasto_control, 20270101009100; capituloId null = lo que no tiene
+// ítem en la versión vigente).
+export async function obtenerDetalleGasto(
+  proyectoId: string,
+  grupo: GrupoGasto | "capitulo",
+  capituloId: string | null = null
+): Promise<DetalleGasto> {
+  await requerirPestana("admin.visualizacion")
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc("detalle_gasto_control", {
+    p_proyecto_id: proyectoId,
+    p_grupo: grupo,
+    p_capitulo_id: capituloId,
+  })
+  if (error) throw new Error(error.message)
+  return mapDetalleGasto(data)
 }

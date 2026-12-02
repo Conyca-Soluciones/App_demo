@@ -3,7 +3,8 @@
 import { createClient } from "@/lib/supabase/server"
 import { obtenerPermisosRol } from "@/lib/permisos"
 import { ETIQUETA_TIPO_CUENTA, documentoFormateado } from "@/lib/terceros"
-import type { RequisicionAdminDePago } from "@/lib/pagos"
+import { formatoMoneda, textoAnticipoPa, type RequisicionAdminDePago } from "@/lib/pagos"
+import { textoSaldoModo } from "@/lib/requisiciones-admin"
 
 // Lo que se abre con doble clic en un pago de requisición administrativa
 // (Consolidado y Aprobación de pagos). La base solo deja leer el ítem si se ve
@@ -20,7 +21,8 @@ export async function obtenerRequisicionAdminDePago(itemId: string): Promise<Req
   const { data, error } = await supabase
     .from("requisicion_admin_items")
     .select(
-      `metodo, codigo, factura_nombre, factura_nit, titular_nombre, titular_tipo_documento, titular_documento, concepto, valor, observaciones,
+      `metodo, codigo, factura_nombre, factura_nit, titular_nombre, titular_tipo_documento, titular_documento, concepto, valor, descuentos, observaciones,
+       anticipo_porcentaje, anticipo_valor, saldo_modo, saldo_fecha,
        empresa:empresas(razon_social),
        proyecto:proyectos(codigo, nombre),
        cuenta:terceros_cuentas(numero_cuenta, tipo_cuenta, banco:bancos(nombre)),
@@ -56,6 +58,12 @@ export async function obtenerRequisicionAdminDePago(itemId: string): Promise<Req
     concepto: f.concepto,
     proyecto: f.proyecto ? [f.proyecto.codigo, f.proyecto.nombre].filter(Boolean).join(" · ") : null,
     valor: Number(f.valor),
+    anticipo:
+      f.anticipo_valor == null
+        ? null
+        : `${textoAnticipoPa("anticipo", f.anticipo_porcentaje)}: se pagan ${formatoMoneda(Number(f.anticipo_valor))} de ${formatoMoneda(
+            Number(f.valor) - Number(f.descuentos ?? 0)
+          )}; el saldo se paga ${textoSaldoModo(f.saldo_modo === "fecha" ? "fecha" : "contraentrega", f.saldo_fecha ?? null)}.`,
     observaciones: f.observaciones ?? null,
   }
 }

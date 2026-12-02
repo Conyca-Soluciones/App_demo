@@ -13,6 +13,7 @@ import { PaginacionSimple } from "@/components/paginacion-simple"
 import { TablaExcel, type ColumnaExcel } from "@/components/tabla-excel"
 import { DetalleRequisicionAdmin, EtiquetaEstadoReqAdmin } from "@/components/detalle-requisicion-admin"
 import { RequisicionAdminForm, type EdicionReqAdmin } from "@/components/requisicion-admin-form"
+import { SaldosPagosAdmin } from "@/components/saldos-pagos-admin"
 import { CajaMenorResponsable } from "@/components/caja-menor-responsable"
 import { formatoMoneda } from "@/lib/pagos"
 import { formatearFechaHora } from "@/lib/fechas"
@@ -20,13 +21,14 @@ import { valorDe } from "@/lib/caja-menor"
 import {
   ETIQUETA_ESTADO_REQ_ADMIN,
   ETIQUETA_METODO_REQ_ADMIN,
-  ETIQUETA_TIPO_CUADRO_REQ_ADMIN,
+  etiquetaTipoFila,
   itemFormDesdeDetalle,
   type BorradorPagoAdmin,
   type EstadoReqAdmin,
   type OpcionesReqAdmin,
   type RequisicionAdminDetalle,
   type RequisicionAdminFila,
+  type SaldoReqAdmin,
   type TipoCuadroReqAdmin,
   type TipoFormReqAdmin,
   etiquetaCuadroPa,
@@ -36,6 +38,7 @@ import {
   infoRevisionPagosAdmin,
   listarMisRequisicionesAdmin,
   listarRequisicionesAdminPorRevisar,
+  listarSaldosReqAdmin,
   revisarRequisicionAdmin,
   type InfoRevisionPagosAdmin,
   obtenerBorradorPagoAdmin,
@@ -66,14 +69,18 @@ const edicionDesdeDetalle = (d: RequisicionAdminDetalle): EdicionReqAdmin => ({
   codigos: d.codigos,
   rechazada: d.estado === "rechazada" || d.estado === "devuelta",
   items: d.items.map(itemFormDesdeDetalle),
+  saldoDe: d.saldoDe?.codigo ?? null,
 })
 
 export function RequisicionesAdminPagina({
   verInicial,
   cajaMenorInicial = null,
+  saldosInicial = false,
 }: {
   verInicial: string | null
   cajaMenorInicial?: string | null
+  // ?saldos=1 (Mis pendientes): abre "Mis pagos administrativos", donde están los saldos.
+  saldosInicial?: boolean
 }) {
   const [tipo, setTipo] = useState<TipoPagoAdmin>(cajaMenorInicial ? "caja_menor" : "cuadro")
   // ?ver=<id> se abre una sola vez (en la pestaña del cuadro; la base da el detalle de cualquier tipo).
@@ -115,6 +122,7 @@ export function RequisicionesAdminPagina({
             key={tipo}
             tipo={tipo}
             verInicial={tipo === "cuadro" ? ver : null}
+            saldosInicial={saldosInicial}
             edicionInicial={edicionPendiente}
             onEditarEnOtroTipo={(t, e) => {
               setVer(null)
@@ -131,16 +139,18 @@ export function RequisicionesAdminPagina({
 function CuadroDePagos({
   tipo,
   verInicial,
+  saldosInicial,
   edicionInicial,
   onEditarEnOtroTipo,
 }: {
   tipo: TipoFormReqAdmin
   verInicial: string | null
+  saldosInicial: boolean
   edicionInicial: EdicionReqAdmin | null
   onEditarEnOtroTipo: (tipo: TipoFormReqAdmin, edicion: EdicionReqAdmin) => void
 }) {
   const nomina = tipo === "nomina"
-  const [pestana, setPestana] = useState<Pestana>(verInicial ? "mias" : "nueva")
+  const [pestana, setPestana] = useState<Pestana>(verInicial || (saldosInicial && !nomina && !edicionInicial) ? "mias" : "nueva")
   const [opciones, setOpciones] = useState<OpcionesReqAdmin | null>(null)
   const [errorOpciones, setErrorOpciones] = useState<string | null>(null)
   const [edicion, setEdicion] = useState<EdicionReqAdmin | null>(edicionInicial)
@@ -179,6 +189,27 @@ function CuadroDePagos({
     }
   }, [tipo])
 
+  // Saldos de anticipos (20270101009200), solo en el cuadro de pagos: los míos y los de
+  // los cuadros que revisé. Se recargan al enviar, cancelar o marcar algo.
+  const [saldos, setSaldos] = useState<SaldoReqAdmin[]>([])
+  const [errorSaldos, setErrorSaldos] = useState<string | null>(null)
+  const [versionSaldos, setVersionSaldos] = useState(0)
+  useEffect(() => {
+    if (nomina) return
+    let vigente = true
+    listarSaldosReqAdmin()
+      .then((l: SaldoReqAdmin[]) => {
+        if (!vigente) return
+        setSaldos(l)
+        setErrorSaldos(null)
+      })
+      .catch((e) => vigente && setErrorSaldos(e instanceof Error ? e.message : "No se pudieron cargar los saldos de anticipos."))
+    return () => {
+      vigente = false
+    }
+  }, [nomina, version, versionSaldos])
+  const porMarcar = saldos.filter((s) => s.porMarcar).length
+
   function editar(d: RequisicionAdminDetalle) {
     // Una nómina se corrige con el formulario de nómina (y un cuadro, con el del cuadro).
     if ((d.tipo === "nomina" || d.tipo === "cuadro") && d.tipo !== tipo) {
@@ -208,7 +239,7 @@ function CuadroDePagos({
                 ? `Corregir ${etiquetaCuadroPa(edicion)}`
                 : `${nomina ? "Realizar nómina" : "Realizar pago administrativo"}${borrador ? " (borrador)" : ""}`,
             },
-            { valor: "mias", etiqueta: nomina ? "Mis nóminas" : "Mis pagos administrativos" },
+            { valor: "mias", etiqueta: nomina ? "Mis nóminas" : `Mis pagos administrativos${porMarcar > 0 ? ` (${porMarcar} por marcar)` : ""}` },
             ...(revision.reviso ? [{ valor: "revisar", etiqueta: "Por revisar" }] : []),
           ] as { valor: Pestana; etiqueta: string }[]
         ).map((p) => (
@@ -249,7 +280,21 @@ function CuadroDePagos({
         ) : pestana === "revisar" ? (
           <PorRevisarPagosAdmin key={version} tipo={tipo} onEditar={editar} />
         ) : (
-          <MisRequisicionesAdmin key={version} tipo={tipo} verId={verId} onCerrarVer={() => setVerId(null)} onVer={setVerId} onEditar={editar} />
+          <div className="flex min-h-full flex-col gap-4">
+            {errorSaldos && <p className="text-sm text-destructive">{errorSaldos}</p>}
+            <SaldosPagosAdmin saldos={saldos} onVer={setVerId} onCambio={() => setVersion((v) => v + 1)} />
+            <div className="min-h-0 flex-1">
+              <MisRequisicionesAdmin
+                key={version}
+                tipo={tipo}
+                verId={verId}
+                onCerrarVer={() => setVerId(null)}
+                onVer={setVerId}
+                onEditar={editar}
+                onCambio={() => setVersionSaldos((v) => v + 1)}
+              />
+            </div>
+          </div>
         )}
       </div>
     </div>
@@ -262,12 +307,15 @@ function MisRequisicionesAdmin({
   onVer,
   onCerrarVer,
   onEditar,
+  onCambio,
 }: {
   tipo: TipoFormReqAdmin
   verId: string | null
   onVer: (id: string) => void
   onCerrarVer: () => void
   onEditar: (d: RequisicionAdminDetalle) => void
+  // Se canceló o revisó uno: puede devolver un saldo a pendientes.
+  onCambio: () => void
 }) {
   const [filas, setFilas] = useState<RequisicionAdminFila[] | null>(null)
   const [cargando, setCargando] = useState(false)
@@ -313,7 +361,7 @@ function MisRequisicionesAdmin({
     { clave: "numero", titulo: "Código", ancho: 190, fija: true, texto: (r) => etiquetaCuadroPa(r), claseCelda: "tabular-nums" },
     ...(nomina
       ? []
-      : [{ clave: "tipo", titulo: "Tipo", ancho: 140, texto: (r: RequisicionAdminFila) => ETIQUETA_TIPO_CUADRO_REQ_ADMIN[r.tipo] }]),
+      : [{ clave: "tipo", titulo: "Tipo", ancho: 180, texto: (r: RequisicionAdminFila) => etiquetaTipoFila(r) }]),
     { clave: "metodo", titulo: "Método", ancho: 120, texto: (r) => ETIQUETA_METODO_REQ_ADMIN[r.metodo] },
     { clave: "empresas", titulo: "Grupo empresarial", ancho: 240, flexible: true, texto: (r) => r.empresas ?? "" },
     { clave: "items", titulo: "Ítems", ancho: 70, alinear: "center", texto: (r) => String(r.nItems) },
@@ -421,6 +469,7 @@ function MisRequisicionesAdmin({
           onEditar={onEditar}
           onCancelada={() => {
             onCerrarVer()
+            onCambio()
             if (filas !== null) cargar()
           }}
         />
@@ -483,7 +532,7 @@ function VerRequisicionAdmin({
     setProcesando(true)
     setErrorAccion(null)
     try {
-      await cancelarRequisicionAdmin(id, motivo.trim())
+      valorDe(await cancelarRequisicionAdmin(id, motivo.trim()))
       onCancelada()
     } catch (e) {
       setErrorAccion(e instanceof Error ? e.message : "No se pudo cancelar.")
@@ -615,6 +664,7 @@ function PorRevisarPagosAdmin({ tipo, onEditar }: { tipo: TipoFormReqAdmin; onEd
   const columnas: ColumnaExcel<RequisicionAdminFila>[] = [
     { clave: "numero", titulo: "Código", ancho: 190, fija: true, texto: (r) => etiquetaCuadroPa(r), claseCelda: "tabular-nums" },
     { clave: "solicita", titulo: "Solicita", ancho: 180, texto: (r) => r.creadoPorNombre ?? "" },
+    ...(nomina ? [] : [{ clave: "tipo", titulo: "Tipo", ancho: 180, texto: (r: RequisicionAdminFila) => etiquetaTipoFila(r) }]),
     { clave: "empresas", titulo: "Grupo empresarial", ancho: 240, flexible: true, texto: (r) => r.empresas ?? "" },
     { clave: "items", titulo: "Ítems", ancho: 70, alinear: "center", texto: (r) => String(r.nItems) },
     { clave: "total", titulo: "Total", ancho: 150, alinear: "right", claseCelda: "tabular-nums", texto: (r) => formatoMoneda(r.valorTotal) },
@@ -657,7 +707,7 @@ function PorRevisarPagosAdmin({ tipo, onEditar }: { tipo: TipoFormReqAdmin; onEd
             titulo: (r) => `${nomina ? "Nómina" : "Pago administrativo"} ${etiquetaCuadroPa(r)}`,
             subtitulo: (r) => r.creadoPorNombre ?? "",
             esquina: (r) => <span className="text-sm font-medium tabular-nums">{formatoMoneda(r.valorTotal)}</span>,
-            campos: ["empresas", "items", "enviada", "acciones"],
+            campos: nomina ? ["empresas", "items", "enviada", "acciones"] : ["tipo", "empresas", "items", "enviada", "acciones"],
           }}
         />
       ) : null}
