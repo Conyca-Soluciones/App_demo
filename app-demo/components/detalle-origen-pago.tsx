@@ -177,6 +177,7 @@ function DetalleRequisicionAdmin({
         { etiqueta: "Titular de la cuenta", valor: `${req.titularNombre} · ${req.titularDocumento}` },
         { etiqueta: "Cuenta", valor: req.cuentaTexto ?? "" },
         { etiqueta: "Valor", valor: formatoMoneda(req.valor) },
+        ...(req.anticipo ? [{ etiqueta: "Anticipo", valor: req.anticipo, ancho: "completo" as const }] : []),
         { etiqueta: "Método", valor: req.metodo === "pse" ? "PSE" : "Transferencia" },
         { etiqueta: "Estado del cuadro de pagos", valor: ETIQUETA_ESTADO_REQ[req.estado] ?? req.estado },
         { etiqueta: "Solicitada por", valor: req.creadoPorNombre ?? "" },

@@ -78,6 +78,9 @@ const EVENTOS_REQUISICION_ADMIN: Record<string, { etiqueta: string; tono: "ok" |
   aprobada: { etiqueta: "Aprobada por A&F", tono: "ok" },
   rechazada: { etiqueta: "Rechazada por A&F", tono: "malo" },
   cancelada: { etiqueta: "Cuadro de pagos cancelado", tono: "malo" },
+  // Anticipos (20270101009200).
+  saldo_solicitado: { etiqueta: "Saldo del anticipo listo para pagar", tono: "neutro" },
+  saldo_cerrado: { etiqueta: "El saldo del anticipo no se va a pagar", tono: "aviso" },
 }
 
 const EVENTOS_CONTRATO: Record<string, { etiqueta: string; tono: "ok" | "malo" | "aviso" | "neutro" }> = {
@@ -585,6 +588,12 @@ export function detalleEvento(e: EventoHistorial, tipo: TipoHistorial): string[]
     return lineas
   }
   if (tipo === "requisicion_admin") {
+    if (e.evento === "saldo_solicitado" || e.evento === "saldo_cerrado")
+      return [
+        `${d.codigo ?? ""} · saldo ${pesosTexto(d.valor)}${d.saldo ? ` · ${d.saldo}` : ""}${d.automatico ? " · la app lo pidió por la fecha" : ""}`,
+      ]
+    if (d.saldo_de)
+      return [`Saldo del anticipo ${d.saldo_de} · ${pesosTexto(d.valor)}${d.automatico ? " · la app lo pidió por la fecha" : ""}`]
     if (d.items != null && d.valor != null)
       return [`${d.items} ${d.items === 1 ? "ítem" : "ítems"} · ${pesosTexto(d.valor)}${d.metodo === "pse" ? " · PSE" : ""}`]
     if (e.evento === "aprobada" && d.pagos != null) return [`${d.pagos} ${d.pagos === 1 ? "pago" : "pagos"} al consolidado`]

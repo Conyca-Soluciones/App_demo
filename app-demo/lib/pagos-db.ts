@@ -4,7 +4,7 @@
 import { ETIQUETA_TIPO_CUENTA, documentoFormateado } from "@/lib/terceros"
 import { textoTipoPagoOC } from "@/lib/tipo-pago-oc"
 import { numeroActa } from "@/lib/actas"
-import { rangosSemanasIso, semanaIso, type FiltroCreacion, type Pago } from "@/lib/pagos"
+import { rangosSemanasIso, semanaIso, textoAnticipoPa, type FiltroCreacion, type Pago } from "@/lib/pagos"
 
 // Los embeds usan el nombre real de cada llave foránea cuando hay más de una
 // hacia la misma tabla (perfiles; terceros: el que factura y el titular de la
@@ -21,7 +21,7 @@ export const CAMPOS_PAGO = `
   orden:ordenes_compra(numero, codigo, tipo_pago, fecha_pago_credito, pago_inmediato, metodo_pago, pago_observaciones, pse_titular_nombre, pse_titular_tipo_documento, pse_titular_documento),
   acta:actas(numero, valor_bruto, contrato:contratos(numero_contrato, metodo_pago, pago_observaciones, pse_titular_nombre)),
   req:requisiciones_admin!pagos_requisicion_admin_id_fkey(numero, metodo),
-  req_item:requisicion_admin_items!pagos_requisicion_admin_item_id_fkey(metodo, codigo, titular_nombre, titular_tipo_documento, titular_documento),
+  req_item:requisicion_admin_items!pagos_requisicion_admin_item_id_fkey(metodo, codigo, anticipo_porcentaje, titular_nombre, titular_tipo_documento, titular_documento),
   proyecto:proyectos(codigo, nombre),
   empresa:empresas(razon_social),
   tercero:terceros!pagos_tercero_id_fkey(razon_social, tipo_documento, numero_documento, dv, rut_nombre),
@@ -125,6 +125,9 @@ export function mapPago(f: any): Pago {
               proyecto: d.proyecto ?? null,
               valor: Number(d.valor ?? 0),
               metodo: d.metodo ?? null,
+              tipo: d.tipo === "anticipo" || d.tipo === "saldo" ? d.tipo : "unico",
+              anticipoPorcentaje: num(d.anticipo_porcentaje),
+              valorDocumento: num(d.valor_documento),
             })),
           }
         : null,
@@ -140,7 +143,7 @@ export function mapPago(f: any): Pago {
           : f.fuente === "requisicion_admin"
             ? // El código del pago (PA-001-0001, 20270101000200); los de antes, el número del cuadro.
               f.req_item?.codigo
-              ? `${f.req_item.codigo}${reqPse ? " · PSE" : ""}`
+              ? [f.req_item.codigo, textoAnticipoPa(f.tipo, f.req_item.anticipo_porcentaje), reqPse ? "PSE" : null].filter(Boolean).join(" · ")
               : `Pago admin.${f.req?.numero != null ? ` N° ${f.req.numero}` : ""}${reqPse ? " · PSE" : ""}`
             : f.fuente === "sinco"
               ? `SINCO${f.sinco?.cuadro?.numero != null ? ` N° ${f.sinco.cuadro.numero}` : ""}${f.sinco?.item != null ? ` · ítem ${f.sinco.item}` : ""}`

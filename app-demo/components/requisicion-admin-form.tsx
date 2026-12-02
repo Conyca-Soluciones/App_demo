@@ -20,7 +20,8 @@ import {
   itemVacio,
   itemVacioNomina,
   metodoDelCuadro,
-  totalItem,
+  anticipoItem,
+  aPagarItem,
   totalItems,
   rutasSoportesItems,
   validarRequisicionAdmin,
@@ -49,6 +50,14 @@ export type EdicionReqAdmin = {
   codigos: string[] // PA-001-0001 de cada pago
   rechazada: boolean
   items: ItemFormReqAdmin[]
+  // Es el saldo de un anticipo (20270101009200): un solo ítem, sin otro anticipo.
+  saldoDe?: string | null
+}
+
+// Anticipo del ítem como lo muestran las columnas (null = no lleva o le falta algo).
+function anticipoFormulario(it: ItemFormReqAdmin) {
+  const a = anticipoItem(it)
+  return a ? { ...a, saldoModo: it.saldoModo, saldoFecha: it.saldoFecha || null } : null
 }
 
 // Formulario de un cuadro de pagos administrativos (formato GF-F-018): ítems
@@ -123,6 +132,8 @@ export function RequisicionAdminForm({
   const proyectoPorId = useMemo(() => new Map(opciones.proyectos.map((p) => [p.id, p.codigo ?? p.nombre])), [opciones])
 
   const total = totalItems(items)
+  const saldosDespues = items.reduce((suma, it) => suma + (anticipoItem(it)?.saldo ?? 0), 0)
+  const saldoDe = edicion?.saldoDe ?? null
   const lleno = items.length >= MAX_ITEMS_REQ_ADMIN
   const errores = validarRequisicionAdmin(items, tipo)
   const erroresPorIndice = new Map(errores.filter((e) => e.indice >= 0).map((e) => [e.indice, e.mensaje]))
@@ -264,10 +275,10 @@ export function RequisicionAdminForm({
     try {
       const listos = await itemsConSoportes(subidas)
       if (edicion) {
-        await modificarRequisicionAdmin(edicion.id, listos, tipo)
+        valorDe(await modificarRequisicionAdmin(edicion.id, listos, tipo))
         onEnviada(edicion.id)
       } else {
-        const id = await (nomina ? crearNominaAdmin(listos) : crearRequisicionAdmin(listos))
+        const id = valorDe(await (nomina ? crearNominaAdmin(listos) : crearRequisicionAdmin(listos)))
         // Ya se envió: el borrador sobra. Si no se puede borrar, se avisa en la
         // consola y el envío sigue siendo válido.
         if (guardado) {
@@ -311,10 +322,11 @@ export function RequisicionAdminForm({
             proyecto: proyectoPorId.get(it.proyectoId) ?? "",
             valor: valorItem(it),
             descuentos: descuentosItem(it),
+            anticipo: anticipoFormulario(it),
             observaciones: it.observaciones || null,
             soporte: it.archivoSoporte ? { nombre: it.archivoSoporte.name } : it.soporte ? { nombre: it.soporte.nombre } : null,
           }
-        }, { nomina }),
+        }, { nomina, conAnticipo: items.some((it) => it.conAnticipo) }),
         {
           clave: "acciones",
           titulo: "Acciones",
@@ -326,16 +338,18 @@ export function RequisicionAdminForm({
               <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Editar ítem" aria-label="Editar ítem" onClick={() => setEditando({ indice, item: it })}>
                 <Pencil className="size-4" />
               </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-8 w-8 p-0 text-destructive"
-                title="Quitar ítem"
-                aria-label="Quitar ítem"
-                onClick={() => setItems((lista) => lista.filter((_, i) => i !== indice))}
-              >
-                <Trash2 className="size-4" />
-              </Button>
+              {!saldoDe && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 w-8 p-0 text-destructive"
+                  title="Quitar ítem"
+                  aria-label="Quitar ítem"
+                  onClick={() => setItems((lista) => lista.filter((_, i) => i !== indice))}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              )}
               {erroresPorIndice.has(indice) && (
                 <span className="text-xs text-destructive" title={erroresPorIndice.get(indice)}>
                   Incompleto
@@ -362,6 +376,13 @@ export function RequisicionAdminForm({
         </div>
       )}
 
+      {saldoDe && (
+        <p className="rounded-md border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900">
+          Es el saldo del anticipo {saldoDe}: va con el mismo proyecto y grupo empresarial, descuenta el anticipo y no puede pasar de lo acordado.
+        </p>
+      )}
+
+      {!saldoDe && (
       <section className="flex flex-wrap items-end gap-3 rounded-lg border bg-muted/20 p-3">
         <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
           <Checkbox
@@ -396,6 +417,7 @@ export function RequisicionAdminForm({
             : "Escoge el proyecto en cada ítem. El grupo empresarial se llena con el del proyecto y se puede cambiar."}
         </p>
       </section>
+      )}
 
       <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -405,7 +427,7 @@ export function RequisicionAdminForm({
                 ({items.length} de {MAX_ITEMS_REQ_ADMIN})
               </span>
             </p>
-            {!nomina && (
+            {!nomina && !saldoDe && (
               <Button size="sm" variant="outline" onClick={() => setVerExcel((v) => !v)}>
                 <FileSpreadsheet className="size-4" /> {verExcel ? "Ocultar Excel" : "Subir Excel de pagos PSE"}
               </Button>
@@ -463,8 +485,8 @@ export function RequisicionAdminForm({
               tarjeta={{
                 titulo: (f) => `${f.indice + 1}. ${f.item.facturaNombre || (nomina ? "Sin persona que factura" : "Sin empresa que factura")}`,
                 subtitulo: (f) => f.item.concepto,
-                esquina: (f) => <span className="text-sm font-medium tabular-nums">{formatoMoneda(totalItem(f.item) ?? 0)}</span>,
-                campos: ["metodo", "empresa", "titular", "banco", "numeroCuenta", "proyecto", "acciones"],
+                esquina: (f) => <span className="text-sm font-medium tabular-nums">{formatoMoneda(aPagarItem(f.item) ?? 0)}</span>,
+                campos: ["metodo", "empresa", "titular", "banco", "numeroCuenta", "proyecto", "anticipo", "saldo", "acciones"],
               }}
             />
           ) : (
@@ -474,11 +496,16 @@ export function RequisicionAdminForm({
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <Button variant="outline" onClick={() => setEditando({ indice: -1, item: itemNuevo() })} disabled={lleno}>
-              <Plus className="size-4" /> Agregar ítem
-            </Button>
+            {saldoDe ? (
+              <span />
+            ) : (
+              <Button variant="outline" onClick={() => setEditando({ indice: -1, item: itemNuevo() })} disabled={lleno}>
+                <Plus className="size-4" /> Agregar ítem
+              </Button>
+            )}
             <p className="text-sm">
-              Total: <span className="text-base font-semibold tabular-nums">{formatoMoneda(total)}</span>
+              {saldosDespues > 0 && <span className="mr-3 text-muted-foreground">Saldos para después: {formatoMoneda(saldosDespues)}</span>}
+              {saldosDespues > 0 ? "Se paga ahora" : "Total"}: <span className="text-base font-semibold tabular-nums">{formatoMoneda(total)}</span>
             </p>
           </div>
           {lleno && (
@@ -537,6 +564,7 @@ export function RequisicionAdminForm({
           onGuardar={guardarItem}
           onCerrar={() => setEditando(null)}
           tipo={tipo}
+          esSaldo={saldoDe != null}
         />
       )}
 
@@ -566,6 +594,7 @@ export function RequisicionAdminForm({
             <DialogDescription>
               {items.length > 0 ? ETIQUETA_METODO_REQ_ADMIN[metodoDelCuadro(items)] : ""} · {items.length} {items.length === 1 ? "ítem" : "ítems"} ·{" "}
               {formatoMoneda(total)}.{" "}
+              {saldosDespues > 0 && `Son anticipos: quedan ${formatoMoneda(saldosDespues)} de saldo para después. `}
               {revisor
                 ? `Primero lo revisa ${revisor}: lo pasa a Aprobación de pagos (Gerencia) o te lo devuelve para corregir.`
                 : "Pasa a Aprobación de pagos (Gerencia), que lo aprueba o rechaza completo."}

@@ -806,5 +806,14 @@ select * from (
          exists (select 1 from information_schema.tables where table_name = 'contrato_anexos')
          and exists (select 1 from pg_proc where proname = 'tercero_de_contratista')
          and exists (select 1 from pg_proc where proname = '_drive_destino' and prosrc like '%contrato_anexos%')
+  union all
+  select '20270101009100_control_detalle_del_gasto',
+         exists (select 1 from pg_proc where proname = 'detalle_gasto_control')
+         and exists (select 1 from pg_proc where proname = 'control_proyecto' and prosrc like '%administrativo_caja_menor%')
+  union all
+  select '20270101009200_anticipos_pagos_administrativos',
+         exists (select 1 from information_schema.columns where table_name = 'requisicion_admin_items' and column_name = 'anticipo_valor')
+         and exists (select 1 from pg_proc where proname = 'solicitar_saldo_req_admin')
+         and exists (select 1 from pg_proc where proname = '_pendientes_de' and prosrc like '%saldo_req_admin%')
 ) t
 order by 1;

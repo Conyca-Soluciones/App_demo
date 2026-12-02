@@ -13,14 +13,18 @@ import {
   buscarInsumosPrecios,
   comparacionPrecio,
   gastoAdministrativo,
+  gastoPorGrupo,
+  GRUPOS_GASTO,
   indexarPrecios,
-  partesBarraPlata,
   porcentaje,
   totalesControl,
   type ControlProyecto,
+  type DetalleGasto,
+  type GrupoGasto,
+  type LineaGasto,
   type PrecioProveedor,
 } from "@/lib/control-proyecto"
-import { obtenerControlProyecto } from "@/app/(app)/admin/visualizacion/actions"
+import { obtenerControlProyecto, obtenerDetalleGasto } from "@/app/(app)/admin/visualizacion/actions"
 
 // ---------------------------------------------------------------------------
 // Control del proyecto: a dónde va la plata del proyecto actual (el de la
@@ -36,13 +40,18 @@ function pesosCortos(v: number) {
   if (Math.abs(v) < 1_000_000) return pesos.format(v)
   return `$${new Intl.NumberFormat("es-CO", { maximumFractionDigits: Math.abs(v) < 10_000_000 ? 1 : 0 }).format(v / 1_000_000)} M`
 }
-const pct = (v: number) => `${Math.round(v)} %`
+// Con un decimal por debajo de 10 % (al empezar la obra todo saldría "0 %").
+const pct = (v: number) => (v > 0 && v < 0.1 ? "< 0,1 %" : `${new Intl.NumberFormat("es-CO", { maximumFractionDigits: v < 10 ? 1 : 0 }).format(v)} %`)
 const fecha = (iso: string) => formatearFechaSinHora(iso)
 
-const COLOR = {
-  compras: "bg-sky-500",
+const COLOR: Record<GrupoGasto, string> = {
+  presupuesto: "bg-sky-500",
+  extraordinarias: "bg-orange-500",
   actas: "bg-emerald-500",
-  administrativo: "bg-violet-500",
+  administrativas: "bg-violet-500",
+  pagos: "bg-rose-500",
+  caja_menor: "bg-yellow-500",
+  nomina: "bg-slate-500",
 }
 
 type Pestana = "capitulos" | "proveedores" | "contratos"
@@ -70,7 +79,7 @@ export function ControlProyectoView() {
 
   return (
     <>
-      <EncabezadoPagina titulo="Control del proyecto" subtitulo="Distribución: presupuesto, compras y actas aprobadas, y avance." />
+      <EncabezadoPagina titulo="Control del proyecto" subtitulo="En qué se ha gastado lo aprobado, contra el presupuesto, y el avance." />
       <main className="mx-auto w-full max-w-5xl space-y-5 p-4 sm:p-6">
         {!proyecto ? (
           <SinProyecto />
@@ -87,7 +96,7 @@ export function ControlProyectoView() {
         ) : (
           // key: al cambiar de proyecto se limpian búsqueda y desplegados.
           <div key={proyecto.id} className="space-y-5">
-            <Resumen datos={datos} />
+            <Resumen datos={datos} proyectoId={proyecto.id} />
             <div className="flex gap-1 overflow-x-auto border-b" role="tablist" aria-label="Detalle">
               {(
                 [
@@ -110,7 +119,7 @@ export function ControlProyectoView() {
                 </button>
               ))}
             </div>
-            {pestana === "capitulos" && <Capitulos datos={datos} />}
+            {pestana === "capitulos" && <Capitulos datos={datos} proyectoId={proyecto.id} />}
             {pestana === "proveedores" && <Proveedores datos={datos} />}
             {pestana === "contratos" && <Contratos datos={datos} />}
           </div>
@@ -132,18 +141,8 @@ function Tarjeta({ etiqueta, valor, detalle, aviso }: { etiqueta: string; valor:
   )
 }
 
-function Leyenda({ color, texto }: { color: string; texto: string }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <span className={`size-2.5 shrink-0 rounded-sm ${color}`} />
-      {texto}
-    </span>
-  )
-}
-
-function Resumen({ datos }: { datos: ControlProyecto }) {
+function Resumen({ datos, proyectoId }: { datos: ControlProyecto; proyectoId: string }) {
   const t = totalesControl(datos)
-  const barra = partesBarraPlata(datos)
   const [verSobre, setVerSobre] = useState(false)
 
   return (
@@ -182,7 +181,7 @@ function Resumen({ datos }: { datos: ControlProyecto }) {
         <Tarjeta
           etiqueta="Gastado (aprobado)"
           valor={pesosCortos(t.gastado)}
-          detalle={`${pct(t.pctGastado)} del presupuesto`}
+          detalle={`${pct(t.pctGastado)} del presupuesto · ${t.pctGastado > 100 ? "ya lo supera" : `quedan ${pesosCortos(t.disponible)}`}`}
           aviso={t.pctGastado > 100}
         />
         <Tarjeta
@@ -201,34 +200,152 @@ function Resumen({ datos }: { datos: ControlProyecto }) {
         />
       </div>
 
-      <div className="space-y-2">
-        <h2 className="text-sm font-medium">Distribución</h2>
-        <div className="flex h-4 overflow-hidden rounded bg-muted" aria-hidden="true">
-          <div className={COLOR.compras} style={{ width: `${barra.compras}%` }} />
-          <div className={COLOR.actas} style={{ width: `${barra.actas}%` }} />
-          <div className={COLOR.administrativo} style={{ width: `${barra.administrativo}%` }} />
-        </div>
-        <div className="grid grid-cols-1 gap-x-4 gap-y-1 text-xs text-muted-foreground sm:grid-cols-4">
-          <Leyenda color={COLOR.compras} texto={`Compras ${pesosCortos(datos.compras)}`} />
-          <Leyenda color={COLOR.actas} texto={`Actas (bruto) ${pesosCortos(datos.actas)}`} />
-          <Leyenda color={COLOR.administrativo} texto={`Administrativo ${pesosCortos(gastoAdministrativo(datos))}`} />
-          <Leyenda color="bg-muted-foreground/20" texto={`Disponible ${pesosCortos(t.disponible)}`} />
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Compras = órdenes de compra aprobadas (con IVA){datos.excedentes > 0 && `; de eso, ${pesosCortos(datos.excedentes)} son excedentes de compras`}.
-          Actas = valor bruto de las actas aprobadas, antes de descuentos (anticipo, retención en garantía, retenciones); en A&F el pago es el neto. Administrativo = requisiciones administrativas compradas ({pesosCortos(datos.administrativoCompras)}) y pagos administrativos aprobados ({pesosCortos(datos.administrativoPagos)}) del proyecto; no van contra un capítulo. Disponible = presupuesto − todo lo anterior (las requisiciones sin orden de compra no se descuentan).
-          {datos.presupuestoManoObra > 0 && ` Contratado: ${pct(t.pctContratadoMo)} del presupuesto de mano de obra.`}
-          {barra.sobrepasa && " Lo gastado ya supera el presupuesto."}
-        </p>
-      </div>
+      <EnQueSeHaGastado datos={datos} proyectoId={proyectoId} />
     </section>
+  )
+}
+
+// ---------------------------------------------------------------- en qué se ha gastado
+
+// Detalles ya pedidos, por clave (grupo o capítulo): abrir otra vez no consulta.
+type EstadoDetalle = { datos: DetalleGasto | null; error: string | null }
+
+function useDetalleGasto(proyectoId: string) {
+  const [abierto, setAbierto] = useState<string | null>(null)
+  const [detalles, setDetalles] = useState<Record<string, EstadoDetalle>>({})
+
+  function alternar(clave: string, grupo: GrupoGasto | "capitulo", capituloId: string | null = null) {
+    if (abierto === clave) return setAbierto(null)
+    setAbierto(clave)
+    if (detalles[clave]?.datos) return
+    const guardar = (e: EstadoDetalle) => setDetalles((d) => ({ ...d, [clave]: e }))
+    guardar({ datos: null, error: null })
+    obtenerDetalleGasto(proyectoId, grupo, capituloId)
+      .then((datos: DetalleGasto) => guardar({ datos, error: null }))
+      .catch(() => guardar({ datos: null, error: "No se pudo cargar el detalle. Ciérralo y ábrelo otra vez." }))
+  }
+
+  return { abierto, detalles, alternar }
+}
+
+function EnQueSeHaGastado({ datos, proyectoId }: { datos: ControlProyecto; proyectoId: string }) {
+  const grupos = useMemo(() => gastoPorGrupo(datos), [datos])
+  const { abierto, detalles, alternar } = useDetalleGasto(proyectoId)
+
+  return (
+    <div className="space-y-2">
+      <h2 className="text-sm font-medium">En qué se ha gastado</h2>
+      {grupos.length === 0 ? (
+        <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Todavía no hay gasto aprobado.</p>
+      ) : (
+        <>
+          <div className="flex h-4 gap-px overflow-hidden rounded bg-muted" aria-hidden="true">
+            {grupos.map((g) => (
+              <div key={g.grupo} className={COLOR[g.grupo]} style={{ width: `${g.pct}%` }} />
+            ))}
+          </div>
+          <ul className="divide-y rounded-lg border">
+            {grupos.map((g) => (
+              <li key={g.grupo}>
+                <button
+                  type="button"
+                  onClick={() => alternar(g.grupo, g.grupo)}
+                  aria-expanded={abierto === g.grupo}
+                  className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-muted/40"
+                >
+                  <span className={`size-2.5 shrink-0 rounded-sm ${COLOR[g.grupo]}`} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium">{GRUPOS_GASTO[g.grupo].etiqueta}</span>
+                    <span className="block text-xs text-muted-foreground">{GRUPOS_GASTO[g.grupo].ayuda}</span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block text-sm font-medium tabular-nums">{pesosCortos(g.valor)}</span>
+                    <span className="block text-xs text-muted-foreground tabular-nums">{pct(g.pct)}</span>
+                  </span>
+                  {abierto === g.grupo ? <ChevronUp className="size-4 shrink-0" /> : <ChevronDown className="size-4 shrink-0" />}
+                </button>
+                {abierto === g.grupo && <Detalle estado={detalles[g.grupo]} />}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Solo lo aprobado, con IVA; las requisiciones sin orden de compra no se descuentan.
+        {datos.excedentes > 0 && ` De las compras, ${pesosCortos(datos.excedentes)} son excedentes (se compró más de lo pedido por el redondeo).`}
+        {datos.presupuestoManoObra > 0 && ` Contratado: ${pct(totalesControl(datos).pctContratadoMo)} del presupuesto de mano de obra.`}
+      </p>
+    </div>
+  )
+}
+
+const PRIMERAS_LINEAS = 10
+
+function Detalle({ estado, conGrupo = false }: { estado: EstadoDetalle | undefined; conGrupo?: boolean }) {
+  const [verTodas, setVerTodas] = useState(false)
+  if (estado?.error) return <p className="border-t bg-muted/20 px-3 py-2 text-sm text-destructive">{estado.error}</p>
+  if (!estado?.datos)
+    return (
+      <p className="flex items-center border-t bg-muted/20 px-3 py-3 text-sm text-muted-foreground">
+        <Loader2 className="mr-2 size-4 animate-spin" /> Cargando el detalle...
+      </p>
+    )
+  const { lineas, n } = estado.datos
+  const visibles = verTodas ? lineas : lineas.slice(0, PRIMERAS_LINEAS)
+  return (
+    <div className="border-t bg-muted/20 px-3">
+      <ul className="divide-y">
+        {visibles.map((l) => (
+          <LineaDelDetalle key={l.id} l={l} conGrupo={conGrupo} />
+        ))}
+      </ul>
+      {lineas.length === 0 && <p className="py-3 text-sm text-muted-foreground">Sin gastos para mostrar.</p>}
+      {lineas.length > PRIMERAS_LINEAS && (
+        <button type="button" onClick={() => setVerTodas((v) => !v)} className="w-full border-t py-2 text-left text-sm text-primary hover:underline">
+          {verTodas ? "Ver menos" : `Ver los ${lineas.length - PRIMERAS_LINEAS} restantes`}
+        </button>
+      )}
+      {verTodas && n > lineas.length && (
+        <p className="border-t py-2 text-xs text-muted-foreground">
+          Se muestran los {lineas.length} más altos de {numero.format(n)}.
+        </p>
+      )}
+    </div>
+  )
+}
+
+function LineaDelDetalle({ l, conGrupo }: { l: LineaGasto; conGrupo: boolean }) {
+  const datos = [
+    l.quien,
+    l.cantidad !== null && `${numero.format(l.cantidad)}${l.um ? ` ${l.um}` : ""}`,
+    l.documento,
+    l.fecha && fecha(l.fecha),
+  ].filter(Boolean)
+  return (
+    <li className="flex items-start justify-between gap-3 py-2">
+      <div className="min-w-0">
+        <p className="text-sm break-words">
+          {l.titulo}
+          {conGrupo && l.grupo === "extraordinarias" && (
+            <span className="ml-1.5 rounded bg-orange-100 px-1.5 py-0.5 text-xs font-medium text-orange-800">Extraordinaria</span>
+          )}
+        </p>
+        <p className="text-xs break-words text-muted-foreground">{datos.join(" · ")}</p>
+        {l.item && <p className="text-xs break-words text-muted-foreground">Ítem {l.item}</p>}
+        {l.nota && <p className="line-clamp-2 text-xs break-words text-muted-foreground italic" title={l.nota}>{l.nota}</p>}
+      </div>
+      <span className="shrink-0 text-sm tabular-nums">{pesos.format(l.valor)}</span>
+    </li>
   )
 }
 
 // ---------------------------------------------------------------- capítulos
 
-function Capitulos({ datos }: { datos: ControlProyecto }) {
+const SIN_ITEM = "sin-item"
+
+function Capitulos({ datos, proyectoId }: { datos: ControlProyecto; proyectoId: string }) {
   const capitulos = useMemo(() => [...datos.capitulos].sort((a, b) => b.compras + b.actas - (a.compras + a.actas) || a.codigo.localeCompare(b.codigo, "es", { numeric: true })), [datos.capitulos])
+  const { abierto, detalles, alternar } = useDetalleGasto(proyectoId)
   return (
     <section className="space-y-1">
       <ul className="divide-y rounded-lg border">
@@ -236,34 +353,73 @@ function Capitulos({ datos }: { datos: ControlProyecto }) {
           const gastado = c.compras + c.actas
           const p = porcentaje(gastado, c.presupuesto)
           const pasado = gastado > c.presupuesto && gastado > 0
-          return (
-            <li key={c.id} className="px-3 py-2.5">
-              <div className="flex items-baseline justify-between gap-3 text-sm">
+          const ancho = (v: number) => ({ width: `${Math.min(porcentaje(v, Math.max(c.presupuesto, gastado)), 100)}%` })
+          const partes = [
+            c.compras - c.extraordinarias >= 0.5 && `compras ${pesosCortos(c.compras - c.extraordinarias)}`,
+            c.extraordinarias > 0 && `extraordinarias ${pesosCortos(c.extraordinarias)}`,
+            c.actas > 0 && `actas ${pesosCortos(c.actas)}`,
+          ].filter(Boolean)
+          const contenido = (
+            <>
+              <span className="flex items-baseline justify-between gap-3 text-sm">
                 <span className="min-w-0 font-medium">
                   <span className="tabular-nums">{c.codigo}</span> · {c.descripcion}
                 </span>
                 <span className={`shrink-0 tabular-nums ${pasado ? "font-medium text-amber-700" : ""}`}>{pct(p)}</span>
-              </div>
-              <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                <div className={COLOR.compras} style={{ width: `${Math.min(porcentaje(c.compras, Math.max(c.presupuesto, gastado)), 100)}%` }} />
-                <div className={COLOR.actas} style={{ width: `${Math.min(porcentaje(c.actas, Math.max(c.presupuesto, gastado)), 100)}%` }} />
-              </div>
-              <p className={`mt-1 text-xs ${pasado ? "text-amber-700" : "text-muted-foreground"}`}>
-                {pesosCortos(gastado)} de {pesosCortos(c.presupuesto)}
-                {gastado > 0 && ` · compras ${pesosCortos(c.compras)} · actas ${pesosCortos(c.actas)}`}
-              </p>
+              </span>
+              <span className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                <span className={COLOR.presupuesto} style={ancho(c.compras - c.extraordinarias)} />
+                <span className={COLOR.extraordinarias} style={ancho(c.extraordinarias)} />
+                <span className={COLOR.actas} style={ancho(c.actas)} />
+              </span>
+              <span className={`mt-1 flex items-center gap-1 text-xs ${pasado ? "text-amber-700" : "text-muted-foreground"}`}>
+                <span className="min-w-0 flex-1">{[`${pesosCortos(gastado)} de ${pesosCortos(c.presupuesto)}`, ...partes].join(" · ")}</span>
+                {gastado > 0 && (abierto === c.id ? <ChevronUp className="size-4 shrink-0" /> : <ChevronDown className="size-4 shrink-0" />)}
+              </span>
+            </>
+          )
+          return (
+            <li key={c.id}>
+              {gastado > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => alternar(c.id, "capitulo", c.id)}
+                  aria-expanded={abierto === c.id}
+                  className="block w-full px-3 py-2.5 text-left hover:bg-muted/40"
+                >
+                  {contenido}
+                </button>
+              ) : (
+                <div className="px-3 py-2.5">{contenido}</div>
+              )}
+              {abierto === c.id && <Detalle estado={detalles[c.id]} conGrupo />}
             </li>
           )
         })}
+        {datos.sinItem > 0 && (
+          <li>
+            <button
+              type="button"
+              onClick={() => alternar(SIN_ITEM, "capitulo", null)}
+              aria-expanded={abierto === SIN_ITEM}
+              className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm hover:bg-muted/40"
+            >
+              <span className="min-w-0">
+                <span className="block font-medium">Sin capítulo</span>
+                <span className="block text-xs text-muted-foreground">Ítems que ya no están en la versión vigente y actas por porcentaje</span>
+              </span>
+              <span className="flex shrink-0 items-center gap-1 tabular-nums">
+                {pesosCortos(datos.sinItem)}
+                {abierto === SIN_ITEM ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+              </span>
+            </button>
+            {abierto === SIN_ITEM && <Detalle estado={detalles[SIN_ITEM]} conGrupo />}
+          </li>
+        )}
       </ul>
       {gastoAdministrativo(datos) > 0 && (
         <p className="px-1 text-xs text-muted-foreground">
-          Además, {pesosCortos(gastoAdministrativo(datos))} en gasto administrativo (requisiciones y pagos administrativos), que no va contra un capítulo.
-        </p>
-      )}
-      {datos.sinItem > 0 && (
-        <p className="px-1 text-xs text-muted-foreground">
-          {pesosCortos(datos.sinItem)} de lo gastado viene de ítems que ya no están en la versión vigente del presupuesto.
+          Además, {pesosCortos(gastoAdministrativo(datos))} en gasto administrativo, que no va contra un capítulo (ver “En qué se ha gastado”).
         </p>
       )}
     </section>
@@ -352,7 +508,7 @@ function Proveedores({ datos }: { datos: ControlProyecto }) {
       ) : (
         <>
           <p className="text-xs text-muted-foreground">
-            {datos.proveedores.length} {datos.proveedores.length === 1 ? "proveedor" : "proveedores"} · {pesosCortos(datos.compras)} aprobado. Toca uno
+            {datos.proveedores.length} {datos.proveedores.length === 1 ? "proveedor" : "proveedores"} · {pesosCortos(datos.compras + datos.administrativoCompras)} en órdenes aprobadas. Toca uno
             para ver sus insumos.
           </p>
           <ul className="divide-y rounded-lg border">
@@ -372,7 +528,7 @@ function Proveedores({ datos }: { datos: ControlProyecto }) {
                       <span className="shrink-0 tabular-nums">{pesosCortos(p.total)}</span>
                     </div>
                     <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                      <div className={`h-full ${COLOR.compras}`} style={{ width: `${porcentaje(p.total, maximo)}%` }} />
+                      <div className={`h-full ${COLOR.presupuesto}`} style={{ width: `${porcentaje(p.total, maximo)}%` }} />
                     </div>
                     <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                       {p.insumos} {p.insumos === 1 ? "insumo" : "insumos"} · {p.ordenes} {p.ordenes === 1 ? "orden" : "órdenes"}

@@ -17,6 +17,7 @@ import {
   ETIQUETA_ESTADO_REQ_ADMIN,
   ETIQUETA_METODO_REQ_ADMIN,
   ETIQUETA_TIPO_CUADRO_REQ_ADMIN,
+  etiquetaTipoFila,
   etiquetaCuadroPa,
   type EstadoReqAdmin,
   type RequisicionAdminDetalle,
@@ -76,7 +77,7 @@ export function RegistroPagosAdmin() {
 
   const columnas: ColumnaExcel<RequisicionAdminFila>[] = [
     { clave: "numero", titulo: "Código", ancho: 190, fija: true, texto: (r) => etiquetaCuadroPa(r), claseCelda: "tabular-nums" },
-    { clave: "tipo", titulo: "Tipo", ancho: 140, texto: (r) => ETIQUETA_TIPO_CUADRO_REQ_ADMIN[r.tipo] },
+    { clave: "tipo", titulo: "Tipo", ancho: 180, texto: (r) => etiquetaTipoFila(r) },
     { clave: "solicita", titulo: "Solicita", ancho: 200, texto: (r) => r.creadoPorNombre ?? "" },
     { clave: "empresas", titulo: "Grupo empresarial", ancho: 240, flexible: true, texto: (r) => r.empresas ?? "" },
     { clave: "metodo", titulo: "Método", ancho: 120, texto: (r) => ETIQUETA_METODO_REQ_ADMIN[r.metodo] },

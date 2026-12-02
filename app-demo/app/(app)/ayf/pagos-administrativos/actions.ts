@@ -13,6 +13,7 @@ import {
   mapDetalleReqAdmin,
   mapFilaReqAdmin,
   mapOpciones,
+  mapSaldosReqAdmin,
   validarRequisicionAdmin,
   metodoDelCuadro,
   type BorradorPagoAdmin,
@@ -22,6 +23,8 @@ import {
   type OpcionesReqAdmin,
   type RequisicionAdminDetalle,
   type RequisicionAdminFila,
+  type SaldoReqAdmin,
+  type SoporteReqAdmin,
   type TipoFormReqAdmin,
 } from "@/lib/requisiciones-admin"
 
@@ -90,22 +93,36 @@ function revisar(items: ItemFormReqAdmin[], tipo: TipoFormReqAdmin = "cuadro") {
   return { metodo: metodoDelCuadro(items), payload: items.map((it) => itemParaGuardar(it)) }
 }
 
-export async function crearRequisicionAdmin(items: ItemFormReqAdmin[]): Promise<string> {
-  const { metodo, payload } = revisar(items)
-  const supabase = await clienteConPestana()
-  const { data, error } = await supabase.rpc("crear_requisicion_admin", { p_metodo: metodo, p_items: payload })
-  if (error) throw new Error(error.message)
-  return data as string
+// Las que cambian algo devuelven ResultadoAccion: en producción Next.js esconde el
+// mensaje de un error lanzado y no se vería el motivo.
+async function resultado<T>(f: () => Promise<T>, porDefecto: string): Promise<ResultadoAccion<T>> {
+  try {
+    return { ok: true, valor: await f() }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : porDefecto }
+  }
+}
+
+export async function crearRequisicionAdmin(items: ItemFormReqAdmin[]): Promise<ResultadoAccion<string>> {
+  return resultado(async () => {
+    const { metodo, payload } = revisar(items)
+    const supabase = await clienteConPestana()
+    const { data, error } = await supabase.rpc("crear_requisicion_admin", { p_metodo: metodo, p_items: payload })
+    if (error) throw new Error(error.message)
+    return data as string
+  }, "No se pudo enviar el cuadro de pagos.")
 }
 
 // Nómina (20270101008500): un cuadro con tipo 'nomina', solo por transferencia
 // y con el soporte opcional; después sigue el mismo camino (Gerencia, consolidado).
-export async function crearNominaAdmin(items: ItemFormReqAdmin[]): Promise<string> {
-  const { payload } = revisar(items, "nomina")
-  const supabase = await clienteConPestana()
-  const { data, error } = await supabase.rpc("crear_nomina_admin", { p_items: payload })
-  if (error) throw new Error(error.message)
-  return data as string
+export async function crearNominaAdmin(items: ItemFormReqAdmin[]): Promise<ResultadoAccion<string>> {
+  return resultado(async () => {
+    const { payload } = revisar(items, "nomina")
+    const supabase = await clienteConPestana()
+    const { data, error } = await supabase.rpc("crear_nomina_admin", { p_items: payload })
+    if (error) throw new Error(error.message)
+    return data as string
+  }, "No se pudo enviar la nómina.")
 }
 
 // Por aprobar: la modifica. Rechazada: la corrige y vuelve a A&F (mismo número).
@@ -114,18 +131,64 @@ export async function modificarRequisicionAdmin(
   id: string,
   items: ItemFormReqAdmin[],
   tipo: TipoFormReqAdmin = "cuadro"
-): Promise<void> {
-  const { metodo, payload } = revisar(items, tipo)
-  const supabase = await clienteConPestana()
-  const { error } = await supabase.rpc("modificar_requisicion_admin", { p_id: id, p_metodo: metodo, p_items: payload })
-  if (error) throw new Error(error.message)
+): Promise<ResultadoAccion<null>> {
+  return resultado(async () => {
+    const { metodo, payload } = revisar(items, tipo)
+    const supabase = await clienteConPestana()
+    const { error } = await supabase.rpc("modificar_requisicion_admin", { p_id: id, p_metodo: metodo, p_items: payload })
+    if (error) throw new Error(error.message)
+    return null
+  }, "No se pudo modificar.")
 }
 
-export async function cancelarRequisicionAdmin(id: string, motivo: string): Promise<void> {
-  if (!motivo.trim()) throw new Error("El motivo es obligatorio.")
+export async function cancelarRequisicionAdmin(id: string, motivo: string): Promise<ResultadoAccion<null>> {
+  return resultado(async () => {
+    if (!motivo.trim()) throw new Error("El motivo es obligatorio.")
+    const supabase = await clienteConPestana()
+    const { error } = await supabase.rpc("cancelar_requisicion_admin", { p_id: id, p_motivo: motivo.trim() })
+    if (error) throw new Error(error.message)
+    return null
+  }, "No se pudo cancelar.")
+}
+
+// ---------------------------------------------------------------------------
+// Saldos de anticipos (20270101009200): los de mis cuadros y los de los cuadros que revisé.
+
+export async function listarSaldosReqAdmin(): Promise<SaldoReqAdmin[]> {
   const supabase = await clienteConPestana()
-  const { error } = await supabase.rpc("cancelar_requisicion_admin", { p_id: id, p_motivo: motivo.trim() })
+  const { data, error } = await supabase.rpc("listar_saldos_req_admin")
   if (error) throw new Error(error.message)
+  return mapSaldosReqAdmin(data)
+}
+
+// "Listo para pagar": crea el pago administrativo del saldo. Sin soporte nuevo va con
+// el del anticipo.
+export async function solicitarSaldoReqAdmin(
+  itemId: string,
+  soporte: SoporteReqAdmin | null,
+  observaciones: string
+): Promise<ResultadoAccion<string>> {
+  return resultado(async () => {
+    const supabase = await clienteConPestana()
+    const { data, error } = await supabase.rpc("solicitar_saldo_req_admin", {
+      p_item_id: itemId,
+      p_soporte: soporte,
+      p_observaciones: observaciones.trim() || null,
+    })
+    if (error) throw new Error(error.message)
+    return data as string
+  }, "No se pudo pedir el saldo.")
+}
+
+// "No se va a pagar": sale de pendientes, con el motivo en el historial.
+export async function cerrarSaldoReqAdmin(itemId: string, motivo: string): Promise<ResultadoAccion<null>> {
+  return resultado(async () => {
+    if (!motivo.trim()) throw new Error("Escribe por qué no se va a pagar el saldo.")
+    const supabase = await clienteConPestana()
+    const { error } = await supabase.rpc("cerrar_saldo_req_admin", { p_item_id: itemId, p_motivo: motivo.trim() })
+    if (error) throw new Error(error.message)
+    return null
+  }, "No se pudo cerrar el saldo.")
 }
 
 // Mis requisiciones, una página de 50 (la más reciente primero).

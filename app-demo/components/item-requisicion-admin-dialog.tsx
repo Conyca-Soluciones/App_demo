@@ -14,12 +14,15 @@ import { CampoSoporte } from "@/components/campo-soporte"
 import { NuevoTerceroDialogo } from "@/components/tercero-dialogo"
 import { listarBancos } from "@/app/(app)/ayf/terceros/actions"
 import type { Banco, TerceroBasico } from "@/lib/terceros"
+import { CampoFecha } from "@/components/ui/campo-fecha"
 import { formatoMoneda } from "@/lib/pagos"
+import { formatearFechaSinHora, hoyColombia, sumarDiasFecha } from "@/lib/fechas"
 import {
   ETIQUETA_SOPORTE_NOMINA,
   ETIQUETA_SOPORTE_REQ_ADMIN,
   TIPOS_DOCUMENTO_PSE,
   etiquetaProyecto,
+  anticipoItem,
   itemParaMetodo,
   descuentosItem,
   textoCuenta,
@@ -74,6 +77,7 @@ export function ItemRequisicionAdminDialog({
   onGuardar,
   onCerrar,
   tipo = "cuadro",
+  esSaldo = false,
 }: {
   abierto: boolean
   opciones: OpcionesReqAdmin
@@ -82,6 +86,8 @@ export function ItemRequisicionAdminDialog({
   onGuardar: (item: ItemFormReqAdmin) => void
   onCerrar: () => void
   tipo?: TipoFormReqAdmin
+  // El ítem es el saldo de un anticipo: no lleva otro anticipo.
+  esSaldo?: boolean
 }) {
   const nomina = tipo === "nomina"
   const quienFactura = nomina ? "Persona que factura" : "Empresa que factura"
@@ -233,6 +239,8 @@ export function ItemRequisicionAdminDialog({
   const valor = valorItem(item)
   const descuentos = descuentosItem(item)
   const total = totalItem(item)
+  const anticipo = anticipoItem(item)
+  const hoy = hoyColombia()
 
   return (
     <Dialog open={abierto} onOpenChange={(a) => !a && onCerrar()}>
@@ -444,12 +452,69 @@ export function ItemRequisicionAdminDialog({
           >
             <Input inputMode="decimal" value={item.descuentos} onChange={(e) => cambiar({ descuentos: e.target.value })} placeholder="0" />
           </Campo>
-          <Campo etiqueta="Total a pagar">
+          <Campo etiqueta={item.conAnticipo ? "Total" : "Total a pagar"}>
             <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 font-medium tabular-nums">
               {total != null && valor != null && valor > 0 ? formatoMoneda(total) : "—"}
             </div>
           </Campo>
         </div>
+        {/* Anticipo (20270101009200), como en Generar OC. */}
+        {!nomina && !esSaldo && (
+          <div className="space-y-3 rounded-lg border p-3">
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+              <Checkbox checked={item.conAnticipo} onCheckedChange={(v) => cambiar({ conAnticipo: v === true })} />
+              Tiene anticipo (se paga una parte ahora y el saldo después)
+            </label>
+            {item.conAnticipo && (
+              <>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <Campo etiqueta="Porcentaje del anticipo (%)">
+                    <Input inputMode="decimal" value={item.anticipoPct} onChange={(e) => cambiar({ anticipoPct: e.target.value })} placeholder="Ej. 50" />
+                  </Campo>
+                  <Campo etiqueta="Se paga ahora">
+                    <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 font-medium tabular-nums">
+                      {anticipo ? formatoMoneda(anticipo.valor) : "—"}
+                    </div>
+                  </Campo>
+                  <Campo etiqueta="Saldo">
+                    <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 tabular-nums">
+                      {anticipo ? formatoMoneda(anticipo.saldo) : "—"}
+                    </div>
+                  </Campo>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Campo etiqueta="¿Cuándo se paga el saldo?">
+                    <Select value={item.saldoModo} onValueChange={(v) => cambiar({ saldoModo: v === "fecha" ? "fecha" : "contraentrega" })}>
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="contraentrega">Contraentrega</SelectItem>
+                        <SelectItem value="fecha">En una fecha</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </Campo>
+                  {item.saldoModo === "fecha" && (
+                    <Campo etiqueta="Fecha de pago del saldo">
+                      <CampoFecha min={hoy} value={item.saldoFecha} onChange={(e) => cambiar({ saldoFecha: e.target.value })} />
+                    </Campo>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {item.saldoModo === "contraentrega"
+                    ? "Cuando se apruebe el anticipo, el saldo queda en tus pendientes y en los de quien revisa tus pagos. Al recibir, lo marcan «Listo para pagar» y sigue a revisión y a Gerencia."
+                    : item.saldoFecha
+                      ? `El saldo se pide solo 3 días antes (${
+                          sumarDiasFecha(item.saldoFecha, -3) <= hoy
+                            ? "apenas se apruebe el anticipo"
+                            : `el ${formatearFechaSinHora(sumarDiasFecha(item.saldoFecha, -3))}`
+                        }) y sigue a revisión y a Gerencia.`
+                      : "El saldo se pide solo 3 días antes de la fecha y sigue a revisión y a Gerencia."}
+                </p>
+              </>
+            )}
+          </div>
+        )}
         <Campo etiqueta="Observaciones (opcional)">
           <Textarea rows={2} value={item.observaciones} onChange={(e) => cambiar({ observaciones: e.target.value })} />
         </Campo>

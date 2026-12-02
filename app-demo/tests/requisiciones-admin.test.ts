@@ -21,6 +21,12 @@ import {
   datosParaBorrador,
   leerDatosBorrador,
   rutasSoportesItems,
+  anticipoItem,
+  aPagarItem,
+  etiquetaTipoFila,
+  mapSaldosReqAdmin,
+  textoPorcentaje,
+  textoSaldoModo,
   type ItemFormReqAdmin,
   type OpcionesReqAdmin,
 } from "@/lib/requisiciones-admin"
@@ -536,5 +542,78 @@ describe("borrador de pagos administrativos", () => {
   it("un borrador dañado se lee vacío", () => {
     expect(leerDatosBorrador(null, "cuadro")).toEqual({ items: [], mismoProyecto: false, proyectoComun: "" })
     expect(leerDatosBorrador({ items: "x" }, "cuadro").items).toEqual([])
+  })
+})
+
+describe("anticipos (20270101009200)", () => {
+  const con = (p: Partial<ItemFormReqAdmin> = {}) => transferencia({ valor: "7.559.375", conAnticipo: true, anticipoPct: "50", ...p })
+
+  it("calcula lo que se paga ahora y el saldo, como la base", () => {
+    expect(anticipoItem(con())).toEqual({ porcentaje: 50, valor: 3779688, saldo: 3779687 })
+    expect(anticipoItem(con({ descuentos: "559.375", anticipoPct: "33,5" }))).toEqual({ porcentaje: 33.5, valor: 2345000, saldo: 4655000 })
+    expect(anticipoItem(transferencia({ anticipoPct: "50" }))).toBeNull() // sin la casilla no lleva
+    expect(aPagarItem(con())).toBe(3779688)
+    expect(aPagarItem(transferencia({ valor: "100" }))).toBe(100)
+  })
+
+  it("el total del cuadro suma solo el anticipo", () => {
+    expect(totalItems([con(), transferencia({ valor: "1.000.000" })])).toBe(4779688)
+  })
+
+  it("valida el porcentaje y cuándo se paga el saldo", () => {
+    expect(validarItemReqAdmin(con())).toBeNull()
+    for (const pct of ["", "0", "100", "abc", "-5"]) expect(validarItemReqAdmin(con({ anticipoPct: pct }))).toMatch(/porcentaje del anticipo/)
+    expect(validarItemReqAdmin(con({ valor: "1", anticipoPct: "10" }))).toMatch(/queda en \$ 0/)
+    expect(validarItemReqAdmin(con({ saldoModo: "fecha" }))).toMatch(/Elige la fecha/)
+    expect(validarItemReqAdmin(con({ saldoModo: "fecha", saldoFecha: "2020-01-01" }))).toMatch(/anterior a hoy/)
+    expect(validarItemReqAdmin(con({ saldoModo: "fecha", saldoFecha: "2099-01-01" }))).toBeNull()
+  })
+
+  it("manda el anticipo solo si lo lleva; la fecha solo si el saldo es a fecha", () => {
+    expect(itemParaGuardar(con({ saldoFecha: "2099-01-01" }))).toMatchObject({ anticipo_porcentaje: 50, saldo_modo: "contraentrega", saldo_fecha: null })
+    expect(itemParaGuardar(con({ saldoModo: "fecha", saldoFecha: "2099-01-01" }))).toMatchObject({ saldo_modo: "fecha", saldo_fecha: "2099-01-01" })
+    expect(itemParaGuardar(transferencia())).not.toHaveProperty("anticipo_porcentaje")
+    expect(itemParaMetodo(con(), "pse")).toMatchObject({ conAnticipo: true, anticipoPct: "50" })
+  })
+
+  it("detalle: el anticipo, su saldo y de vuelta al formulario", () => {
+    const item = { id: "i1", orden: 1, codigo: "PA-001-0029", valor: "7559375.00", descuentos: "0.00" }
+    const d = mapDetalleReqAdmin({
+      id: "r1",
+      estado: "aprobada",
+      items: [
+        {
+          ...item,
+          anticipo: { porcentaje: 33.5, valor: 2532391, saldo_modo: "fecha", saldo_fecha: "2026-12-20", saldo: { codigo: "PA-001-0040", estado: "por_revisar" } },
+        },
+      ],
+    })
+    expect(d.conAnticipo).toBe(true)
+    expect(d.items[0].anticipo).toMatchObject({ saldo: 5026984, saldoCodigo: "PA-001-0040", saldoEstado: "por_revisar" })
+    expect(itemFormDesdeDetalle(d.items[0])).toMatchObject({ conAnticipo: true, anticipoPct: "33,5", saldoModo: "fecha", saldoFecha: "2026-12-20" })
+    const s = mapDetalleReqAdmin({ id: "r2", items: [item], saldo_de: { codigo: "PA-001-0029", anticipo_porcentaje: 50, anticipo_valor: 100 } })
+    expect(s.saldoDe).toEqual({ codigo: "PA-001-0029", porcentaje: 50, valor: 100 })
+    expect(etiquetaTipoFila(s)).toBe("Saldo de anticipo")
+    expect(etiquetaTipoFila(d)).toBe("Cuadro de pagos · con anticipo")
+    expect(itemFormDesdeDetalle(s.items[0]).conAnticipo).toBe(false)
+  })
+
+  it("el pago dice que es un anticipo o un saldo", () => {
+    const base = { id: "g", fuente: "requisicion_admin", req: { numero: 1, metodo: "transferencia" } }
+    expect(mapPago({ ...base, tipo: "anticipo", req_item: { codigo: "PA-001-0029", anticipo_porcentaje: "50.00" } }).origen).toBe("PA-001-0029 · Anticipo 50 %")
+    expect(mapPago({ ...base, tipo: "saldo", req_item: { codigo: "PA-001-0040", metodo: "pse" } }).origen).toBe("PA-001-0040 · Saldo · PSE")
+  })
+
+  it("textos y lista de saldos", () => {
+    expect(textoPorcentaje(33.5)).toBe("33,5 %")
+    expect(textoSaldoModo("contraentrega", null)).toBe("contraentrega")
+    expect(textoSaldoModo("fecha", "2026-12-20")).toBe("el 20/12/2026")
+    expect(mapSaldosReqAdmin(null)).toEqual([])
+    expect(mapSaldosReqAdmin([{ item_id: "i", saldo: "10.5", por_marcar: true, saldo_modo: "fecha", es_mio: false }])[0]).toMatchObject({
+      saldo: 10.5,
+      porMarcar: true,
+      saldoModo: "fecha",
+      esMio: false,
+    })
   })
 })

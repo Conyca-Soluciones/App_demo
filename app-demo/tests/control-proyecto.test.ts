@@ -6,7 +6,8 @@ import {
   comparacionPrecio,
   indexarPrecios,
   mapControlProyecto,
-  partesBarraPlata,
+  gastoPorGrupo,
+  mapDetalleGasto,
   totalesControl,
   type PrecioProveedor,
 } from "@/lib/control-proyecto"
@@ -40,30 +41,49 @@ describe("totalesControl", () => {
   })
 })
 
-describe("gasto administrativo", () => {
-  it("suma al gastado y a la barra, aparte de compras y actas", () => {
-    const c = mapControlProyecto({ presupuesto: 1000, compras: 200, actas: 100, administrativo_compras: 50, administrativo_pagos: 150 })
-    expect(c.administrativoCompras).toBe(50)
+describe("gastoPorGrupo", () => {
+  const c = mapControlProyecto({
+    presupuesto: 1000,
+    compras: 200,
+    extraordinarias: 150,
+    actas: 100,
+    administrativo_compras: 50,
+    administrativo_pagos: 150,
+    administrativo_caja_menor: 10,
+    administrativo_nomina: 40,
+  })
+
+  it("los renglones suman lo gastado, sin contar dos veces", () => {
+    const g = gastoPorGrupo(c)
     expect(totalesControl(c).gastado).toBe(500)
-    const p = partesBarraPlata(c)
-    expect(p.administrativo).toBe(20)
-    expect(p.compras + p.actas + p.administrativo + p.disponible).toBeCloseTo(100)
+    expect(g.reduce((s, x) => s + x.valor, 0)).toBe(500)
+    expect(g.reduce((s, x) => s + x.pct, 0)).toBeCloseTo(100)
+    const valor = new Map(g.map((x) => [x.grupo, x.valor]))
+    expect(valor.get("presupuesto")).toBe(50) // 200 de compras − 150 extraordinarias
+    expect(valor.get("pagos")).toBe(100) // 150 − caja menor − nómina
+  })
+
+  it("del más alto al más bajo y sin renglones en cero", () => {
+    expect(gastoPorGrupo(c)[0].grupo).toBe("extraordinarias")
+    expect(gastoPorGrupo(base).map((g) => g.grupo)).toEqual(["presupuesto", "actas"])
+    expect(gastoPorGrupo(mapControlProyecto({}))).toEqual([])
   })
 })
 
-describe("partesBarraPlata", () => {
-  it("dentro del presupuesto, las partes suman 100", () => {
-    const p = partesBarraPlata(base)
-    expect(p.compras + p.actas + p.disponible).toBeCloseTo(100)
-    expect(p.sobrepasa).toBe(false)
-  })
-
-  it("si se pasa, la base es lo usado y marca sobrepasa", () => {
-    const p = partesBarraPlata(mapControlProyecto({ presupuesto: 100, compras: 150, actas: 50 }))
-    expect(p.compras).toBe(75)
-    expect(p.actas).toBe(25)
-    expect(p.disponible).toBe(0)
-    expect(p.sobrepasa).toBe(true)
+describe("mapDetalleGasto", () => {
+  it("arma el ítem y tolera lo vacío", () => {
+    const d = mapDetalleGasto({
+      n: 2,
+      total: "30",
+      filas: [
+        { id: "a", grupo: "extraordinarias", titulo: "ANDAMIO", item_codigo: "3.4", item: "Desmonte", cantidad: "10", valor: "20" },
+        { id: "b", grupo: "pagos", titulo: null, valor: 10 },
+      ],
+    })
+    expect(d.total).toBe(30)
+    expect(d.lineas[0]).toMatchObject({ item: "3.4 · Desmonte", cantidad: 10, valor: 20 })
+    expect(d.lineas[1]).toMatchObject({ item: null, cantidad: null, titulo: "(sin descripción)" })
+    expect(mapDetalleGasto(null)).toEqual({ n: 0, total: 0, lineas: [] })
   })
 })
 
