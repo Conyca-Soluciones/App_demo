@@ -71,7 +71,7 @@ export function columnasItemsReqAdmin<T>(
     soporte?: { nombre: string; ver?: () => void } | null
   },
   // Nómina (20270101008500): quien factura es una persona.
-  { nomina = false, conAnticipo = false }: { nomina?: boolean; conAnticipo?: boolean } = {}
+  { nomina = false, conAnticipo = false, conDescuentos = true }: { nomina?: boolean; conAnticipo?: boolean; conDescuentos?: boolean } = {}
 ): ColumnaExcel<T>[] {
   const columnas: ColumnaExcel<T>[] = [
     {
@@ -224,7 +224,8 @@ export function columnasItemsReqAdmin<T>(
       },
     }
   )
-  return columnas
+  // Sin descuentos en ningún ítem, la columna sobra.
+  return conDescuentos ? columnas : columnas.filter((c) => c.clave !== "descuentos")
 }
 
 const leerItem = (i: ItemReqAdmin) => ({
@@ -279,6 +280,7 @@ export function DetalleRequisicionAdmin({ detalle }: { detalle: RequisicionAdmin
   const columnas = columnasItemsReqAdmin<ItemReqAdmin>(leerItem, {
     nomina: detalle.tipo === "nomina",
     conAnticipo: detalle.conAnticipo,
+    conDescuentos: detalle.items.some((i) => i.descuentos > 0),
   })
   const conAnticipo = detalle.items.filter((i) => i.anticipo)
   // Pago de cada ítem (una fila del consolidado); A&F los aprueba o rechaza

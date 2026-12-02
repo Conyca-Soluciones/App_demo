@@ -326,7 +326,7 @@ export function RequisicionAdminForm({
             observaciones: it.observaciones || null,
             soporte: it.archivoSoporte ? { nombre: it.archivoSoporte.name } : it.soporte ? { nombre: it.soporte.nombre } : null,
           }
-        }, { nomina, conAnticipo: items.some((it) => it.conAnticipo) }),
+        }, { nomina, conAnticipo: items.some((it) => it.conAnticipo), conDescuentos: items.some((it) => (descuentosItem(it) ?? 0) > 0) }),
         {
           clave: "acciones",
           titulo: "Acciones",
