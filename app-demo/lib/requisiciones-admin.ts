@@ -518,6 +518,8 @@ export type ItemReqAdmin = {
   anticipo: AnticipoItemReqAdmin | null // se paga ahora un % (20270101009200)
   observaciones: string | null
   soporte: SoporteReqAdmin | null
+  // Nómina: Recursos Humanos puede adjuntarlo o cambiarlo (20270101009800).
+  soporteEditable: boolean
   // Del pago, cuando ya se aprobó.
   pagoItem: string | null // REF del pago
   pagoSemana: number | null
@@ -643,6 +645,7 @@ export function mapDetalleReqAdmin(r: any): RequisicionAdminDetalle {
           }
         : null,
       observaciones: i.observaciones ?? null,
+      soporteEditable: i.soporte_editable === true,
       soporte: i.soporte?.ruta
         ? {
             ruta: String(i.soporte.ruta),

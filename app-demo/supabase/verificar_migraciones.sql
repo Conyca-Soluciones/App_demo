@@ -835,5 +835,9 @@ select * from (
   select '20270101009700_requisicion_espera_agrupada',
          exists (select 1 from pg_proc where proname = '_sumar_a_requisicion')
          and exists (select 1 from pg_proc where proname = '_enviar_requisicion_espera' and prosrc like '%_requisicion_abierta_de_espera%')
+  union all
+  select '20270101009800_soportes_nomina_rrhh',
+         exists (select 1 from pg_proc where proname = 'guardar_soporte_nomina')
+         and exists (select 1 from pg_proc where proname = 'detalle_requisicion_admin' and prosrc like '%soporte_editable%')
 ) t
 order by 1;
