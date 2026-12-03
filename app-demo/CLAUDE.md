@@ -1609,10 +1609,14 @@ tercer tipo del selector "Tipo de pago" de `/ayf/pagos-administrativos` (Cuadro 
   `?ver=` de una nómina se abre en la pestaña del cuadro y "Corregir" pasa a la pestaña Nómina.
 - **Soportes después de aprobada** (`20270101009800`, reversa en `supabase/reversa/`, pedido de la usuaria 2026-12-03): la
   acción `cambiar_soportes_nomina` (rol Recursos Humanos) ve TODAS las nóminas en esa pestaña y pone o cambia el soporte de
-  cada persona (`components/soporte-nomina-dialogo.tsx`, `guardar_soporte_nomina`) sin cambiar nada más ni volver a
+  cada persona (`components/soporte-pago-admin-dialogo.tsx`, `guardar_soporte_pago_admin`) sin cambiar nada más ni volver a
   aprobación. Si falta, se adjunta en cualquier momento; si ya hay uno, se cambia hasta que el pago se liquide
-  (`_motivo_soporte_nomina_fijo`, `soporte_editable` en el detalle). Queda en el historial del cuadro y del pago
+  (`_motivo_soporte_admin_fijo`, `soporte_editable` en el detalle). Queda en el historial del cuadro y del pago
   (`soporte_nomina`, `soporte_nomina_cambiado`) y como comentario en el pago por liquidar u observado.
+  **Cuadros normales** (`20270101009900`, mismo día): quien hizo el cuadro de pagos (o la nómina) cambia sus soportes con las
+  mismas reglas (`_cambia_soporte_admin`; eventos `soporte`, `soporte_cambiado`; factura o cuenta de cobro). Caja menor no: su
+  soporte es la relación firmada. El archivo anterior se borra salvo que lo use otro ítem (el saldo de un anticipo).
+  `guardar_soporte_nomina` queda solo para pantallas viejas abiertas: se puede borrar.
 - **Tercero sin RUT desde la nómina** (`20270101008600`): "Crear tercero" en un ítem de nómina deja el RUT
   opcional si el tercero NO es NIT (`NuevoTerceroDialogo rutOpcional`, `rutObligatorio` en `lib/terceros.ts`;
   `crear_tercero` con `p_datos.rut_opcional`). Un NIT lo sigue exigiendo y fuera de la nómina todo sigue igual.
@@ -5466,6 +5470,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101009600` rendimiento: estado del presupuesto en una consulta y conversiones pendientes más rápidas.
 `20270101009700` lo aprobado de una requisición en espera se junta en una sola mientras siga por aprobar.
 `20270101009800` Recursos Humanos adjunta o cambia los soportes de la nómina ya aprobada.
+`20270101009900` quien hizo un cuadro de pagos administrativos cambia sus soportes después de aprobado.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

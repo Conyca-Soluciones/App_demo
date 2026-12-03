@@ -525,7 +525,7 @@ function VerRequisicionAdmin({
     }
   }, [id])
 
-  // Después de poner un soporte de nómina (Recursos Humanos).
+  // Después de adjuntar o cambiar un soporte.
   function recargar() {
     obtenerRequisicionAdmin(id)
       .then((d: RequisicionAdminDetalle) => setCarga({ id, detalle: d, error: null }))
