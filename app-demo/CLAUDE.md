@@ -2791,12 +2791,12 @@ cantidad; había 31 ítems descuadrados). Pendiente:
   `search_path = public`, y el import de APU falla ("operator does not exist").
   La de esta rama les agrega `extensions` al search_path en la misma corrida.
   `verificar_migraciones.sql` revisa todas.
-- **Región**: Supabase está en us-west-2 (Oregón) y la app en producción corre
-  en Washington (edge_logs 2026-11-10: peticiones "node" desde IAD = Vercel
-  `iad1`). Cada consulta tarda ~280 ms (p50, p95 ~560) aunque sea trivial;
-  las que más suman son `permisos_rol_usuario` (middleware) y `notificaciones`
-  (campanita). Poner las funciones de Vercel en `pdx1` es la mejora más
-  grande y no es código.
+- **Región** (2026-12-03, decisión de la usuaria): las funciones de Vercel corren en `pdx1` (Oregón, `vercel.json`), la
+  misma región de Supabase (us-west-2). Antes corrían en Washington (`iad1`): el viaje a la base tardaba ~246 ms por
+  consulta (p50) aunque la base respondiera en menos de 25 ms, el 78 % de la espera; desde Oregón son ~38 ms. Para medirlo:
+  `edge_logs`, `response.origin_time` menos `response.headers.x_envoy_upstream_service_time`, por `request.cf.colo`. Si la
+  base cambia de región, cambiar `regions`. Pendiente menor: `conversion_pendiente` en `_pendientes_de` toma ~250 ms
+  (`_unidad_normal` línea por línea) a quien edita presupuestos.
 - **Plan Free de Supabase** (2026-11-10): sin respaldos descargables, el
   proyecto se puede pausar tras 7 días de poca actividad y CPU compartida.
   Base 103 MB, Storage 5 MB. Pendiente decidir Pro y respaldo externo
