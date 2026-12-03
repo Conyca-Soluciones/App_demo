@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { AlertTriangle, Download, Loader2, Paperclip, Plus, Trash2, Upload } from "lucide-react"
+import { AlertTriangle, CornerUpLeft, Download, Loader2, Paperclip, Plus, Send, Trash2, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -45,6 +45,7 @@ import {
   listarMisLegalizaciones,
   misCajasMenores,
   obtenerLegalizacion,
+  revisarComoResponsable,
 } from "@/app/(app)/ayf/cajas-menores/actions"
 
 type Pestana = "nueva" | "mias"
@@ -53,7 +54,8 @@ type Edicion = { id: string; codigo: string; gastos: GastoForm[] }
 // Caja menor del responsable (en Pagos administrativos): sube su legalización
 // con todos los gastos (en la tabla o con el Excel) y el soporte de cada uno, y
 // consulta las suyas. `abrir` = id de una legalización (aviso o Mis pendientes)
-// o "nueva" (abre el formulario).
+// o "nueva" (abre el formulario). Si la envía un encargado, primero la revisa el
+// responsable de la caja y él la pasa a Financiera (20270101009300).
 export function CajaMenorResponsable({ abrir }: { abrir: string | null }) {
   // Las cajas abiertas que maneja: la suya y donde es encargado (20270101008700).
   const [cajas, setCajas] = useState<CajaMenor[] | undefined>(undefined)
@@ -254,6 +256,7 @@ function FormularioLegalizacion({
   const [leyendo, setLeyendo] = useState(false)
   const excelRef = useRef<HTMLInputElement>(null)
   const hoy = hoyColombia()
+  const destino = caja.soyResponsable ? "Enviar a Financiera" : `Enviar a ${caja.responsableNombre}`
 
   const total = totalGastos(gastos)
   const avisos = useMemo(
@@ -423,7 +426,9 @@ function FormularioLegalizacion({
         Registra cada gasto con su soporte cuando ocurra y pulsa «Guardar borrador»: queda guardado (Financiera no lo ve) y
         puedes seguir agregando gastos otro día. También puedes llenarlos en la plantilla de Excel y subirla. El soporte de cada uno es la
         factura, cuenta de cobro o recibo original, con nombre y NIT o cédula de quien vendió, número, fecha, detalle y valor.
-        Cuando quieras legalizar, pulsa «Enviar a Financiera»: Financiera revisa los soportes, Líder Financiera la aprueba y el reembolso pasa a Gerencia.
+        Cuando quieras legalizar, pulsa «{destino}»:{" "}
+        {caja.soyResponsable ? "" : `primero la revisa ${caja.responsableNombre}, después `}
+        Financiera revisa los soportes, Líder Financiera la aprueba y el reembolso pasa a Gerencia.
       </p>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -591,7 +596,7 @@ function FormularioLegalizacion({
           </Button>
         )}
         <Button type="button" disabled={enviando || guardando} onClick={() => revisar() && setConfirmar(true)}>
-          {edicion ? "Corregir y enviar otra vez" : "Enviar a Financiera"}
+          {edicion ? "Corregir y enviar otra vez" : destino}
         </Button>
       </div>
 
@@ -617,7 +622,10 @@ function FormularioLegalizacion({
           <DialogHeader>
             <DialogTitle>Enviar la legalización</DialogTitle>
             <DialogDescription>
-              {gastos.filter((g) => !esGastoVacio(g)).length} gasto(s) por {formatoMoneda(total)}. Va a Financiera para revisar los soportes.
+              {gastos.filter((g) => !esGastoVacio(g)).length} gasto(s) por {formatoMoneda(total)}.{" "}
+              {caja.soyResponsable
+                ? "Va a Financiera para revisar los soportes."
+                : `Primero la revisa ${caja.responsableNombre}, responsable de la caja: la pasa a Financiera o te la devuelve para corregir.`}
             </DialogDescription>
           </DialogHeader>
           {avisos.length > 0 && <p className="text-sm text-amber-800">{avisos.join(" ")}</p>}
@@ -652,6 +660,32 @@ function MisLegalizaciones({
   const [cancelando, setCancelando] = useState<LegalizacionDetalle | null>(null)
   const [motivo, setMotivo] = useState("")
   const [ocupado, setOcupado] = useState(false)
+  // Revisión del responsable: "pasar" pide confirmación; "devolver", el motivo.
+  const [revision, setRevision] = useState<{ d: LegalizacionDetalle; pasar: boolean } | null>(null)
+  const [textoRevision, setTextoRevision] = useState("")
+  const [errorRevision, setErrorRevision] = useState<string | null>(null)
+
+  function abrirRevision(d: LegalizacionDetalle, pasar: boolean) {
+    setTextoRevision("")
+    setErrorRevision(null)
+    setRevision({ d, pasar })
+  }
+
+  async function revisar() {
+    if (!revision || (!revision.pasar && !textoRevision.trim())) return
+    setOcupado(true)
+    setErrorRevision(null)
+    try {
+      valorDe(await revisarComoResponsable(revision.d.id, revision.pasar, textoRevision))
+      setRevision(null)
+      onCerrarVer()
+      setRecarga((r) => r + 1)
+    } catch (e) {
+      setErrorRevision(e instanceof Error ? e.message : "No se pudo guardar la revisión.")
+    } finally {
+      setOcupado(false)
+    }
+  }
 
   useEffect(() => {
     let vigente = true
@@ -684,7 +718,7 @@ function MisLegalizaciones({
     {
       clave: "estado",
       titulo: "Estado",
-      ancho: 170,
+      ancho: 220,
       texto: (f) => f.estado,
       celda: (f) => <EtiquetaEstadoLegalizacion estado={f.estado} />,
     },
@@ -734,7 +768,21 @@ function MisLegalizaciones({
         id={verId}
         onCerrar={onCerrarVer}
         acciones={(d) =>
-          d.esMia && (d.estado === "devuelta" || d.estado === "por_revisar") ? (
+          d.puedeRevisarResponsable ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                className="border-orange-300 text-orange-700 hover:bg-orange-50"
+                onClick={() => abrirRevision(d, false)}
+              >
+                <CornerUpLeft className="size-4" /> Devolver
+              </Button>
+              <Button type="button" onClick={() => abrirRevision(d, true)}>
+                <Send className="size-4" /> Pasar a Financiera
+              </Button>
+            </>
+          ) : d.esMia && (d.estado === "devuelta" || d.estado === "por_revisar" || d.estado === "por_revisar_responsable") ? (
             <>
               <Button type="button" variant="outline" onClick={() => setCancelando(d)}>
                 Cancelar legalización
@@ -748,6 +796,41 @@ function MisLegalizaciones({
           ) : null
         }
       />
+
+      <Dialog open={revision != null} onOpenChange={(o) => !o && !ocupado && setRevision(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {revision?.pasar ? "Pasar a Financiera" : "Devolver"} {revision?.d.codigo}
+            </DialogTitle>
+            <DialogDescription>
+              {revision?.pasar
+                ? `${revision.d.nGastos} gasto(s) por ${formatoMoneda(revision.d.valorTotal)}. Financiera revisa los soportes. Puedes dejar un comentario (opcional).`
+                : `Vuelve a ${revision?.d.enviadaPorNombre ?? "quien la envió"} para que la corrija y te la envíe otra vez. Escribe el motivo.`}
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            aria-label={revision?.pasar ? "Comentario" : "Motivo de la devolución"}
+            value={textoRevision}
+            onChange={(e) => setTextoRevision(e.target.value)}
+            rows={3}
+          />
+          {errorRevision && <p className="text-sm text-destructive">{errorRevision}</p>}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={ocupado} onClick={() => setRevision(null)}>
+              Volver
+            </Button>
+            <Button
+              type="button"
+              variant={revision?.pasar ? "default" : "destructive"}
+              disabled={ocupado || (!revision?.pasar && !textoRevision.trim())}
+              onClick={revisar}
+            >
+              {ocupado && <Loader2 className="mr-1 size-4 animate-spin" />} {revision?.pasar ? "Pasar a Financiera" : "Devolver"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={cancelando != null} onOpenChange={(o) => !o && !ocupado && setCancelando(null)}>
         <DialogContent>

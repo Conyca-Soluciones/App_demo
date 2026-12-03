@@ -123,7 +123,7 @@ function Legalizaciones({ estado, onVer }: { estado: EstadoLegalizacion | null; 
 
   const columnas: ColumnaExcel<LegalizacionFila>[] = [
     { clave: "codigo", titulo: "Código", ancho: 130, fija: true, texto: (f) => f.codigo },
-    { clave: "estado", titulo: "Estado", ancho: 170, texto: (f) => f.estado, celda: (f) => <EtiquetaEstadoLegalizacion estado={f.estado} /> },
+    { clave: "estado", titulo: "Estado", ancho: 220, texto: (f) => f.estado, celda: (f) => <EtiquetaEstadoLegalizacion estado={f.estado} /> },
     { clave: "responsable", titulo: "Responsable", ancho: 180, texto: (f) => f.responsableNombre },
     { clave: "proyecto", titulo: "Proyecto de la caja", ancho: 170, texto: (f) => f.proyectoCodigo || f.proyectoNombre },
     { clave: "empresa", titulo: "Grupo empresarial", ancho: 180, texto: (f) => f.empresaNombre },
@@ -230,7 +230,7 @@ function AccionesLegalizacion({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Devolver {devolviendo?.codigo}</DialogTitle>
-            <DialogDescription>Le llega al responsable para que la corrija y la envíe otra vez a Financiera.</DialogDescription>
+            <DialogDescription>Le llega al responsable y a los encargados de la caja para que la corrijan y la envíen otra vez.</DialogDescription>
           </DialogHeader>
           <Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} placeholder="Qué falta o qué hay que corregir" />
           {error && <p className="text-sm text-destructive">{error}</p>}

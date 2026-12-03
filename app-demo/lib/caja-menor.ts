@@ -2,6 +2,7 @@
 // Caja menor (procedimiento GF-PR-001 v2; 20270101007400_caja_menor.sql).
 // Financiera crea la caja (responsable, monto, tercero y cuenta del reembolso).
 // El responsable sube su LEGALIZACIÓN con todos los gastos y sus soportes:
+// (si la envía un encargado, primero la revisa el responsable de la caja, 20270101009300)
 // Financiera revisa -> Líder Financiera da el okay -> la app crea el cuadro de
 // pago (reembolso al responsable) y Gerencia lo aprueba en Aprobación de pagos.
 // Las reglas del procedimiento (70 %, tope) solo avisan; no hay recordatorio del 27.
@@ -18,10 +19,11 @@ export const MAX_GASTOS_CAJA_MENOR = 200
 // Procedimiento: legalizar cuando se haya gastado como máximo el 70 %.
 export const PORCENTAJE_LEGALIZAR = 70
 
-export type EstadoLegalizacion = "borrador" | "por_revisar" | "por_aprobar" | "en_gerencia" | "aprobada" | "devuelta" | "cancelada"
+export type EstadoLegalizacion = "borrador" | "por_revisar_responsable" | "por_revisar" | "por_aprobar" | "en_gerencia" | "aprobada" | "devuelta" | "cancelada"
 
 export const ETIQUETA_ESTADO_LEGALIZACION: Record<EstadoLegalizacion, string> = {
   borrador: "Borrador",
+  por_revisar_responsable: "En revisión del responsable",
   por_revisar: "En Financiera",
   por_aprobar: "En Líder Financiera",
   en_gerencia: "En Gerencia",
@@ -32,6 +34,7 @@ export const ETIQUETA_ESTADO_LEGALIZACION: Record<EstadoLegalizacion, string> = 
 
 export const CLASE_ESTADO_LEGALIZACION: Record<EstadoLegalizacion, string> = {
   borrador: "border-gray-300 bg-gray-50 text-gray-600",
+  por_revisar_responsable: "border-sky-300 bg-sky-50 text-sky-700",
   por_revisar: "border-amber-300 bg-amber-50 text-amber-700",
   por_aprobar: "border-amber-300 bg-amber-50 text-amber-700",
   en_gerencia: "border-blue-300 bg-blue-50 text-blue-700",
@@ -340,6 +343,10 @@ export type LegalizacionFila = {
   proyectoNombre: string
   empresaNombre: string
   enviadaEn: string
+  // Revisión del responsable cuando la envía un encargado (20270101009300).
+  enviadaPorNombre: string | null
+  responsableRevisoEn: string | null
+  puedeRevisarResponsable: boolean
   revisadaEn: string | null
   revisadaPorNombre: string | null
   aprobadaEn: string | null
@@ -398,6 +405,8 @@ export type LegalizacionDetalle = LegalizacionFila & {
 
 export const ETIQUETA_EVENTO_LEGALIZACION: Record<string, string> = {
   enviada: "Enviada a Financiera",
+  enviada_responsable: "Enviada al responsable de la caja para que la revise",
+  revisada_responsable: "El responsable la revisó y la pasó a Financiera",
   reenviada: "Corregida y enviada otra vez",
   revisada: "Financiera revisó los soportes",
   aprobada_lider: "Líder Financiera la aprobó (pasa a Gerencia)",
@@ -423,6 +432,9 @@ export function mapLegalizacionFila(r: any): LegalizacionFila {
     proyectoNombre: String(r.proyecto_nombre ?? ""),
     empresaNombre: String(r.empresa_nombre ?? ""),
     enviadaEn: String(r.enviada_en ?? ""),
+    enviadaPorNombre: r.enviada_por_nombre ?? null,
+    responsableRevisoEn: r.responsable_reviso_en ?? null,
+    puedeRevisarResponsable: Boolean(r.puede_revisar_responsable),
     revisadaEn: r.revisada_en ?? null,
     revisadaPorNombre: r.revisada_por_nombre ?? null,
     aprobadaEn: r.aprobada_en ?? null,

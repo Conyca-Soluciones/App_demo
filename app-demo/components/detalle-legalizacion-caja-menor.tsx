@@ -122,7 +122,10 @@ export function DetalleLegalizacion({ detalle }: { detalle: LegalizacionDetalle 
         <Dato etiqueta="Grupo empresarial">{detalle.empresaNombre}</Dato>
         <Dato etiqueta="Se reembolsa a">{caja ? caja.terceroNombre : "—"}</Dato>
         <Dato etiqueta="Cuenta">{caja?.cuentaTexto || "—"}</Dato>
-        <Dato etiqueta="Enviada">{formatearFechaHora(detalle.enviadaEn)}</Dato>
+        <Dato etiqueta={detalle.responsableRevisoEn ? "Pasó a Financiera" : "Enviada"}>{formatearFechaHora(detalle.enviadaEn)}</Dato>
+        {detalle.enviadaPorNombre && detalle.enviadaPorNombre !== detalle.responsableNombre && (
+          <Dato etiqueta="La envió">{detalle.enviadaPorNombre}</Dato>
+        )}
         <Dato etiqueta="Gastos">{detalle.nGastos}</Dato>
         <Dato etiqueta="Total">
           <span className="tabular-nums">{formatoMoneda(detalle.valorTotal)}</span>
@@ -149,6 +152,13 @@ export function DetalleLegalizacion({ detalle }: { detalle: LegalizacionDetalle 
         )}
       </div>
 
+      {detalle.estado === "por_revisar_responsable" && (
+        <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-800">
+          {detalle.puedeRevisarResponsable
+            ? `${detalle.enviadaPorNombre ?? "Un encargado"} la envió. Revisa los gastos y sus soportes y pásala a Financiera, o devuélvela con el motivo.`
+            : `La está revisando ${detalle.responsableNombre}, responsable de la caja. Todavía no está en Financiera.`}
+        </p>
+      )}
       {detalle.estado === "devuelta" && detalle.motivoDevolucion && (
         <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
           <span className="font-medium">Devuelta{detalle.devueltaPorNombre ? ` por ${detalle.devueltaPorNombre}` : ""}:</span>{" "}

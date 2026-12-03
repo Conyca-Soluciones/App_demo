@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  ETIQUETA_ESTADO_LEGALIZACION,
   avisosLegalizacion,
   cajaParaGuardar,
   gastoParaGuardar,
@@ -214,6 +215,17 @@ describe("mapLegalizacionDetalle", () => {
     expect(d.gastos[0].soporte.ruta).toBe("u/a.pdf")
     expect(d.eventos[0].usuarioNombre).toBe("Inge")
     expect(mapLegalizacionDetalle({ estado: "raro" }).estado).toBe("por_revisar")
+  })
+  it("revisión del responsable cuando la envía un encargado (20270101009300)", () => {
+    const d = mapLegalizacionDetalle({
+      estado: "por_revisar_responsable", enviada_por_nombre: "Encargada", responsable_nombre: "Responsable", puede_revisar_responsable: true,
+    })
+    expect([d.estado, d.enviadaPorNombre, d.puedeRevisarResponsable, d.responsableRevisoEn]).toEqual([
+      "por_revisar_responsable", "Encargada", true, null,
+    ])
+    expect(ETIQUETA_ESTADO_LEGALIZACION[d.estado]).toBe("En revisión del responsable")
+    // De antes de la migración: sin esos datos.
+    expect(mapLegalizacionDetalle({ estado: "aprobada" })).toMatchObject({ enviadaPorNombre: null, puedeRevisarResponsable: false })
   })
 })
 
