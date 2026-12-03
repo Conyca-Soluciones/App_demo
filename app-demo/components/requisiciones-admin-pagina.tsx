@@ -362,6 +362,8 @@ function MisRequisicionesAdmin({
     ...(nomina
       ? []
       : [{ clave: "tipo", titulo: "Tipo", ancho: 180, texto: (r: RequisicionAdminFila) => etiquetaTipoFila(r) }]),
+    // Recursos Humanos ve también las nóminas que hizo otra persona (20270101009800).
+    ...(nomina ? [{ clave: "hizo", titulo: "La hizo", ancho: 160, texto: (r: RequisicionAdminFila) => r.creadoPorNombre ?? "" }] : []),
     { clave: "metodo", titulo: "Método", ancho: 120, texto: (r) => ETIQUETA_METODO_REQ_ADMIN[r.metodo] },
     { clave: "empresas", titulo: "Grupo empresarial", ancho: 240, flexible: true, texto: (r) => r.empresas ?? "" },
     { clave: "items", titulo: "Ítems", ancho: 70, alinear: "center", texto: (r) => String(r.nItems) },
@@ -523,6 +525,13 @@ function VerRequisicionAdmin({
     }
   }, [id])
 
+  // Después de poner un soporte de nómina (Recursos Humanos).
+  function recargar() {
+    obtenerRequisicionAdmin(id)
+      .then((d: RequisicionAdminDetalle) => setCarga({ id, detalle: d, error: null }))
+      .catch((e) => setErrorAccion(e instanceof Error ? e.message : "No se pudo actualizar."))
+  }
+
   const actual = carga?.id === id ? carga : null
   const d = actual?.detalle ?? null
   const editable = d ? d.esMia && d.editable : false
@@ -557,7 +566,7 @@ function VerRequisicionAdmin({
         ) : actual.error ? (
           <p className="text-sm text-destructive">{actual.error}</p>
         ) : d ? (
-          <DetalleRequisicionAdmin detalle={d} />
+          <DetalleRequisicionAdmin detalle={d} onSoporte={recargar} />
         ) : null}
 
         {cancelando && (

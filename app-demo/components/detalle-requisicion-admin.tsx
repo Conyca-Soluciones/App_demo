@@ -1,10 +1,12 @@
 "use client"
 
-import { Paperclip } from "lucide-react"
+import { useState } from "react"
+import { Paperclip, Upload } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/lib/supabase/client"
 import { TablaExcel, type ColumnaExcel } from "@/components/tabla-excel"
+import { SoporteNominaDialogo } from "@/components/soporte-nomina-dialogo"
 import { HistorialTimeline } from "@/components/historial-timeline"
 import { GastosDeCuadroCajaMenor } from "@/components/gastos-cuadro-caja-menor"
 import { CLASE_ESTADO_PAGO, ETIQUETA_ESTADO_PAGO, formatoMoneda, type EstadoPago } from "@/lib/pagos"
@@ -275,13 +277,36 @@ function Dato({ etiqueta, children }: { etiqueta: string; children: React.ReactN
 }
 
 // Detalle de un cuadro de pagos administrativos (quien lo hizo y A&F). Los
-// botones los pone cada pantalla.
-export function DetalleRequisicionAdmin({ detalle }: { detalle: RequisicionAdminDetalle }) {
+// botones los pone cada pantalla. `onSoporte`: donde se puede adjuntar o cambiar
+// el soporte de una nómina (Recursos Humanos); recarga el detalle.
+export function DetalleRequisicionAdmin({ detalle, onSoporte }: { detalle: RequisicionAdminDetalle; onSoporte?: () => void }) {
+  const [soporteDe, setSoporteDe] = useState<ItemReqAdmin | null>(null)
+  const conSoportes = Boolean(onSoporte) && detalle.items.some((i) => i.soporteEditable)
+  const sinSoporte = detalle.items.filter((i) => !i.soporte).length
   const columnas = columnasItemsReqAdmin<ItemReqAdmin>(leerItem, {
     nomina: detalle.tipo === "nomina",
     conAnticipo: detalle.conAnticipo,
     conDescuentos: detalle.items.some((i) => i.descuentos > 0),
   })
+  if (conSoportes) {
+    // Junto al nombre y con botones, para no buscarla al final de la tabla.
+    const soporte = columnas.splice(columnas.findIndex((c) => c.clave === "soporte"), 1)[0]
+    const ver = soporte.celda!
+    columnas.splice(columnas.findIndex((c) => c.clave === "factura") + 1, 0, {
+      ...soporte,
+      ancho: 210,
+      celda: (i) => (
+        <div className="flex flex-wrap items-center gap-1">
+          {i.soporte && ver(i)}
+          {i.soporteEditable && (
+            <Button size="sm" variant="outline" className="h-7 gap-1 px-2" onClick={() => setSoporteDe(i)}>
+              <Upload className="h-3.5 w-3.5" /> {i.soporte ? "Cambiar" : "Adjuntar"}
+            </Button>
+          )}
+        </div>
+      ),
+    })
+  }
   const conAnticipo = detalle.items.filter((i) => i.anticipo)
   // Pago de cada ítem (una fila del consolidado); A&F los aprueba o rechaza
   // juntos, con la requisición.
@@ -390,6 +415,15 @@ export function DetalleRequisicionAdmin({ detalle }: { detalle: RequisicionAdmin
         <GastosDeCuadroCajaMenor legalizacionId={detalle.cajaMenorLegalizacionId} />
       )}
 
+      {conSoportes && (
+        <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+          {sinSoporte === 0
+            ? "Todos tienen soporte. "
+            : `${sinSoporte === 1 ? "Falta 1 soporte" : `Faltan ${sinSoporte} soportes`} de ${detalle.items.length}. `}
+          Puedes cambiarlos hasta que Contabilidad liquide el pago; la nómina no vuelve a aprobación.
+        </p>
+      )}
+
       <TablaExcel dosLineas
         filas={detalle.items}
         columnas={columnas}
@@ -399,7 +433,7 @@ export function DetalleRequisicionAdmin({ detalle }: { detalle: RequisicionAdmin
           titulo: (i) => `${i.orden}. ${i.facturaNombre}`,
           subtitulo: (i) => i.concepto,
           esquina: (i) => <span className="text-sm font-medium tabular-nums">{formatoMoneda(i.anticipo?.valor ?? i.valor)}</span>,
-          campos: ["metodo", "empresa", "titular", "documento", "banco", "numeroCuenta", "proyecto", "anticipo", "saldo", "observaciones", "pago"],
+          campos: ["metodo", "empresa", "titular", "documento", "banco", "numeroCuenta", "proyecto", "anticipo", "saldo", "observaciones", "soporte", "pago"],
         }}
       />
       <p className="text-right text-sm">
@@ -408,8 +442,20 @@ export function DetalleRequisicionAdmin({ detalle }: { detalle: RequisicionAdmin
 
       <div>
         <p className="mb-2 text-sm font-medium">Historial</p>
-        <HistorialTimeline tipo="requisicion_admin" id={detalle.id} />
+        {/* key: un soporte nuevo se ve de una vez en el historial. */}
+        <HistorialTimeline key={detalle.items.map((i) => i.soporte?.ruta ?? "").join("|")} tipo="requisicion_admin" id={detalle.id} />
       </div>
+
+      {soporteDe && (
+        <SoporteNominaDialogo
+          item={soporteDe}
+          onCerrar={() => setSoporteDe(null)}
+          onGuardado={() => {
+            setSoporteDe(null)
+            onSoporte?.()
+          }}
+        />
+      )}
     </div>
   )
 }
