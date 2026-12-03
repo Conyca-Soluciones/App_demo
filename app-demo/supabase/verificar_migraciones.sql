@@ -831,5 +831,9 @@ select * from (
   select '20270101009600_rendimiento_presupuesto_y_pendientes',
          exists (select 1 from pg_proc where proname = 'estado_apu_items')
          and exists (select 1 from pg_proc where proname = '_pendientes_de' and prosrc like '%pares as materialized%')
+  union all
+  select '20270101009700_requisicion_espera_agrupada',
+         exists (select 1 from pg_proc where proname = '_sumar_a_requisicion')
+         and exists (select 1 from pg_proc where proname = '_enviar_requisicion_espera' and prosrc like '%_requisicion_abierta_de_espera%')
 ) t
 order by 1;
