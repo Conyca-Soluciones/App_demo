@@ -118,6 +118,8 @@ export const PESTANAS: Pestana[] = [
   { clave: "contratos.informes", titulo: "Informes", seccion: "Contratos", url: "/", rutas: [], nota: "Todavía sin página." },
 
   { clave: "admin.visualizacion", titulo: "Control del proyecto", seccion: "Control", url: "/admin/visualizacion", rutas: ["/admin/visualizacion", "/contratos/otrosi-pdf"] },
+  // Requisiciones, pagos administrativos y contratos del proyecto, de todos (20270101009400).
+  { clave: "control.seguimiento", titulo: "Seguimiento del proyecto", seccion: "Control", url: "/seguimiento", rutas: ["/seguimiento", "/contratos/otrosi-pdf"], nota: "Solo consulta. Las requisiciones y los contratos salen si el rol también tiene Registro de requisiciones y Contratos por grupos." },
 
   // A&F (Administrativo y Financiero)
   // Antes eran para todos (sin matriz); desde 20270101001400 se dan por rol.

@@ -828,10 +828,13 @@ export function TarjetaEspera({
   espera: e,
   onCambio,
   titulo,
+  soloLectura = false,
 }: {
   espera: ReqAdministrativaEspera
   onCambio: () => void
   titulo?: string
+  // Seguimiento del proyecto: se ve sin los botones (los usa solo quien la pidió).
+  soloLectura?: boolean
 }) {
   const [procesando, setProcesando] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -916,7 +919,7 @@ export function TarjetaEspera({
               {n.descripcion} · <span className="tabular-nums">{formatoCantidad(n.cantidad)}</span> {n.unidad}
               {n.estado === "rechazado" && n.motivoRechazo && <span className="text-red-700"> · Motivo: {n.motivoRechazo}</span>}
             </p>
-            {n.estado === "rechazado" && (
+            {n.estado === "rechazado" && !soloLectura && (
               <div className="flex flex-wrap items-center gap-2 pl-2">
                 <div className="min-w-72 flex-1">
                   <BuscadorAsync
@@ -944,7 +947,7 @@ export function TarjetaEspera({
 
       {error && <p className="text-destructive">{error}</p>}
 
-      {cancelando ? (
+      {soloLectura ? null : cancelando ? (
         <div className="space-y-2 rounded-md border bg-background p-3">
           <Label htmlFor={`motivo-espera-${e.id}`}>Motivo de la cancelación</Label>
           <Textarea id={`motivo-espera-${e.id}`} rows={2} value={motivo} onChange={(x) => setMotivo(x.target.value)} />

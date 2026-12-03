@@ -641,6 +641,8 @@ export type FiltrosRequisiciones = {
   solicitadoPorId?: string
   // Normales o extraordinarias (por encima del presupuesto); sin esto, todas.
   tipo?: "normal" | "extraordinaria"
+  // Seguimiento del proyecto: las canceladas no salen si no se piden.
+  sinCanceladas?: boolean
   desde?: string // YYYY-MM-DD, por fecha de la requisición
   hasta?: string // YYYY-MM-DD, inclusive
 }
@@ -676,6 +678,7 @@ async function consultaRequisiciones(filtros: FiltrosRequisiciones) {
 
     if (filtros.numero !== undefined) query = query.eq("numero", filtros.numero)
     if (filtros.estado) query = query.eq("estado", filtros.estado)
+    if (filtros.sinCanceladas) query = query.neq("estado", "cancelada")
     if (filtros.solicitadoPorId) query = query.eq("solicitado_por", filtros.solicitadoPorId)
     if (filtros.tipo) query = query.eq("extraordinaria", filtros.tipo === "extraordinaria")
     // Colombia es UTC-5 todo el año: así "hasta" incluye el día completo.
