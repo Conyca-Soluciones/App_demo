@@ -4811,6 +4811,12 @@ rechazan. Quien la hizo la cancela mientras no haya OC vigente.
   `requisiciones_admin_espera.lineas` = lo del maestro que falta, `lineas_enviadas` = lo que salió, `requisicion_id` =
   la primera. La tarjeta de la espera dice "Salió en RQ-…" por insumo y "Cancelar lo que falta" (lo que ya salió
   sigue). Caso: la de Ricardo del 22/11 (11 de 14 aprobados) no salía en Requisiciones.
+- **Una requisición por solicitud** (`20270101009700`, 2026-12-03, pedido de la usuaria; cambia lo de arriba): al aprobar de
+  seguido, cada insumo salía en su propia requisición (43 en 6 minutos). Ahora `_enviar_requisicion_espera` SUMA lo aprobado a
+  la requisición de esa misma espera mientras siga por aprobar (`_requisicion_abierta_de_espera`, `_sumar_a_requisicion`;
+  hasta 50 insumos; si es dotación, solo mientras SST no la haya revisado). Si ya la resolvieron, sale otra, que recibe lo
+  siguiente. A quien aprueba no le llega otro aviso ni correo: el que no ha leído se actualiza con el total
+  (`_contar_en_avisos_requisicion`). Vale para administrativas y extraordinarias.
 - **Corregir una administrativa rechazada** (`20270101008200`, 2026-11-28, decisión del usuario): quien la hizo
   también la modifica si Subgerencia la RECHAZÓ (todas sus líneas rechazadas o canceladas): botón "Corregir y
   reenviar" del detalle; el formulario llega con los insumos rechazados y el motivo. Al guardar, las líneas vuelven a
@@ -5452,6 +5458,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101009400` seguimiento del proyecto (requisiciones, pagos administrativos y contratos para el Director de obra).
 `20270101009500` dotación SST: revisión de SST antes de Subgerencia en las requisiciones administrativas.
 `20270101009600` rendimiento: estado del presupuesto en una consulta y conversiones pendientes más rápidas.
+`20270101009700` lo aprobado de una requisición en espera se junta en una sola mientras siga por aprobar.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).
