@@ -522,7 +522,7 @@ export function detalleEvento(e: EventoHistorial, tipo: TipoHistorial): string[]
   if (tipo === "contrato" && e.evento === "minuta_guardada") return lineasCambios(d.cambios)
   // Con actividades sobre el tope va primero a Gerencia (20270101004200).
   if (tipo === "contrato" && (e.evento === "creada" || e.evento === "reenviada") && d.sobre_tope === true)
-    return ["Con actividades por encima del tope: va primero a Gerencia para autorizar"]
+    return ["Se pasa del presupuesto: va primero a Gerencia para autorizar"]
   if (tipo === "entrada") {
     if (e.evento === "registrada" && d.numero != null) return [`Entrada ${d.numero}${d.orden != null ? ` · ${typeof d.orden === "string" ? d.orden : `OC ${d.orden}`}` : ""}${d.remision ? ` · remisión ${d.remision}` : ""}`]
     if (e.evento === "linea_editada") return [`${formatoValor(d.insumo)}: ${formatoValor(d.de)} → ${formatoValor(d.a)}`]

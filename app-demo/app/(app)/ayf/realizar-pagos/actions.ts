@@ -51,12 +51,13 @@ function enteros(lista: number[] | undefined, min: number, max: number, nombre: 
 
 const CAMPOS_TERCERO = "razon_social, tipo_documento, numero_documento, dv, nombre_banco, nombres, apellidos"
 const CAMPOS = `
-  id, referencia, anio, semana, estado, fuente, valor_a_pagar, fuera_dispersor, cuenta_debitar_id, dispersion_id,
+  id, referencia, anio, semana, estado, fuente, concepto, valor_a_pagar, fuera_dispersor, cuenta_debitar_id, dispersion_id,
   cuenta_confirmada_en, cuenta_modificada, etiquetas, tercero_id, titular_tercero_id, proyecto_id,
   es_pse:pago_es_pse, pagado_manual_por, pago_comprobante_nombre, pago_comprobante_ruta, pago_soporte_nombre, dispersado_en,
   consolidado:consolidados!pagos_consolidado_id_fkey(nombre),
   req:requisiciones_admin!pagos_requisicion_admin_id_fkey(metodo),
-  req_item:requisicion_admin_items!pagos_requisicion_admin_item_id_fkey(titular_nombre),
+  req_item:requisicion_admin_items!pagos_requisicion_admin_item_id_fkey(titular_nombre, observaciones),
+  orden:ordenes_compra(pago_observaciones),
   proyecto:proyectos!pagos_proyecto_id_fkey(codigo, nombre),
   empresa:empresas!pagos_empresa_id_fkey(razon_social),
   tercero:terceros!pagos_tercero_id_fkey(${CAMPOS_TERCERO}),
@@ -127,6 +128,8 @@ function mapPagoDispersor(f: any): PagoDispersor {
     // la cuenta es del titular si se eligió otro; si no, de quien factura
     beneficiario: terceroDe(f.titular_tercero_id ? f.titular : f.tercero),
     factura: f.tercero?.razon_social ?? f.req_item?.titular_nombre ?? null,
+    concepto: f.concepto ?? null,
+    observaciones: f.orden?.pago_observaciones ?? f.req_item?.observaciones ?? null,
     cuenta: f.cuenta
       ? { banco, tipoCuenta: f.cuenta.tipo_cuenta ?? "", numero: f.cuenta.numero_cuenta ?? "", estado: f.cuenta.estado ?? "", etiqueta: f.cuenta.etiqueta ?? "" }
       : null,
@@ -385,7 +388,8 @@ async function soportesPagoManual(supabase: any, ids: string[]): Promise<number>
     const nombre = nombreSoportePagoManual(tanda, p.referencia ?? p.id.slice(0, 8), medio)
     const notas = [
       titularPse ? `Factura: ${p.terceroNombre ?? "—"} · ${p.terceroDocumento ?? ""}` : null,
-      p.pagoObservaciones ? `Información para el pago: ${p.pagoObservaciones}` : null,
+      // Las de un pago administrativo no: pueden traer usuario y clave, y el PDF se copia a Drive.
+      p.pagoObservaciones && !p.requisicionAdminId ? `Información para el pago: ${p.pagoObservaciones}` : null,
       `Origen: ${p.origen || "—"}`,
     ].filter((x): x is string => Boolean(x))
     const contenido = new Uint8Array(

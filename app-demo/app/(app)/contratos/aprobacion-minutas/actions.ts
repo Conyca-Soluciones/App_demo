@@ -34,7 +34,7 @@ export async function listarMinutasGerencia(filtros: FiltrosMinutas): Promise<So
   return filas.map(mapFilaContrato)
 }
 
-// Contratos de obra o mano de obra con actividades por encima del tope,
+// Contratos que se pasan del presupuesto (en valor o en cantidad, 20270101010100),
 // esperando la autorización de Gerencia (20270101004200).
 export async function listarContratosSobreTope(proyectoId?: string): Promise<SolicitudContratoFila[]> {
   await requerirPestana("contratos.aprobar_minutas")

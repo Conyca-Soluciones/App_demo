@@ -388,9 +388,10 @@ function Contenido({
           </div>
           {pago.novedad && <p className="mt-1 text-xs text-amber-700">{pago.novedad}</p>}
           {pago.pagoObservaciones && (
-            <p className="mt-1 whitespace-pre-line text-xs text-muted-foreground">
-              Observaciones del pago: {pago.pagoObservaciones}
-            </p>
+            <div className="mt-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+              <div className="text-xs font-medium">{pago.metodoPago === "pse" ? "Información para pagar por PSE" : "Observaciones del pago"}</div>
+              <p className="whitespace-pre-line break-words">{pago.pagoObservaciones}</p>
+            </div>
           )}
         </div>
       </div>

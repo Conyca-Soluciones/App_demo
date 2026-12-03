@@ -121,7 +121,7 @@ async function guardarSolicitud(
       observaciones: d.observaciones ?? "",
       domicilio_departamento: d.departamentoDomicilio,
       datos_tipo: datosTipoABase(d.tipo, d.datosTipo),
-      // Actividades sobre el tope (obra y mano de obra): la base decide si hace
+      // Actividades que se pasan del presupuesto: la base decide si hace
       // falta y entonces la exige (20270101004200).
       sobre_tope_justificacion: d.sobreTopeJustificacion ?? "",
       // Lista de ítems de un suministro a valor global (20270101006700).

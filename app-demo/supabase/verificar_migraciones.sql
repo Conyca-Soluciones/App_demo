@@ -846,5 +846,9 @@ select * from (
   union all
   select '20270101010000_cambiar_empresa_pagos',
          exists (select 1 from pg_proc where proname = 'cambiar_empresa_pagos')
+  union all
+  select '20270101010100_contratos_sobre_presupuesto',
+         exists (select 1 from information_schema.columns where table_name = 'contrato_anexo_items' and column_name = 'disponible_al_pedir')
+         and exists (select 1 from pg_proc where proname = '_guardar_solicitud_contrato' and prosrc like '%disponible_al_pedir%')
 ) t
 order by 1;

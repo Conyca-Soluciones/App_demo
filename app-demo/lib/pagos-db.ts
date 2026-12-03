@@ -21,7 +21,7 @@ export const CAMPOS_PAGO = `
   orden:ordenes_compra(numero, codigo, tipo_pago, fecha_pago_credito, pago_inmediato, metodo_pago, pago_observaciones, pse_titular_nombre, pse_titular_tipo_documento, pse_titular_documento),
   acta:actas(numero, valor_bruto, contrato:contratos(numero_contrato, metodo_pago, pago_observaciones, pse_titular_nombre)),
   req:requisiciones_admin!pagos_requisicion_admin_id_fkey(numero, metodo),
-  req_item:requisicion_admin_items!pagos_requisicion_admin_item_id_fkey(metodo, codigo, anticipo_porcentaje, titular_nombre, titular_tipo_documento, titular_documento),
+  req_item:requisicion_admin_items!pagos_requisicion_admin_item_id_fkey(metodo, codigo, anticipo_porcentaje, observaciones, titular_nombre, titular_tipo_documento, titular_documento),
   proyecto:proyectos(codigo, nombre),
   empresa:empresas(razon_social),
   tercero:terceros!pagos_tercero_id_fkey(razon_social, tipo_documento, numero_documento, dv, rut_nombre),
@@ -191,7 +191,7 @@ export function mapPago(f: any): Pago {
           ? (f.titular?.razon_social ?? "otro tercero")
           : null,
     metodoPago: pse ? "pse" : "transferencia",
-    pagoObservaciones: f.orden?.pago_observaciones ?? f.acta?.contrato?.pago_observaciones ?? null,
+    pagoObservaciones: f.orden?.pago_observaciones ?? f.acta?.contrato?.pago_observaciones ?? f.req_item?.observaciones ?? null,
     numeroFactura: f.numero_factura ?? null,
     // Pagos de SINCO: quien lo pidió allá (texto del cuadro).
     solicitadoPorNombre: f.solicitante?.nombre ?? f.sinco?.solicita ?? null,

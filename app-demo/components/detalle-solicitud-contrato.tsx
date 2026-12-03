@@ -199,10 +199,10 @@ export function DetalleSolicitudContrato({
                 <div className="rounded-md border border-violet-300 bg-violet-50 px-3 py-2 text-violet-900 dark:bg-violet-950/30 dark:text-violet-200">
                   <p className="font-medium">
                     {detalle.estado === "por_autorizar"
-                      ? "Actividades por encima del tope: espera la autorización de Gerencia"
+                      ? "Se pasa del presupuesto: espera la autorización de Gerencia"
                       : detalle.sobreTopeAutorizadoAt
-                        ? `Gerencia autorizó los valores por encima del tope${detalle.sobreTopeAutorizadoPorNombre ? ` (${detalle.sobreTopeAutorizadoPorNombre})` : ""} el ${fechaContrato(detalle.sobreTopeAutorizadoAt)}`
-                        : "Actividades por encima del tope"}
+                        ? `Gerencia autorizó pasarse del presupuesto${detalle.sobreTopeAutorizadoPorNombre ? ` (${detalle.sobreTopeAutorizadoPorNombre})` : ""} el ${fechaContrato(detalle.sobreTopeAutorizadoAt)}`
+                        : "Se pasa del presupuesto"}
                   </p>
                   <p className="whitespace-pre-line">Justificación: {detalle.sobreTopeJustificacion}</p>
                 </div>
@@ -315,6 +315,12 @@ export function DetalleSolicitudContrato({
                               {it.sinManoObra && (
                                 <span className="block text-xs text-amber-700 dark:text-amber-400">
                                   Sin mano de obra en el APU: el tope fue el ítem completo (revisar el valor).
+                                </span>
+                              )}
+                              {it.disponibleAlPedir != null && it.cantidad > it.disponibleAlPedir && (
+                                <span className="block text-xs text-violet-700 dark:text-violet-300 tabular-nums">
+                                  Más cantidad que el presupuesto: quedaban {numero(it.disponibleAlPedir)} {it.unidad} ·{" "}
+                                  {numero(it.cantidad - it.disponibleAlPedir)} de más ({pesos((it.cantidad - it.disponibleAlPedir) * it.valorUnitario)})
                                 </span>
                               )}
                               {it.topeValorUnitario != null && it.valorUnitario > it.topeValorUnitario && (

@@ -36,7 +36,6 @@ import {
   numero,
   sinManoObraEnApu,
   motivoItemNoListo,
-  permiteSobreTope,
   topeValorUnitario,
   cupoActividad,
   tieneTrabajos,
@@ -403,7 +402,8 @@ function ListaItemsGlobales({
 }
 
 // Buscador de un ítem del presupuesto (por código o descripción). Muestra
-// hasta 10 coincidencias; los ítems sin cantidad disponible salen deshabilitados.
+// hasta 10 coincidencias; los ítems sin cantidad disponible salen deshabilitados,
+// salvo con `conAgotados` (contrato: se pide y lo autoriza Gerencia).
 export function SelectorItemPresupuesto({
   etiqueta,
   catalogo,
@@ -411,10 +411,12 @@ export function SelectorItemPresupuesto({
   disabled,
   onElegir,
   tipo,
+  conAgotados = false,
 }: {
   etiqueta: string
   // tipo de contrato: obra y mano de obra no eligen ítems que no están listos
   tipo?: string
+  conAgotados?: boolean
   catalogo: ItemPresupuestoContrato[]
   excluir: Set<string>
   disabled: boolean
@@ -466,10 +468,10 @@ export function SelectorItemPresupuesto({
                 const agotado = c.disponible <= 0
                 const noListo = tipo ? motivoItemNoListo(c, tipo) : null
                 return (
-                  <li key={c.id} role="option" aria-selected={false} aria-disabled={agotado || Boolean(noListo)} className="border-b last:border-b-0">
+                  <li key={c.id} role="option" aria-selected={false} aria-disabled={(agotado && !conAgotados) || Boolean(noListo)} className="border-b last:border-b-0">
                     <button
                       type="button"
-                      disabled={agotado || Boolean(noListo)}
+                      disabled={(agotado && !conAgotados) || Boolean(noListo)}
                       title={noListo ?? undefined}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
@@ -485,7 +487,7 @@ export function SelectorItemPresupuesto({
                         {noListo && <span className="block text-xs text-amber-700">No se puede contratar todavía: {noListo.toLowerCase()}.</span>}
                       </span>
                       <span className="text-right text-xs tabular-nums">
-                        {agotado ? "Contratado" : `${numero(c.disponible)} ${c.unidad ?? ""}`}
+                        {agotado ? "Todo contratado" : `${numero(c.disponible)} ${c.unidad ?? ""}`}
                       </span>
                       <span className="text-right text-xs tabular-nums">{pesos(c.valorUnitario)}</span>
                     </button>
@@ -573,11 +575,11 @@ export function SolicitudContratoForm({
         const propia = propias.get(i.id) ?? 0
         const trabajos = i.trabajos?.map((t) => {
           const extra = propia + (propiasTrabajo.get(`${i.id}|${t.categoriaId}`) ?? 0)
-          return extra ? { ...t, contratado: t.contratado - extra, disponible: t.disponible + extra } : t
+          return extra ? { ...t, contratado: t.contratado - extra, disponible: Math.max(i.cantidad - (t.contratado - extra), 0) } : t
         })
         return [
           i.id,
-          propia ? { ...i, contratado: i.contratado - propia, disponible: i.disponible + propia, trabajos } : { ...i, trabajos },
+          propia ? { ...i, contratado: i.contratado - propia, disponible: Math.max(i.cantidad - (i.contratado - propia), 0), trabajos } : { ...i, trabajos },
         ]
       })
     )
@@ -600,15 +602,15 @@ export function SolicitudContratoForm({
       ),
     [f.items, f.tipo, catalogoPorId]
   )
-  // Actividades por encima del tope (obra y mano de obra): las autoriza Gerencia (20270101004200).
+  // Actividades que se pasan del presupuesto, en valor o en cantidad: las autoriza Gerencia (20270101010100).
   const haySobreTope =
     f.anexoTipo === "valores_unitarios" &&
-    permiteSobreTope(f.tipo) &&
     f.items.some((it) => {
       const ref = it.presupuestoItemId ? catalogoPorId.get(it.presupuestoItemId) : undefined
       const cupo = ref ? cupoActividad(ref, f.tipo, it.manoObraCategoriaId) : null
       const v = leerNumero(it.valorUnitario)
-      return Boolean(cupo && v !== null && v > cupo.tope)
+      const c = leerNumero(it.cantidad)
+      return Boolean(cupo && ((v !== null && v > cupo.tope) || (c !== null && c > cupo.disponible)))
     })
 
   useEffect(() => {
@@ -1011,9 +1013,9 @@ export function SolicitudContratoForm({
         ) : (
           <div className="space-y-2" data-error={Boolean(errores.items)}>
             <p className="text-xs text-muted-foreground">
-              Cada actividad es un ítem del presupuesto vigente. La cantidad no puede pasar lo disponible (presupuestado menos lo
-              que ya tienen otros contratos) y el valor unitario no puede pasar el del presupuesto.
-              {permiteSobreTope(f.tipo) && " Si hace falta pasarlo, el contrato va primero a Gerencia para que lo autorice."}
+              Cada actividad es un ítem del presupuesto vigente. Si la cantidad pasa lo disponible (presupuestado menos lo que ya
+              tienen otros contratos) o el valor unitario pasa el del presupuesto, el contrato va primero a Gerencia para que lo
+              autorice.
             </p>
             <div className="overflow-x-auto rounded-md border">
               <table className="w-full min-w-[820px] text-sm">
@@ -1042,8 +1044,6 @@ export function SolicitudContratoForm({
                     const excedeCantidad = Boolean(cupo && c !== null && c > disponible)
                     const tope = cupo?.tope ?? 0
                     const excedeValor = Boolean(cupo && v !== null && v > tope)
-                    // En obra y mano de obra se puede pasar, con autorización de Gerencia.
-                    const sobreTope = excedeValor && permiteSobreTope(f.tipo)
                     const cambiarItem = (cambios: Partial<typeof it>) =>
                       cambiar(
                         "items",
@@ -1131,6 +1131,7 @@ export function SolicitudContratoForm({
                             <SelectorItemPresupuesto
                               etiqueta={`Ítem del presupuesto ${i + 1}`}
                               tipo={f.tipo}
+                              conAgotados
                               catalogo={catalogoParaSelector}
                               excluir={itemsUsados}
                               disabled={enviando}
@@ -1143,14 +1144,14 @@ export function SolicitudContratoForm({
                                   const usados = new Set(
                                     f.items.filter((x) => x.presupuestoItemId === item.id).map((x) => x.manoObraCategoriaId)
                                   )
-                                  trabajo =
-                                    real.trabajos!.find((t) => !t.pendiente && !usados.has(t.categoriaId) && t.disponible > 0)?.categoriaId ?? ""
+                                  const libres = real.trabajos!.filter((t) => !t.pendiente && !usados.has(t.categoriaId))
+                                  trabajo = (libres.find((t) => t.disponible > 0) ?? libres[0])?.categoriaId ?? ""
                                 }
                                 const cupoNuevo = real ? cupoActividad(real, f.tipo, trabajo) : null
                                 cambiarItem({
                                   presupuestoItemId: item.id,
                                   manoObraCategoriaId: trabajo,
-                                  // Se propone el tope (mano de obra en mano de obra); solo se puede bajar.
+                                  // Se propone el tope (mano de obra en mano de obra); pasarlo lo autoriza Gerencia.
                                   valorUnitario: numero(cupoNuevo?.tope ?? item.valorUnitario),
                                 })
                               }}
@@ -1166,9 +1167,11 @@ export function SolicitudContratoForm({
                             value={it.cantidad}
                             onChange={(e) => cambiarItem({ cantidad: e.target.value })}
                             disabled={enviando || !ref}
-                            className={`${claseCampo(excedeCantidad)} text-right`}
+                            className={`${claseCampo()} text-right ${excedeCantidad ? "border-violet-400" : ""}`}
                           />
-                          {excedeCantidad && <p className="px-1 text-xs text-destructive">Máx. {numero(disponible)}</p>}
+                          {excedeCantidad && (
+                            <p className="px-1 text-xs text-violet-700 dark:text-violet-300">Quedan {numero(disponible)}: lo autoriza Gerencia</p>
+                          )}
                         </td>
                         <td className="p-1">
                           <input
@@ -1177,14 +1180,10 @@ export function SolicitudContratoForm({
                             value={it.valorUnitario}
                             onChange={(e) => cambiarItem({ valorUnitario: e.target.value })}
                             disabled={enviando || !ref}
-                            className={`${claseCampo(excedeValor && !sobreTope)} text-right ${sobreTope ? "border-violet-400" : ""}`}
+                            className={`${claseCampo()} text-right ${excedeValor ? "border-violet-400" : ""}`}
                           />
-                          {sobreTope ? (
-                            <p className="px-1 text-xs text-violet-700 dark:text-violet-300">
-                              Tope {pesos(tope)}: lo autoriza Gerencia
-                            </p>
-                          ) : (
-                            excedeValor && <p className="px-1 text-xs text-destructive">Máx. {pesos(tope)}</p>
+                          {excedeValor && (
+                            <p className="px-1 text-xs text-violet-700 dark:text-violet-300">Tope {pesos(tope)}: lo autoriza Gerencia</p>
                           )}
                         </td>
                         <td className="px-2 py-2.5 text-right tabular-nums">{subtotal !== null ? pesos(subtotal) : "—"}</td>
@@ -1224,15 +1223,15 @@ export function SolicitudContratoForm({
                   Justificación para Gerencia *
                 </label>
                 <p className="text-xs text-violet-800 dark:text-violet-300">
-                  Hay actividades con valor unitario por encima del tope. El contrato va primero a Gerencia para que lo
-                  autorice; después sigue a pre-aprobación de Jurídica.
+                  Hay actividades que se pasan del presupuesto (en cantidad o en valor unitario). El contrato va primero a
+                  Gerencia para que lo autorice; después sigue a pre-aprobación de Jurídica.
                 </p>
                 <textarea
                   id="contrato-sobre-tope"
                   rows={3}
                   value={f.sobreTopeJustificacion}
                   onChange={(e) => cambiar("sobreTopeJustificacion", e.target.value, "sobreTope")}
-                  placeholder="Por qué se necesita pagar por encima del tope (precio de mercado, cotizaciones, condiciones de la obra...)"
+                  placeholder="Por qué hay que pasarse del presupuesto (mayores cantidades, precio de mercado, cotizaciones, condiciones de la obra...)"
                   disabled={enviando}
                   className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 />

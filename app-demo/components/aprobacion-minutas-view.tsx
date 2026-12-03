@@ -59,7 +59,7 @@ type Accion = AccionMinuta | `tope_${AccionTope}`
 const TEXTO_ACCION: Record<Accion, { titulo: string; explicacion: string; boton: string; pideMotivo: boolean }> = {
   tope_autorizar: {
     titulo: "Autorizar sobre el tope",
-    explicacion: "La solicitud sigue a pre-aprobación de Jurídica con estos valores. Quien la pidió recibe una notificación.",
+    explicacion: "La solicitud sigue a pre-aprobación de Jurídica con estos valores y cantidades. Quien la pidió recibe una notificación.",
     boton: "Autorizar",
     pideMotivo: false,
   },

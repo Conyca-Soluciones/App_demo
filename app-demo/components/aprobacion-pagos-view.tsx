@@ -149,7 +149,8 @@ function BarraPago({ pago, acciones, onCerrar }: { pago: Pago; acciones: React.R
           {terceroFila(pago) ?? "Sin tercero"}
           {!pago.requisicionAdminLote && textoCuentaPago(pago) ? ` · ${textoCuentaPago(pago)}` : ""}
         </span>
-        {pago.pagoObservaciones && (
+        {/* En un cuadro de pagos salen por ítem en su detalle. */}
+        {pago.pagoObservaciones && !pago.requisicionAdminLote && (
           <span className="min-w-0 basis-full truncate text-muted-foreground" title={pago.pagoObservaciones}>
             Observaciones: {pago.pagoObservaciones}
           </span>

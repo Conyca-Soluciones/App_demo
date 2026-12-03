@@ -853,6 +853,10 @@ export function RealizarPagosView({ puedeGenerar }: { puedeGenerar: boolean }) {
           detalle
             ? [
                 ...camposDesdeColumnas(columnas, detalle, ["sel", "soporte"]),
+                ...(detalle.concepto ? [{ etiqueta: "Concepto", valor: detalle.concepto, ancho: "completo" as const }] : []),
+                ...(detalle.observaciones
+                  ? [{ etiqueta: "Observaciones", valor: <span className="whitespace-pre-line">{detalle.observaciones}</span>, ancho: "completo" as const }]
+                  : []),
                 // el primer aviso ya sale en Estado
                 ...detalle.alertas.slice(1).map((a) => ({ etiqueta: "Aviso", valor: `${a.mensaje}${a.detalle ? ` · ${a.detalle}` : ""}` })),
                 ...(detalle.pagadoManual
