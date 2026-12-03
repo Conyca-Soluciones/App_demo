@@ -212,12 +212,19 @@ describe("validarSolicitud", () => {
       expect(r.ok && r.datos.valor).toBe(280_000)
     })
 
-    it("la cantidad no pasa lo disponible", () => {
-      expect(errores(unitarios("61", "28.000"), catalogo).items).toMatch(/disponible/)
+    it("pasarse en cantidad pide justificación para Gerencia (20270101010100)", () => {
+      const e = errores(unitarios("61", "28.000"), catalogo)
+      expect(e.items).toBeUndefined()
+      expect(e.sobreTope).toMatch(/Gerencia/)
+      expect(errores(unitarios("60", "28.000"), catalogo).sobreTope).toBeUndefined()
+      const r = validarSolicitud({ ...base, ...unitarios("61", "28.000"), sobreTopeJustificacion: "Mayor cantidad medida" }, catalogo)
+      expect(r.ok && r.datos.valor).toBe(1_708_000)
     })
 
-    it("el valor unitario no pasa el del presupuesto (tipos que no son obra ni mano de obra)", () => {
-      expect(errores({ ...unitarios("10", "28.001"), tipo: "suministro_instalacion" }, catalogo).items).toMatch(/supera/)
+    it("los demás tipos también se pasan con autorización de Gerencia", () => {
+      const e = errores({ ...unitarios("10", "28.001"), tipo: "suministro_instalacion" }, catalogo)
+      expect(e.items).toBeUndefined()
+      expect(e.sobreTope).toMatch(/Gerencia/)
     })
 
     it("obra y mano de obra: sobre el tope pide justificación para Gerencia (20270101004200)", () => {
@@ -279,12 +286,13 @@ describe("validarSolicitud", () => {
     it("cada trabajo usa su propio cupo y su tope", () => {
       const r = validarSolicitud({ ...base, ...anexo(linea("ins", "15", "88.000")) }, catalogo)
       expect(r.ok && r.datos.items[0].manoObraCategoriaId).toBe("ins")
-      expect(errores(anexo(linea("fab", "6", "100.000")), catalogo).items).toMatch(/Fabricación de loseta.*disponible/)
+      expect(errores(anexo(linea("fab", "6", "100.000")), catalogo).sobreTope).toMatch(/Gerencia/)
+      expect(errores(anexo(linea("fab", "5", "100.000")), catalogo).sobreTope).toBeUndefined()
       expect(errores(anexo(linea("ins", "15", "88.001")), catalogo).sobreTope).toMatch(/Gerencia/)
     })
 
     it("la mano de obra completa usa lo que queda del ítem", () => {
-      expect(errores(anexo(linea("", "6", "200.000")), catalogo).items).toMatch(/disponible/)
+      expect(errores(anexo(linea("", "6", "200.000")), catalogo).sobreTope).toMatch(/Gerencia/)
       expect(errores(anexo(linea("", "5", "220.000")), catalogo).items).toBeUndefined()
     })
 

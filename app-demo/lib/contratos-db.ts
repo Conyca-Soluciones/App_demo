@@ -99,7 +99,7 @@ export async function cargarDetalleContrato(
       ),
       obligaciones:contrato_obligaciones(orden, texto),
       entregables:contrato_entregables(orden, texto),
-      items:contrato_anexo_items(orden, presupuesto_item_id, actividad, unidad, cantidad, valor_unitario, sin_mano_obra, tope_valor_unitario, otrosi_id, mano_obra_categoria_id, presupuesto_item:presupuesto_items(codigo)),
+      items:contrato_anexo_items(orden, presupuesto_item_id, actividad, unidad, cantidad, valor_unitario, sin_mano_obra, tope_valor_unitario, disponible_al_pedir, otrosi_id, mano_obra_categoria_id, presupuesto_item:presupuesto_items(codigo)),
       items_globales:contrato_items_globales(orden, descripcion, unidad, cantidad, valor_unitario),
       documentos:contrato_documentos(id, tipo, nombre_archivo, mime, ruta, tamano)
     `)
@@ -155,6 +155,7 @@ export async function cargarDetalleContrato(
       valorUnitario: Number(i.valor_unitario),
       sinManoObra: Boolean(i.sin_mano_obra),
       topeValorUnitario: i.tope_valor_unitario == null ? null : Number(i.tope_valor_unitario),
+      disponibleAlPedir: i.disponible_al_pedir == null ? null : Number(i.disponible_al_pedir),
       manoObraCategoriaId: i.mano_obra_categoria_id ?? null,
     })),
     // Ítems de un suministro a valor global (20270101006700).

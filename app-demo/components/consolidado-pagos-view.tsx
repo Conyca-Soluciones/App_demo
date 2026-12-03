@@ -724,6 +724,20 @@ export function ConsolidadoPagosView({
         metodoDePago(p)
       ),
   }
+  // PSE: de qué es el pago y lo que dejó escrito quien lo pidió (usuario, clave, referencia...).
+  const colInfoPse: ColumnaExcel<Pago> = {
+    clave: "infoPse",
+    titulo: "Concepto y observaciones",
+    ancho: 260,
+    ordenable: false,
+    texto: (p) => [p.concepto, p.pagoObservaciones].filter(Boolean).join("\n"),
+    celda: (p) => (
+      <div className="min-w-0 whitespace-normal break-words" title={[p.concepto, p.pagoObservaciones].filter(Boolean).join("\n")}>
+        <div className="line-clamp-2 text-xs text-muted-foreground">{p.concepto}</div>
+        {p.pagoObservaciones && <div className="line-clamp-4 whitespace-pre-line">{p.pagoObservaciones}</div>}
+      </div>
+    ),
+  }
   const colSolicita: ColumnaExcel<Pago> = { clave: "solicita", titulo: "Solicitante", ancho: 140, texto: (p) => p.solicitadoPorNombre ?? "" }
   const colOrigen: ColumnaExcel<Pago> = {
     clave: "origen",
@@ -847,7 +861,7 @@ export function ConsolidadoPagosView({
       : enLiquidacion
         ? [...base, colDocumento, colSolicita, ...colsLiquidacion, colValorAPagar, colComentarios, colSoporte]
         : etapa === "liquidado" || enPse
-          ? [...base, colCuenta, colValorAPagar, colComentarios, colSoporte]
+          ? [...base, colCuenta, ...(enPse ? [colInfoPse] : []), colValorAPagar, colComentarios, colSoporte]
           : etapa === "dispersado"
             ? [...base, colCuenta, colValorAPagar, colComentarios, colSoporte, colDispersor]
           : [...base, colCuenta, colProyecto, colSolicita, colDocumento, colValorAPagar, colEtapa, colSoporte]),

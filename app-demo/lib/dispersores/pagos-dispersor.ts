@@ -60,6 +60,8 @@ export type PagoDispersor = {
   // el dueño de la cuenta: el titular si se eligió otro, si no quien factura
   beneficiario: TerceroDispersor | null
   factura: string | null // quien factura (para mostrar)
+  concepto?: string | null
+  observaciones?: string | null // las de la orden o del pago administrativo (para mostrar)
   cuenta: { banco: string; tipoCuenta: string; numero: string; estado: string; etiqueta: string } | null
   cuentaModificada: boolean
   confirmada: boolean

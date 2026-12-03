@@ -140,7 +140,8 @@ export type Pago = {
   // mismo tercero (20261219000000).
   metodoPago: "transferencia" | "pse"
   // Observaciones del pago: las de Generar OC o, en un acta de un contrato por
-  // PSE, la información para pagar del contrato.
+  // PSE, la información para pagar del contrato, o las del pago administrativo
+  // (por PSE suelen traer el usuario y la clave: no van en archivos ni PDF).
   pagoObservaciones: string | null
   numeroFactura: string | null
   solicitadoPorNombre: string | null

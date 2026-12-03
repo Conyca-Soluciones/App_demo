@@ -2131,6 +2131,10 @@ Salen de la revisión por roles (`docs/agentes/revisiones/2026-10-19/`, E1).
     Se leen por `entradas_almacen_select` (`20261205000000`): pestaña Entradas en
     sus proyectos o quien ve la OC. Antes la tabla no tenía política y nadie las veía.
   - Componente `CampoSoporte` y ayudas en `lib/soportes.ts`.
+- **Observaciones del cuadro en el pago** (2026-12-03, pedido de la usuaria, sin migración): `Pago.pagoObservaciones` trae también
+  las del ítem del pago administrativo. Salen en la ventana del pago del Consolidado, en la pestaña PSE (columna "Concepto y
+  observaciones") y en el detalle de Realizar Pagos. Por PSE suelen traer usuario y clave: NO van en el PDF del soporte de pago
+  (se copia a Drive), en los Excel ni en Seguimiento del proyecto.
 - **Cambiar el grupo empresarial** (`20270101010000`, 2026-12-03, pedido de la usuaria; caso: una nómina cuyo grupo es otro):
   en Preparación, Financiera (`gestionar_pagos`) cambia la empresa de uno o varios pagos (`cambiar_empresa_pagos`,
   `components/cambiar-empresa-pagos-dialog.tsx`; botón de la lista y en la ventana del pago). El pago pasa al consolidado de la
@@ -3703,9 +3707,14 @@ En un contrato de **obra** o de **mano de obra**, una actividad con valor unitar
 tope (obra: valor del ítem, a todo costo el % del proyecto; mano de obra: la mano de obra del ítem,
 `_tope_valor_unitario_item`) ya no se rechaza: el formulario la marca en violeta ("Tope $X: lo
 autoriza Gerencia"), pide una **Justificación para Gerencia** (`sobreTopeJustificacion`;
-`permiteSobreTope` y `validarSolicitud` en `lib/contratos.ts`) y el botón dice "Mandar a Gerencia
-para autorizar". Los demás tipos y el otrosí siguen con el tope de siempre (decisión: el otrosí
-después).
+`validarSolicitud` en `lib/contratos.ts`) y el botón dice "Mandar a Gerencia
+para autorizar". El otrosí sigue con el tope de siempre (decisión: el otrosí después).
+- **También en cantidad y en todos los tipos** (`20270101010100`, reversa en `supabase/reversa/`, decisión de la usuaria
+  2026-12-03): en cualquier contrato por valores unitarios del presupuesto, pasarse de lo disponible del ítem o del valor
+  unitario ya no se rechaza, va a Gerencia con el mismo flujo. Se puede elegir un ítem ya todo contratado (solo en la solicitud de
+  contrato: `conAgotados` de `SelectorItemPresupuesto`; en el otrosí no). `contrato_anexo_items.disponible_al_pedir` = lo que
+  quedaba al pedirlo; el detalle le muestra a Gerencia cuánta cantidad y cuánta plata van de más. Los ítems no listos (APU
+  pendiente, modalidad) siguen sin contratarse. Los contratos a valor global no se comparan con el presupuesto.
 - **Base**: `contratos.estado = 'por_autorizar'` (antes de `pre_aprobacion`; reserva el cupo
   igual), `sobre_tope_justificacion`, `sobre_tope_autorizado_at/_por`, y
   `contrato_anexo_items.tope_valor_unitario` (el tope al pedirlo; el detalle muestra cuánto se
@@ -5478,6 +5487,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101009800` Recursos Humanos adjunta o cambia los soportes de la nómina ya aprobada.
 `20270101009900` quien hizo un cuadro de pagos administrativos cambia sus soportes después de aprobado.
 `20270101010000` Financiera cambia el grupo empresarial de un pago antes de enviarlo a liquidar.
+`20270101010100` contratos que se pasan del presupuesto (cantidad o valor, todos los tipos) con autorización de Gerencia.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

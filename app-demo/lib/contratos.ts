@@ -344,10 +344,12 @@ export type SolicitudContratoDetalle = SolicitudContratoFila & {
     sinManoObra?: boolean
     // Tope del valor unitario cuando se pidió (20270101004200); null = de antes.
     topeValorUnitario?: number | null
+    // Cuánto quedaba del ítem cuando se pidió (20270101010100); null = de antes.
+    disponibleAlPedir?: number | null
     // Trabajo de la mano de obra del ítem (20270101004400); null = completa.
     manoObraCategoriaId?: string | null
   }[]
-  // Actividades por encima del tope (obra y mano de obra, 20270101004200): por
+  // Actividades que se pasan del presupuesto, en valor o en cantidad (20270101010100): por
   // qué, y quién de Gerencia lo autorizó (null = todavía no o no hizo falta).
   sobreTopeJustificacion?: string | null
   // Ítems de un suministro a valor global (20270101006700); vacío = sin desglose.
@@ -630,9 +632,6 @@ export function motivoItemNoListo(
 export const topeValorUnitario = (item: { valorUnitario: number; valorManoObra: number }, tipo: string) =>
   tipo === "mano_obra" && item.valorManoObra > 0 ? Math.min(item.valorManoObra, item.valorUnitario) : item.valorUnitario
 export const sinManoObraEnApu = (item: { valorManoObra: number }, tipo: string) => tipo === "mano_obra" && item.valorManoObra <= 0
-// Obra y mano de obra pueden pasar el tope con autorización de Gerencia
-// (20270101004200); los demás tipos no.
-export const permiteSobreTope = (tipo: string) => tipo === "obra" || tipo === "mano_obra"
 
 export type SolicitudContratoForm = {
   tipo: TipoContrato | ""
@@ -676,7 +675,7 @@ export type SolicitudContratoForm = {
   bienNombre: string
   actas: "" | ActasPeriodicidad
   exigeGarantia: "" | "si" | "no"
-  // Por qué hay actividades por encima del tope (obra y mano de obra, las
+  // Por qué hay actividades que se pasan del presupuesto (las
   // autoriza Gerencia, 20270101004200).
   sobreTopeJustificacion: string
 }
@@ -832,21 +831,8 @@ export function validarSolicitud(
           errores.items = `Ítem ${ref.codigo}: el trabajo elegido ya no está en su mano de obra. Vuelve a elegirlo.`
           break
         }
-        const nombre = cupo.trabajo ? `Ítem ${ref.codigo} (${cupo.trabajo.nombre})` : `Ítem ${ref.codigo}`
-        if (cantidad > cupo.disponible) {
-          errores.items = `${nombre}: la cantidad (${numero(cantidad)}) supera lo disponible en el presupuesto (${numero(cupo.disponible)}).`
-          break
-        }
-        const tope = cupo.tope
-        if (valorUnitario > tope && permiteSobreTope(f.tipo)) {
-          sobreTope = true
-        } else if (valorUnitario > tope) {
-          errores.items =
-            tope < ref.valorUnitario
-              ? `Ítem ${ref.codigo}: el valor unitario (${pesos(valorUnitario)}) supera el de mano de obra del presupuesto (${pesos(tope)}).`
-              : `Ítem ${ref.codigo}: el valor unitario (${pesos(valorUnitario)}) supera el del presupuesto (${pesos(ref.valorUnitario)}).`
-          break
-        }
+        // Pasarse en cantidad o en valor se puede, con autorización de Gerencia (20270101010100).
+        if (cantidad > cupo.disponible || valorUnitario > cupo.tope) sobreTope = true
       }
       items.push({ presupuestoItemId: it.presupuestoItemId, cantidad, valorUnitario: aCentavos(valorUnitario), manoObraCategoriaId: trabajo })
     }
@@ -964,7 +950,7 @@ export function validarSolicitud(
 
   const sobreTopeJustificacion = f.sobreTopeJustificacion.trim().replace(/\s+/g, " ") || null
   if (sobreTope && !sobreTopeJustificacion)
-    errores.sobreTope = "Hay actividades por encima del tope: explica por qué para pedir la autorización de Gerencia."
+    errores.sobreTope = "Hay actividades que se pasan del presupuesto: explica por qué para pedir la autorización de Gerencia."
 
   if (Object.keys(errores).length > 0) return { ok: false, errores }
   return {
