@@ -92,7 +92,9 @@ begin
   perform public._exigir_seguimiento(p_proyecto_id);
   return (
     with base as (
-      select i.id, i.requisicion_id, i.orden, i.codigo, i.metodo, i.factura_nombre, i.concepto, i.observaciones,
+      select i.id, i.requisicion_id, i.orden, i.codigo, i.metodo, i.factura_nombre, i.concepto,
+             -- En PSE las observaciones son los datos para pagar: solo las ve A&F.
+             case when i.metodo = 'pse' then null else i.observaciones end as observaciones,
              i.valor, coalesce(i.descuentos, 0) as descuentos, i.anticipo_porcentaje, i.anticipo_valor, i.saldo_modo, i.saldo_fecha, i.saldo_cerrado_en,
              coalesce(i.anticipo_valor, i.valor - coalesce(i.descuentos, 0)) as a_pagar,
              i.soporte_ruta is not null as con_soporte, i.soporte_nombre, i.soporte_mime,

@@ -3937,7 +3937,7 @@ obra necesita ver fácil todo lo del proyecto, lo haya hecho quien lo haya hecho
   `TarjetaEspera soloLectura`.
 - **Pagos administrativos**: `pagos_admin_proyecto`, un renglón por pago DEL PROYECTO (no los de otros proyectos del
   mismo cuadro): cuadro, anticipo, saldo y reembolso de caja menor con sus gastos (`etapaPagoProyecto`). La nómina va
-  en un total por cuadro, sin nombres ni soporte. El soporte lo firma el servidor (`soporte_pago_admin_proyecto`).
+  en un total por cuadro, sin nombres ni soporte. Las observaciones de un pago por PSE no salen (son los datos para pagar). El soporte lo firma el servidor (`soporte_pago_admin_proyecto`).
 - **Contratos**: por grupos y generales, con estado, otrosí y póliza; el detalle de siempre.
 - Requisiciones y contratos siguen con sus políticas: el rol necesita también Registro de requisiciones y Contratos
   por grupos (el Director de obra los tiene). El Registro de pagos administrativos es otra cosa: TODOS los proyectos y
