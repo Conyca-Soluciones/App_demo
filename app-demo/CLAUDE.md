@@ -3925,6 +3925,24 @@ cambia qué cuenta como gasto, cambiar las dos. Nómina persona por persona solo
 `_ve_requisiciones_admin`; a los demás (Director de obra) les sale un renglón por nómina. Máximo 300
 líneas por detalle.
 
+## Seguimiento del proyecto `/seguimiento` (2026-12-03)
+
+`20270101009400_seguimiento_proyecto.sql` (reversa en `supabase/reversa/`), pedido de la usuaria: el Director de
+obra necesita ver fácil todo lo del proyecto, lo haya hecho quien lo haya hecho. Pestaña `control.seguimiento`
+(Control; dada a `director_obra`), del proyecto actual, solo consulta y SIN botón Consultar
+(`components/seguimiento-proyecto-view.tsx`, `lib/seguimiento.ts`, `app/(app)/seguimiento/actions.ts`).
+- **Requisiciones**: `listarRequisiciones` (de todos, páginas de 50; canceladas solo con la casilla,
+  `sinCanceladas`) con un solo estado que junta aprobación y compra (`etapaRequisicion`), y arriba las que están EN
+  ESPERA de insumos nuevos (`requisiciones_en_espera_proyecto`; antes solo las veía quien las pidió) con
+  `TarjetaEspera soloLectura`.
+- **Pagos administrativos**: `pagos_admin_proyecto`, un renglón por pago DEL PROYECTO (no los de otros proyectos del
+  mismo cuadro): cuadro, anticipo, saldo y reembolso de caja menor con sus gastos (`etapaPagoProyecto`). La nómina va
+  en un total por cuadro, sin nombres ni soporte. Las observaciones de un pago por PSE no salen (son los datos para pagar). El soporte lo firma el servidor (`soporte_pago_admin_proyecto`).
+- **Contratos**: por grupos y generales, con estado, otrosí y póliza; el detalle de siempre.
+- Requisiciones y contratos siguen con sus políticas: el rol necesita también Registro de requisiciones y Contratos
+  por grupos (el Director de obra los tiene). El Registro de pagos administrativos es otra cosa: TODOS los proyectos y
+  la nómina persona por persona.
+
 ## Regla de rendimiento: todo en tiempo lineal
 
 La app va a manejar mucho volumen, así que ningún cambio puede ser O(n²):
@@ -5407,6 +5425,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101009100` Control del proyecto: separa las extraordinarias y da el detalle de cada gasto.
 `20270101009200` anticipos y saldos en pagos administrativos.
 `20270101009300` caja menor: el responsable revisa lo que envía un encargado antes de Financiera.
+`20270101009400` seguimiento del proyecto (requisiciones, pagos administrativos y contratos para el Director de obra).
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

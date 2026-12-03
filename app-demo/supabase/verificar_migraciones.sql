@@ -819,5 +819,9 @@ select * from (
   select '20270101009300_caja_menor_revisa_responsable',
          exists (select 1 from pg_proc where proname = 'revisar_caja_menor_responsable')
          and exists (select 1 from pg_proc where proname = '_pendientes_de' and prosrc like '%caja_menor_revisar_responsable%')
+  union all
+  select '20270101009400_seguimiento_proyecto',
+         exists (select 1 from pg_proc where proname = 'pagos_admin_proyecto')
+         and exists (select 1 from pg_proc where proname = 'requisiciones_en_espera_proyecto')
 ) t
 order by 1;
