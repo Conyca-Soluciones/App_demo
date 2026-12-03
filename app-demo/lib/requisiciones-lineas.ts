@@ -1,3 +1,4 @@
+import { leerSstEstado, type SstEstado } from "@/lib/requisiciones-administrativas"
 import type { createClient } from "@/lib/supabase/server"
 import { traerTodo } from "@/lib/supabase/traer-todo"
 import { cantidadEnCompra } from "@/lib/requisicion-unidades"
@@ -38,6 +39,8 @@ export type RequisicionResumen = {
   // modifican, se cancelan y se piden otra vez.
   administrativa: boolean
   justificacion: string | null
+  // Dotación SST: en manos de SST antes de Subgerencia (20270101009500).
+  sstEstado: SstEstado
   // Dirección de entrega (Paquete A, obligatoria desde 20261231999400; las de
   // antes no la tienen).
   direccionEntrega: string | null
@@ -189,6 +192,7 @@ export function mapResumen(r: any): RequisicionResumen {
     estadoCompra: r.estado_compra,
     extraordinaria: r.extraordinaria === true,
     administrativa: r.administrativa === true,
+    sstEstado: leerSstEstado(r.sst_estado),
     justificacion: r.justificacion ?? null,
     direccionEntrega: r.direccion_entrega ?? null,
   }

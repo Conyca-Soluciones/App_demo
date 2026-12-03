@@ -127,6 +127,8 @@ export const PESTANAS: Pestana[] = [
   // Los pagos administrativos de todos (cuadros, nóminas y caja menor), solo consulta (20270101008600).
   { clave: "ayf.registro_pagos_administrativos", titulo: "Registro pagos administrativos", modulo: "ayf", seccion: "Administrativo", url: "/ayf/registro-pagos-administrativos", rutas: ["/ayf/registro-pagos-administrativos"] },
   { clave: "ayf.requisiciones_administrativas", titulo: "Requisiciones administrativas", modulo: "ayf", seccion: "Administrativo", url: "/ayf/requisiciones-administrativas", rutas: ["/ayf/requisiciones-administrativas"] },
+  // Dotación: SST la revisa antes de Subgerencia (20270101009500).
+  { clave: "ayf.revisar_dotacion_sst", titulo: "Revisión de dotación SST", modulo: "ayf", seccion: "Administrativo", url: "/ayf/revision-dotacion-sst", rutas: ["/ayf/revision-dotacion-sst"], nota: "Requisiciones administrativas marcadas como dotación SST; de aquí pasan a Subgerencia." },
   // Caja menor (20270101007400): Financiera crea las cajas y revisa las
   // legalizaciones; Líder Financiera da el okay. El responsable sube la suya
   // desde Pagos administrativos.
@@ -195,6 +197,7 @@ export const ACCIONES: Accion[] = [
   { clave: "gestionar_contratistas", titulo: "Gestionar contratistas", descripcion: "Crear contratistas con sus datos y documentos generales.", seccion: "Contratos" },
   { clave: "aprobar_pagos", titulo: "Aprobar pagos", descripcion: "Aprobar o rechazar los pagos pendientes (por ahora, los saldos de órdenes de compra con anticipo).", seccion: "A&F" },
   { clave: "gestionar_pagos", titulo: "Gestionar pagos", descripcion: "Elegir el tercero y la cuenta de un pago cuando no se resolvieron solos, generar los pagos de una orden ya aprobada, enviar pagos a liquidar y responder lo que Contabilidad observa.", seccion: "A&F" },
+  { clave: "revisar_dotacion_sst", titulo: "Revisar dotación SST", descripcion: "Enviar a Subgerencia o devolver con observaciones las requisiciones administrativas marcadas como dotación SST.", seccion: "A&F" },
   { clave: "gestionar_cajas_menores", titulo: "Gestionar cajas menores", descripcion: "En Cajas menores: crear, editar y cerrar las cajas (responsable, monto y cuenta del reembolso) y revisar los soportes de las legalizaciones (pasarlas a Líder Financiera o devolverlas).", seccion: "A&F" },
   { clave: "aprobar_cajas_menores", titulo: "Aprobar cajas menores", descripcion: "Dar el okay a las legalizaciones de caja menor que Financiera ya revisó: se crea el cuadro de pago del reembolso, que pasa a Gerencia en Aprobación de pagos. También puede devolverlas.", seccion: "A&F" },
   { clave: "liquidar_pagos", titulo: "Liquidar pagos", descripcion: "Escribir la liquidación de los pagos enviados a liquidar (en la pantalla o con el Excel) y observar los que no se pueden liquidar.", seccion: "A&F" },

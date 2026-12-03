@@ -22,8 +22,10 @@ import {
   listarReqAdministrativasAprobacion,
   puedeAprobarReqAdministrativas,
   resolverReqAdministrativa,
-  type ReqAdministrativaAprobacion,
 } from "./actions"
+import { resumenInsumosBandeja, type ReqAdministrativaAprobacion } from "@/lib/req-administrativa-bandeja"
+import { BadgeDotacionSst } from "@/components/badge-requisicion"
+import { InsumosReqAdministrativa } from "@/components/insumos-req-administrativa"
 
 const FILTROS: { valor: EstadoRequisicion | null; etiqueta: string }[] = [
   { valor: "pendiente", etiqueta: "Por aprobar" },
@@ -31,15 +33,6 @@ const FILTROS: { valor: EstadoRequisicion | null; etiqueta: string }[] = [
   { valor: "rechazada", etiqueta: "Rechazadas" },
   { valor: null, etiqueta: "Todas" },
 ]
-
-const fmt = (n: number) => n.toLocaleString("es-CO", { maximumFractionDigits: 2 })
-
-function resumenInsumos(r: ReqAdministrativaAprobacion) {
-  const primero = r.lineas[0]
-  if (!primero) return ""
-  const mas = r.lineas.length - 1
-  return `${primero.insumoDescripcion} × ${fmt(primero.cantidad)}${mas > 0 ? ` y ${mas} más` : ""}`
-}
 
 export default function AprobacionRequisicionesAdministrativas() {
   const [estado, setEstado] = useState<EstadoRequisicion | null>("pendiente")
@@ -136,9 +129,21 @@ export default function AprobacionRequisicionesAdministrativas() {
   }
 
   const columnas: ColumnaExcel<ReqAdministrativaAprobacion>[] = [
-    { clave: "codigo", titulo: "REF", ancho: 130, fija: true, texto: (r) => r.codigo, claseCelda: "font-medium tabular-nums" },
+    {
+      clave: "codigo",
+      titulo: "REF",
+      ancho: 230,
+      fija: true,
+      texto: (r) => r.codigo,
+      claseCelda: "font-medium tabular-nums",
+      celda: (r) => (
+        <span className="flex items-center gap-1.5 whitespace-nowrap">
+          {r.codigo} {r.dotacionSst && <BadgeDotacionSst />}
+        </span>
+      ),
+    },
     { clave: "proyecto", titulo: "Para", ancho: 170, texto: (r) => (r.funcionamiento ? "FUNCIONAMIENTO" : r.proyecto) },
-    { clave: "insumos", titulo: "Insumos", ancho: 300, flexible: true, texto: resumenInsumos, valorOrden: (r) => r.lineas.length },
+    { clave: "insumos", titulo: "Insumos", ancho: 300, flexible: true, texto: resumenInsumosBandeja, valorOrden: (r) => r.lineas.length },
     { clave: "direccion", titulo: "Dirección de entrega", ancho: 220, texto: (r) => r.direccionEntrega ?? "—" },
     {
       clave: "requerida",
@@ -242,6 +247,16 @@ export default function AprobacionRequisicionesAdministrativas() {
                 { etiqueta: "Estado", valor: <BadgeEstadoRequisicion estado={abierta.estado} /> },
                 { etiqueta: "Dirección de entrega", valor: abierta.direccionEntrega ?? "—", ancho: "completo" },
                 { etiqueta: "Observaciones", valor: abierta.observaciones ?? "—", ancho: "completo" },
+                // Ya la revisó SST (20270101009500).
+                ...(abierta.dotacionSst
+                  ? [
+                      {
+                        etiqueta: "Dotación SST, revisada por",
+                        valor: `${abierta.sst.por ?? "—"}${abierta.sst.at ? ` · ${formatearFechaHora(abierta.sst.at)}` : ""}`,
+                      },
+                      { etiqueta: "Observaciones de SST", valor: abierta.sst.observaciones ?? "—" },
+                    ]
+                  : []),
                 ...(abierta.resueltoAt
                   ? [
                       { etiqueta: "Resuelta por", valor: `${abierta.resueltoPorNombre ?? "—"} · ${formatearFechaHora(abierta.resueltoAt)}` },
@@ -254,30 +269,7 @@ export default function AprobacionRequisicionesAdministrativas() {
         acciones={abierta ? botones(abierta) : null}
         ancha
       >
-        {abierta && (
-          <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full text-sm">
-              <thead>
-                <tr>
-                  <th className="px-3 py-2 text-left">Insumo</th>
-                  <th className="px-3 py-2 text-left">Unidad</th>
-                  <th className="px-3 py-2 text-right">Cantidad</th>
-                </tr>
-              </thead>
-              <tbody>
-                {abierta.lineas.map((l) => (
-                  <tr key={l.id} className="border-t">
-                    <td className="px-3 py-2">
-                      <span className="text-muted-foreground">{l.insumoCodigo ?? ""}</span> {l.insumoDescripcion}
-                    </td>
-                    <td className="px-3 py-2">{l.insumoUm ?? "—"}</td>
-                    <td className="px-3 py-2 text-right font-medium tabular-nums">{fmt(l.cantidad)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {abierta && <InsumosReqAdministrativa lineas={abierta.lineas} />}
       </VentanaDetalle>
 
       <ConfirmarAprobacion

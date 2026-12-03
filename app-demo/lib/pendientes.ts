@@ -57,6 +57,8 @@ export const GRUPOS_PENDIENTES: Record<string, DefGrupo> = {
   req_por_aprobar: { titulo: "Requisiciones por aprobar", accion: "Aprobar", orden: 10 },
   req_extra_por_aprobar: { titulo: "Requisiciones extraordinarias por aprobar", accion: "Aprobar", orden: 10.5 },
   req_administrativa_por_aprobar: { titulo: "Requisiciones administrativas por aprobar", accion: "Aprobar", orden: 10.6 },
+  dotacion_sst_por_revisar: { titulo: "Dotación SST por revisar", accion: "Revisar", orden: 10.4 },
+  mi_dotacion_sst_devuelta: { titulo: "Dotación que te devolvió SST", accion: "Corregir", orden: 9.5 },
   insumo_por_aprobar: { titulo: "Insumos nuevos por aprobar", accion: "Revisar", orden: 11 },
   insumo_por_convertir: { titulo: "Insumos aprobados que necesitan conversión", accion: "Confirmar", orden: 11.5 },
   conversion_pendiente: { titulo: "Conversión de unidad pendiente", accion: "Escribir conversión", orden: 11.6 },

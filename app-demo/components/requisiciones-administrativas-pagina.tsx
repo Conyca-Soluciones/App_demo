@@ -12,6 +12,7 @@ import { CampoFecha } from "@/components/ui/campo-fecha"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { BuscadorAsync, type OpcionBuscador } from "@/components/buscador-async"
+import { BadgeDotacionSst } from "@/components/badge-requisicion"
 import { PaginacionSimple } from "@/components/paginacion-simple"
 import { TablaExcel, type ColumnaExcel } from "@/components/tabla-excel"
 import { HistorialTimeline } from "@/components/historial-timeline"
@@ -52,7 +53,7 @@ type Pestana = "nueva" | "mias"
 
 const formatoCantidad = (n: number) => n.toLocaleString("es-CO", { maximumFractionDigits: 2 })
 
-function EtiquetaEtapa({ r }: { r: Pick<ReqAdministrativaFila, "estado" | "estadoCompra"> }) {
+function EtiquetaEtapa({ r }: { r: Pick<ReqAdministrativaFila, "estado" | "estadoCompra" | "sstEstado"> }) {
   const e = etapaReqAdministrativa(r)
   return (
     <Badge variant="outline" className={`min-h-6 px-3 text-xs ${e.clase}`}>
@@ -163,6 +164,8 @@ function FormularioReqAdministrativa({
   const [proyectoId, setProyectoId] = useState<string | null>(edicion?.proyectoId ?? null)
   const [fechaRequerida, setFechaRequerida] = useState(edicion?.fechaRequerida ?? "")
   const [urgente, setUrgente] = useState(edicion?.urgente ?? false)
+  // Dotación: la revisa SST antes de Subgerencia (20270101009500).
+  const [dotacionSst, setDotacionSst] = useState(edicion?.dotacionSst ?? false)
   const [observaciones, setObservaciones] = useState(edicion?.observaciones ?? "")
   const [direccion, setDireccion] = useState(edicion?.direccionEntrega ?? "")
   const [error, setError] = useState<string | null>(null)
@@ -224,11 +227,12 @@ function FormularioReqAdministrativa({
           urgente,
           observaciones,
           direccionEntrega: direccion,
+          dotacionSst,
         }))
         onEnviada(edicion.id)
         return
       }
-      const datos = { proyectoId: proyectoId!, lineas, fechaRequerida, urgente, observaciones, direccionEntrega: direccion }
+      const datos = { proyectoId: proyectoId!, lineas, fechaRequerida, urgente, observaciones, direccionEntrega: direccion, dotacionSst }
       if (nuevos.length > 0) {
         await crearRequisicionAdministrativaEnEspera({ ...datos, nuevos })
         onEnviada(null)
@@ -284,8 +288,15 @@ function FormularioReqAdministrativa({
           {edicion.estado === "rechazada" ? (
             <span>
               Corrigiendo la requisición <span className="font-medium">{edicion.codigo}</span>, rechazada por Subgerencia
-              {edicion.resolucion?.motivo ? <>: «{edicion.resolucion.motivo}»</> : ""}. Al guardarla vuelve a aprobación de
-              Subgerencia con el mismo número (si cambias el proyecto, recibe el número del proyecto nuevo).
+              {edicion.resolucion?.motivo ? <>: «{edicion.resolucion.motivo}»</> : ""}. Al guardarla vuelve a{" "}
+              {dotacionSst ? "revisión de SST y después a Subgerencia" : "aprobación de Subgerencia"} con el mismo número (si
+              cambias el proyecto, recibe el número del proyecto nuevo).
+            </span>
+          ) : edicion.sstEstado === "devuelta" ? (
+            <span>
+              Corrigiendo la requisición <span className="font-medium">{edicion.codigo}</span>, devuelta por SST
+              {edicion.sst.observaciones ? <>: «{edicion.sst.observaciones}»</> : ""}. Al guardarla vuelve a{" "}
+              {dotacionSst ? "SST" : "Subgerencia, porque ya no es dotación SST,"} con el mismo número.
             </span>
           ) : (
             <span>
@@ -301,7 +312,8 @@ function FormularioReqAdministrativa({
       )}
       <p className="rounded-md border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
         Pide para <span className="font-medium text-foreground">FUNCIONAMIENTO</span> (lo que necesita la empresa y no es de una
-        obra) o para uno de tus proyectos. No descuenta del presupuesto. La aprueba Subgerencia y después pasa a Compras.
+        obra) o para uno de tus proyectos. No descuenta del presupuesto. La aprueba Subgerencia y después pasa a Compras; si es
+        dotación, antes la revisa SST.
         Si un insumo no está en el maestro, agrégalo como insumo nuevo: la requisición espera a que lo aprueben y se envía
         sola.
       </p>
@@ -335,6 +347,16 @@ function FormularioReqAdministrativa({
           Urgente
         </label>
       </div>
+
+      <label className={`flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm ${dotacionSst ? "border-teal-300 bg-teal-50" : ""}`}>
+        <Checkbox className="mt-0.5" checked={dotacionSst} onCheckedChange={(v) => setDotacionSst(v === true)} disabled={enviando} />
+        <span>
+          <span className="font-medium">Es dotación SST</span>
+          <span className="block text-muted-foreground">
+            Botas, cascos, guantes, uniformes y demás elementos de protección. La revisa SST antes de pasar a Subgerencia.
+          </span>
+        </span>
+      </label>
 
       <div className="space-y-2">
         <Label>Insumos</Label>
@@ -375,8 +397,8 @@ function FormularioReqAdministrativa({
           <div className="space-y-2 rounded-lg border border-sky-200 bg-sky-50/50 p-3">
             <p className="text-sm text-sky-900">
               <span className="font-medium">Insumos nuevos (no están en el maestro).</span> Se piden a Aprobación de
-              insumos al enviar. Cada vez que se aprueba alguno, lo aprobado (y los insumos del maestro) pasa solo a
-              Subgerencia como requisición; lo que falta sigue en espera. Te avisamos por la campanita y por correo.
+              insumos al enviar. Cada vez que se aprueba alguno, lo aprobado (y los insumos del maestro) pasa solo a{" "}
+              {dotacionSst ? "SST" : "Subgerencia"} como requisición; lo que falta sigue en espera. Te avisamos por la campanita y por correo.
             </p>
             <div className="space-y-1.5">
               {nuevos.map((x) => (
@@ -432,10 +454,14 @@ function FormularioReqAdministrativa({
           {edicion
             ? edicion.estado === "rechazada"
               ? "Guardar y enviar otra vez a aprobación"
-              : "Guardar cambios"
+              : edicion.sstEstado === "devuelta"
+                ? `Guardar y enviar a ${dotacionSst ? "SST" : "Subgerencia"}`
+                : "Guardar cambios"
             : nuevos.length > 0
               ? "Enviar (espera los insumos nuevos)"
-              : "Enviar a aprobación"}
+              : dotacionSst
+                ? "Enviar a SST"
+                : "Enviar a aprobación"}
         </Button>
       </div>
 
@@ -575,6 +601,14 @@ function MisRequisiciones({
     },
     { clave: "insumos", titulo: "Insumos", ancho: 90, alinear: "right", texto: (r) => String(r.nLineas), valorOrden: (r) => r.nLineas },
     { clave: "urgente", titulo: "Urgente", ancho: 90, alinear: "center", texto: (r) => (r.urgente ? "Sí" : "") },
+    {
+      clave: "dotacion",
+      titulo: "Dotación",
+      ancho: 130,
+      alinear: "center",
+      texto: (r) => (r.dotacionSst ? "Dotación SST" : ""),
+      celda: (r) => (r.dotacionSst ? <BadgeDotacionSst /> : null),
+    },
     { clave: "estado", titulo: "Estado", ancho: 180, texto: (r) => etapaReqAdministrativa(r).etiqueta, celda: (r) => <EtiquetaEtapa r={r} /> },
     { clave: "observaciones", titulo: "Observaciones", ancho: 240, flexible: true, texto: (r) => r.observaciones ?? "" },
   ]
@@ -707,6 +741,24 @@ function DetalleDialog({
               </p>
             )}
             {d.observaciones && <p className="text-sm"><span className="text-muted-foreground">Observaciones:</span> {d.observaciones}</p>}
+            {d.dotacionSst && (
+              <div className={`rounded-md border px-3 py-2 text-sm ${d.sstEstado === "devuelta" ? "border-red-300 bg-red-50 text-red-800" : "border-teal-300 bg-teal-50 text-teal-900"}`}>
+                <p className="font-medium">
+                  {d.sstEstado === "devuelta"
+                    ? "Dotación SST: devuelta para corregir"
+                    : d.sstEstado === "aprobada"
+                      ? "Dotación SST: revisada, pasó a Subgerencia"
+                      : "Dotación SST: la está revisando SST"}
+                </p>
+                {d.sst.por && (
+                  <p>
+                    {d.sst.por}
+                    {d.sst.at ? ` · ${formatearFechaHora(d.sst.at)}` : ""}
+                  </p>
+                )}
+                {d.sst.observaciones && <p className="whitespace-pre-line">Observaciones de SST: {d.sst.observaciones}</p>}
+              </div>
+            )}
             {d.resolucion && (
               <p
                 className={`rounded-md border px-3 py-2 text-sm ${
@@ -757,7 +809,7 @@ function DetalleDialog({
         <DialogFooter>
           {d?.modificable && !cancelando && (
             <Button variant="outline" onClick={() => onModificar(d)}>
-              <Pencil className="size-4" /> {d.estado === "rechazada" ? "Corregir y reenviar" : "Modificar"}
+              <Pencil className="size-4" /> {d.estado === "rechazada" || d.sstEstado === "devuelta" ? "Corregir y reenviar" : "Modificar"}
             </Button>
           )}
           {d?.cancelable &&
@@ -867,6 +919,7 @@ export function TarjetaEspera({
           <p className="font-medium">
             {titulo ?? e.proyecto ?? "Requisición administrativa"} · para el {formatearFechaSinHora(e.fechaRequerida)}
             {e.urgente && <span className="ml-1 text-amber-700">· Urgente</span>}
+            {e.dotacionSst && <span className="ml-1 text-teal-700">· Dotación SST</span>}
           </p>
           <p className="text-xs text-muted-foreground">
             Hecha el {formatearFechaHora(e.createdAt)} ·{" "}

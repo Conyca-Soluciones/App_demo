@@ -4808,6 +4808,20 @@ rechazan. Quien la hizo la cancela mientras no haya OC vigente.
   MISMO número y Subgerencia recibe "Requisición administrativa corregida por aprobar"; se puede reenviar sin cambios.
   El evento `modificada` lleva `reenviada`. `modificarRequisicionAdministrativa` devuelve `ResultadoAccion` (antes
   lanzaba y en producción no se veía el motivo). Caso: RQ-001-0023.
+- **Dotación SST** (`20270101009500_dotacion_sst.sql`, reversa en `supabase/reversa/`, pedido de la usuaria 2026-12-03):
+  casilla "Es dotación SST" en el formulario. Con ella la requisición pasa SÍ O SÍ por SST antes de Subgerencia:
+  `requisiciones.dotacion_sst` y `sst_estado` (`por_revisar` | `devuelta` | `aprobada`; null = no es dotación). El estado
+  de la requisición sigue `pendiente` mientras la tiene SST, así que modificar y cancelar funcionan igual. Rol nuevo **SST**
+  (`sst`), pestaña `ayf.revisar_dotacion_sst` (`/ayf/revision-dotacion-sst`, `listar_dotacion_sst`) y acción
+  `revisar_dotacion_sst`: `revisar_dotacion_sst(id, enviar, observaciones)` la envía a Subgerencia (observaciones
+  opcionales) o la devuelve a quien la pidió (obligatorias), que la corrige y vuelve a SST con el mismo número. Cualquier
+  cambio posterior, también corregir un rechazo de Subgerencia, vuelve a pasar por SST. Subgerencia no la ve ni la puede
+  resolver antes (`_resolver_requisicion_sin_proyecto`). Con insumos nuevos, la marca viaja en la espera y pasa por SST al
+  salir. Quitar la casilla la manda directo a Subgerencia (queda en el historial). SST ve FUNCIONAMIENTO sin asignárselo y,
+  de los demás, los proyectos asignados. Avisos `dotacion_sst_por_revisar` / `dotacion_sst_devuelta` (también por correo);
+  Mis pendientes `dotacion_sst_por_revisar` y `mi_dotacion_sst_devuelta`. `sst_revisado_por` va sin llave foránea. Las
+  funciones de crear y modificar reciben `p_dotacion_sst` (opcional). Si nadie tiene el rol SST, solo el Administrador puede
+  revisarlas.
 - **Modificar una administrativa** (`20270101005100`, 2026-11-20, decisión del usuario): quien la hizo,
   mientras Subgerencia no la haya resuelto (`modificable` en `detalle_requisicion_administrativa`). Mis
   requisiciones › Modificar abre el mismo formulario lleno (sin insumos nuevos): insumos del maestro,
@@ -5426,6 +5440,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101009200` anticipos y saldos en pagos administrativos.
 `20270101009300` caja menor: el responsable revisa lo que envía un encargado antes de Financiera.
 `20270101009400` seguimiento del proyecto (requisiciones, pagos administrativos y contratos para el Director de obra).
+`20270101009500` dotación SST: revisión de SST antes de Subgerencia en las requisiciones administrativas.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

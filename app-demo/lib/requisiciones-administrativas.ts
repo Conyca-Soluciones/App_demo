@@ -119,6 +119,8 @@ export type ReqAdministrativaEspera = {
   nuevos: InsumoNuevoEspera[]
   // Requisiciones que ya salieron de esta espera con lo aprobado (20270101008100).
   enviadas?: string[]
+  // Al salir pasa primero por SST (20270101009500).
+  dotacionSst?: boolean
 }
 
 // Qué le falta a una requisición en espera (para la etiqueta).
@@ -136,6 +138,22 @@ export function etapaReqEspera(e: Pick<ReqAdministrativaEspera, "estado" | "nuev
   }
 }
 
+// ---------------------------------------------------------------- dotación SST (20270101009500)
+// null = no es dotación. Mientras SST la tiene (por revisar o devuelta) la requisición sigue pendiente.
+export type SstEstado = "por_revisar" | "devuelta" | "aprobada" | null
+export type RevisionSst = { estado: SstEstado; observaciones: string | null; por: string | null; at: string | null }
+
+export const leerSstEstado = (v: unknown): SstEstado => (v === "por_revisar" || v === "devuelta" || v === "aprobada" ? v : null)
+
+const ETAPA_SST = {
+  por_revisar: { etiqueta: "En revisión de SST", clase: "border-orange-300 bg-orange-50 text-orange-800" },
+  devuelta: { etiqueta: "Devuelta por SST", clase: "border-red-300 bg-red-50 text-red-700" },
+} as const
+
+/** Etiqueta mientras está en SST; null si ya pasó o no es dotación. */
+export const etapaSst = (r: { estado: string; sstEstado: SstEstado }) =>
+  r.estado === "pendiente" && (r.sstEstado === "por_revisar" || r.sstEstado === "devuelta") ? ETAPA_SST[r.sstEstado] : null
+
 // ---------------------------------------------------------------- lista y detalle
 export type EstadoCompraReqAdministrativa = "pendiente" | "parcial" | "completa" | "rechazada_compras" | null
 
@@ -151,6 +169,8 @@ export type ReqAdministrativaFila = {
   observaciones: string | null
   createdAt: string
   proyecto: string | null
+  dotacionSst: boolean
+  sstEstado: SstEstado
 }
 
 export type LineaReqAdministrativa = {
@@ -175,14 +195,18 @@ export type ReqAdministrativaDetalle = ReqAdministrativaFila & {
   direccionEntrega: string | null
   // Quién la aprobó o rechazó (Subgerencia) y el motivo del rechazo.
   resolucion: { por: string | null; at: string | null; motivo: string | null } | null
+  // Última revisión de SST (la observación se conserva al corregirla).
+  sst: RevisionSst
   lineas: LineaReqAdministrativa[]
 }
 
 // Estado que ve quien la pidió (en Compras).
-export function etapaReqAdministrativa(r: Pick<ReqAdministrativaFila, "estado" | "estadoCompra">): {
+export function etapaReqAdministrativa(r: Pick<ReqAdministrativaFila, "estado" | "estadoCompra" | "sstEstado">): {
   etiqueta: string
   clase: string
 } {
+  const sst = etapaSst(r)
+  if (sst) return sst
   if (r.estado === "cancelada") return { etiqueta: "Cancelada", clase: "border-gray-300 bg-gray-50 text-gray-500" }
   if (r.estado === "pendiente") return { etiqueta: "Por aprobar (Subgerencia)", clase: "border-violet-300 bg-violet-50 text-violet-700" }
   if (r.estado === "rechazada") return { etiqueta: "Rechazada por Subgerencia", clase: "border-red-300 bg-red-50 text-red-700" }
@@ -206,8 +230,17 @@ export function mapFilaReqAdministrativa(r: any): ReqAdministrativaFila {
     observaciones: r.observaciones ?? null,
     createdAt: String(r.created_at ?? ""),
     proyecto: r.proyecto ?? null,
+    dotacionSst: r.dotacion_sst === true,
+    sstEstado: leerSstEstado(r.sst_estado),
   }
 }
+
+export const mapRevisionSst = (r: any): RevisionSst => ({
+  estado: leerSstEstado(r.sst_estado),
+  observaciones: r.sst_observaciones ?? null,
+  por: r.sst_revisado_por ?? null,
+  at: r.sst_revisado_at ?? null,
+})
 
 export function mapDetalleReqAdministrativa(r: any): ReqAdministrativaDetalle {
   return {
@@ -221,6 +254,7 @@ export function mapDetalleReqAdministrativa(r: any): ReqAdministrativaDetalle {
     resolucion: r.resolucion
       ? { por: r.resolucion.por ?? null, at: r.resolucion.at ?? null, motivo: r.resolucion.motivo ?? null }
       : null,
+    sst: mapRevisionSst(r),
     lineas: (Array.isArray(r.lineas) ? r.lineas : []).map((l: any) => ({
       id: String(l.id),
       insumoId: String(l.insumo_id ?? ""),
@@ -266,6 +300,7 @@ export function mapReqAdministrativaEspera(r: any): ReqAdministrativaEspera {
       requisicionCodigo: n.requisicion_codigo ?? null,
     })),
     enviadas: (Array.isArray(r.enviadas) ? r.enviadas : []).map(String),
+    dotacionSst: r.dotacion_sst === true,
   }
 }
 export function mapProyectoReqAdministrativa(r: any): ProyectoReqAdministrativa {
