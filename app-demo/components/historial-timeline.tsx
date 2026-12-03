@@ -76,6 +76,7 @@ const EVENTOS_SOPORTE_ADMIN = new Set(["soporte", "soporte_cambiado", "soporte_n
 
 const EVENTOS_REQUISICION_ADMIN: Record<string, { etiqueta: string; tono: "ok" | "malo" | "aviso" | "neutro" }> = {
   creada: { etiqueta: "Cuadro de pagos enviado", tono: "neutro" },
+  empresa_cambiada: { etiqueta: "Financiera cambió el grupo empresarial", tono: "aviso" },
   soporte: { etiqueta: "Soporte adjuntado", tono: "ok" },
   soporte_cambiado: { etiqueta: "Soporte cambiado", tono: "aviso" },
   soporte_nomina: { etiqueta: "Soporte de nómina adjuntado", tono: "ok" },
@@ -176,6 +177,7 @@ const EVENTOS_PAGO: Record<string, { etiqueta: string; tono: "ok" | "malo" | "av
   dispersado: { etiqueta: "Pago dispersado", tono: "ok" },
   rebotado: { etiqueta: "Rebotó en el banco: vuelve a dispersión", tono: "aviso" },
   pagado_otro_medio: { etiqueta: "Marcado como pagado (PSE u otro medio)", tono: "ok" },
+  empresa_cambiada: { etiqueta: "Grupo empresarial cambiado", tono: "aviso" },
   tercero_cambiado: { etiqueta: "Tercero o cuenta cambiados", tono: "aviso" },
   cuenta_modificada: { etiqueta: "La cuenta del tercero cambió", tono: "aviso" },
   valor_cambiado: { etiqueta: "Valor cambiado", tono: "aviso" },
@@ -483,6 +485,7 @@ export function detalleEvento(e: EventoHistorial, tipo: TipoHistorial): string[]
       return [d.anterior ? `${d.anterior} → ${d.archivo}` : String(d.archivo)]
     if (e.evento === "pagado_otro_medio")
       return [`Desde ${d.cuenta ?? "—"}${d.fecha ? ` el ${formatearFechaSinHora(String(d.fecha))}` : ""}`, ...(d.comprobante ? [`Comprobante: ${d.comprobante}`] : [])]
+    if (e.evento === "empresa_cambiada") return [`${d.de ?? "—"} → ${d.a ?? "—"}`]
     if (e.evento === "semana_cambiada") return [`Semana ${d.de} de ${d.de_anio} → semana ${d.a} de ${d.a_anio}`]
     if (e.evento === "cuenta_modificada") return [`${formatoValor(d.cuenta_de)} → ${formatoValor(d.cuenta_a)}`]
     if (e.evento === "reliquidado" && d.neto != null) return [`Versión ${d.version}: neto ${pesosTexto(d.neto)}`]
@@ -604,6 +607,7 @@ export function detalleEvento(e: EventoHistorial, tipo: TipoHistorial): string[]
     return lineas
   }
   if (tipo === "requisicion_admin") {
+    if (e.evento === "empresa_cambiada") return [`${d.codigo ? `${d.codigo} · ` : ""}${d.de ?? "—"} → ${d.a ?? "—"}`]
     if (EVENTOS_SOPORTE_ADMIN.has(e.evento))
       return [`${d.codigo ? `${d.codigo} · ` : ""}${d.anterior ? `${d.anterior} → ` : ""}${d.archivo ?? ""}`]
     if (e.evento === "saldo_solicitado" || e.evento === "saldo_cerrado")
