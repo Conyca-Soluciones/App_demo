@@ -823,5 +823,9 @@ select * from (
   select '20270101009400_seguimiento_proyecto',
          exists (select 1 from pg_proc where proname = 'pagos_admin_proyecto')
          and exists (select 1 from pg_proc where proname = 'requisiciones_en_espera_proyecto')
+  union all
+  select '20270101009500_dotacion_sst',
+         exists (select 1 from pg_proc where proname = 'revisar_dotacion_sst')
+         and exists (select 1 from pg_proc where proname = '_pendientes_de' and prosrc like '%dotacion_sst_por_revisar%')
 ) t
 order by 1;

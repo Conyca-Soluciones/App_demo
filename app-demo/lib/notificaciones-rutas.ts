@@ -43,7 +43,10 @@ export function rutaNotificacion(n: AvisoParaRuta): string {
   if (n.entidadTipo === "requisicion") {
     // A Subgerencia, su bandeja; a quien pidió una administrativa, sus requisiciones.
     if (n.tipo === "requisicion_administrativa_por_aprobar") return "/almacen/aprobacion-requisiciones-administrativas"
+    // Dotación SST (20270101009500): a SST, su bandeja; devuelta, a quien la pidió.
+    if (n.tipo === "dotacion_sst_por_revisar") return "/ayf/revision-dotacion-sst"
     if (
+      n.tipo === "dotacion_sst_devuelta" ||
       n.tipo === "requisicion_administrativa_aprobada" ||
       n.tipo === "requisicion_administrativa_rechazada" ||
       n.tipo === "requisicion_espera_enviada"

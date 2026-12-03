@@ -10,60 +10,7 @@ import { createClient } from "@/lib/supabase/server"
 import { obtenerPermisosRol, requerirAccion, requerirPestana } from "@/lib/permisos"
 import { cortarPagina, TAMANO_PAGINA } from "@/lib/paginacion"
 import type { EstadoRequisicion } from "@/lib/requisiciones-lineas"
-
-export type LineaReqAdministrativaAprobacion = {
-  id: string
-  insumoCodigo: number | null
-  insumoDescripcion: string
-  insumoUm: string | null
-  cantidad: number
-}
-
-export type ReqAdministrativaAprobacion = {
-  id: string
-  codigo: string
-  proyecto: string
-  funcionamiento: boolean
-  solicitanteNombre: string | null
-  createdAt: string
-  fechaRequerida: string | null
-  urgente: boolean
-  estado: EstadoRequisicion
-  observaciones: string | null
-  direccionEntrega: string | null
-  motivoResolucion: string | null
-  resueltoAt: string | null
-  resueltoPorNombre: string | null
-  lineas: LineaReqAdministrativaAprobacion[]
-}
-
-/* eslint-disable @typescript-eslint/no-explicit-any */
-function mapFila(f: any): ReqAdministrativaAprobacion {
-  return {
-    id: String(f.id),
-    codigo: String(f.codigo ?? ""),
-    proyecto: [f.proyecto_codigo, f.proyecto_nombre].filter(Boolean).join(" - "),
-    funcionamiento: f.funcionamiento === true,
-    solicitanteNombre: f.solicitante_nombre ?? null,
-    createdAt: String(f.created_at ?? ""),
-    fechaRequerida: f.fecha_requerida ?? null,
-    urgente: f.urgente === true,
-    estado: f.estado,
-    observaciones: f.observaciones ?? null,
-    direccionEntrega: f.direccion_entrega ?? null,
-    motivoResolucion: f.motivo_resolucion ?? null,
-    resueltoAt: f.resuelto_at ?? null,
-    resueltoPorNombre: f.resuelto_por_nombre ?? null,
-    lineas: (Array.isArray(f.lineas) ? f.lineas : []).map((l: any) => ({
-      id: String(l.id),
-      insumoCodigo: l.insumo_codigo == null ? null : Number(l.insumo_codigo),
-      insumoDescripcion: String(l.insumo_descripcion ?? "(insumo eliminado)"),
-      insumoUm: l.insumo_um ?? null,
-      cantidad: Number(l.cantidad ?? 0),
-    })),
-  }
-}
-/* eslint-enable @typescript-eslint/no-explicit-any */
+import { mapReqAdministrativaBandeja, type ReqAdministrativaAprobacion } from "@/lib/req-administrativa-bandeja"
 
 export async function listarReqAdministrativasAprobacion(
   estado: EstadoRequisicion | null,
@@ -77,7 +24,7 @@ export async function listarReqAdministrativasAprobacion(
     p_limite: TAMANO_PAGINA + 1,
   })
   if (error) throw new Error(error.message)
-  const { filas, hayMas } = cortarPagina(((data as unknown[]) ?? []).map(mapFila))
+  const { filas, hayMas } = cortarPagina(((data as unknown[]) ?? []).map(mapReqAdministrativaBandeja))
   return { filas, hayMas }
 }
 

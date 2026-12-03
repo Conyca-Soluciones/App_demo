@@ -44,12 +44,13 @@ describe("mapPagosProyecto", () => {
 })
 
 it("etapa de la requisición: aprobación y compra con nombres distintos", () => {
-  const e = (estado: string, estadoCompra: string | null = null) => etapaRequisicion({ estado: estado as never, estadoCompra: estadoCompra as never }).etiqueta
+  const e = (estado: string, estadoCompra: string | null = null) => etapaRequisicion({ estado: estado as never, estadoCompra: estadoCompra as never, sstEstado: null }).etiqueta
   expect(e("pendiente")).toBe("Por aprobar")
   expect(e("aprobada", "pendiente")).toBe("Por comprar")
   expect(e("aprobada", "parcial")).toBe("Comprada en parte")
   expect(e("aprobada", "completa")).toBe("Comprada")
   expect(e("cancelada")).toBe("Cancelada")
+  expect(etapaRequisicion({ estado: "pendiente", estadoCompra: null, sstEstado: "por_revisar" }).etiqueta).toBe("En revisión de SST")
 })
 
 it("tipo de requisición", () => {

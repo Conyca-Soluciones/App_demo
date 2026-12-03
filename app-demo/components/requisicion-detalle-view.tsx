@@ -176,7 +176,7 @@ export function RequisicionDetalleView({
         <div className="flex flex-wrap items-center gap-3">
           <TituloPestana titulo={`Requisición ${req.codigo}`} />
           <h1 className="text-2xl font-semibold">Requisición {req.codigo}</h1>
-          <BadgeEstadoRequisicion estado={req.estado} />
+          <BadgeEstadoRequisicion estado={req.estado} sstEstado={req.sstEstado} />
           {req.extraordinaria && <BadgeExtraordinaria />}
           {req.urgente && <Badge variant="destructive">Urgente</Badge>}
           {mostrarCompra && (

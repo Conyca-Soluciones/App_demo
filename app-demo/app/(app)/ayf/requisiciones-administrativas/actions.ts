@@ -23,7 +23,8 @@ import {
 } from "@/lib/requisiciones-administrativas"
 
 // Requisiciones administrativas (FUNCIONAMIENTO o un proyecto, 20261231900000): las hace
-// cualquier usuario con sesión y las aprueba Subgerencia (20261231999400); todo
+// cualquier usuario con sesión y las aprueba Subgerencia (20261231999400); la
+// dotación la revisa antes SST (20270101009500); todo
 // pasa por funciones de la base, que vuelven a validar y exigen la sesión.
 
 // Pestaña ayf.requisiciones_administrativas de la matriz de Roles (20270101001400).
@@ -47,6 +48,7 @@ export async function crearRequisicionAdministrativa(datos: {
   urgente: boolean
   observaciones: string
   direccionEntrega: string
+  dotacionSst: boolean
 }): Promise<{ id: string; numero: number }> {
   const error =
     validarReqAdministrativa(datos.lineas, datos.fechaRequerida, hoyColombia(), datos.proyectoId) ??
@@ -60,6 +62,7 @@ export async function crearRequisicionAdministrativa(datos: {
     p_urgente: datos.urgente,
     p_observaciones: datos.observaciones.trim() || null,
     p_direccion_entrega: normalizarDireccion(datos.direccionEntrega),
+    p_dotacion_sst: datos.dotacionSst,
   })
   if (e) throw new Error(e.message)
   const r = data as { id: string; numero: number }
@@ -104,6 +107,7 @@ export async function crearRequisicionAdministrativaEnEspera(datos: {
   urgente: boolean
   observaciones: string
   direccionEntrega: string
+  dotacionSst: boolean
 }): Promise<{ id: string }> {
   if (datos.nuevos.length === 0) throw new Error("No hay insumos nuevos: envía la requisición normal.")
   const error =
@@ -119,6 +123,7 @@ export async function crearRequisicionAdministrativaEnEspera(datos: {
     p_urgente: datos.urgente,
     p_observaciones: datos.observaciones.trim() || null,
     p_direccion_entrega: normalizarDireccion(datos.direccionEntrega),
+    p_dotacion_sst: datos.dotacionSst,
   })
   if (e) throw new Error(e.message)
   return { id: String((data as { id: string }).id) }
@@ -165,6 +170,7 @@ export async function modificarRequisicionAdministrativa(
     urgente: boolean
     observaciones: string
     direccionEntrega: string
+    dotacionSst: boolean
   }
 ): Promise<ResultadoAccion<void>> {
   // Devuelve el motivo en vez de lanzarlo: en producción Next.js esconde el
@@ -185,6 +191,7 @@ export async function modificarRequisicionAdministrativa(
     p_urgente: datos.urgente,
     p_observaciones: datos.observaciones.trim() || null,
     p_direccion_entrega: normalizarDireccion(datos.direccionEntrega),
+    p_dotacion_sst: datos.dotacionSst,
   })
   if (e) return { ok: false, error: e.message }
   return { ok: true, valor: undefined }

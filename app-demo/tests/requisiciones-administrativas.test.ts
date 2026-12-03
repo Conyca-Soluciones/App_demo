@@ -40,13 +40,18 @@ describe("requisición administrativa (FUNCIONAMIENTO)", () => {
   })
 
   it("estado que ve quien la pidió", () => {
-    expect(etapaReqAdministrativa({ estado: "aprobada", estadoCompra: "pendiente" }).etiqueta).toBe("En Compras")
-    expect(etapaReqAdministrativa({ estado: "aprobada", estadoCompra: "completa" }).etiqueta).toBe("Comprada")
-    expect(etapaReqAdministrativa({ estado: "aprobada", estadoCompra: "parcial" }).etiqueta).toBe("Compra parcial")
-    expect(etapaReqAdministrativa({ estado: "aprobada", estadoCompra: "rechazada_compras" }).etiqueta).toBe("Rechazada por Compras")
-    expect(etapaReqAdministrativa({ estado: "cancelada", estadoCompra: null }).etiqueta).toBe("Cancelada")
-    expect(etapaReqAdministrativa({ estado: "pendiente", estadoCompra: "pendiente" }).etiqueta).toBe("Por aprobar (Subgerencia)")
-    expect(etapaReqAdministrativa({ estado: "rechazada", estadoCompra: null }).etiqueta).toBe("Rechazada por Subgerencia")
+    expect(etapaReqAdministrativa({ estado: "aprobada", estadoCompra: "pendiente", sstEstado: null }).etiqueta).toBe("En Compras")
+    expect(etapaReqAdministrativa({ estado: "aprobada", estadoCompra: "completa", sstEstado: null }).etiqueta).toBe("Comprada")
+    expect(etapaReqAdministrativa({ estado: "aprobada", estadoCompra: "parcial", sstEstado: null }).etiqueta).toBe("Compra parcial")
+    expect(etapaReqAdministrativa({ estado: "aprobada", estadoCompra: "rechazada_compras", sstEstado: null }).etiqueta).toBe("Rechazada por Compras")
+    expect(etapaReqAdministrativa({ estado: "cancelada", estadoCompra: null, sstEstado: null }).etiqueta).toBe("Cancelada")
+    expect(etapaReqAdministrativa({ estado: "pendiente", estadoCompra: "pendiente", sstEstado: null }).etiqueta).toBe("Por aprobar (Subgerencia)")
+    expect(etapaReqAdministrativa({ estado: "rechazada", estadoCompra: null, sstEstado: null }).etiqueta).toBe("Rechazada por Subgerencia")
+    // Dotación: mientras la tiene SST; después sigue el camino de siempre.
+    expect(etapaReqAdministrativa({ estado: "pendiente", estadoCompra: null, sstEstado: "por_revisar" }).etiqueta).toBe("En revisión de SST")
+    expect(etapaReqAdministrativa({ estado: "pendiente", estadoCompra: null, sstEstado: "devuelta" }).etiqueta).toBe("Devuelta por SST")
+    expect(etapaReqAdministrativa({ estado: "pendiente", estadoCompra: null, sstEstado: "aprobada" }).etiqueta).toBe("Por aprobar (Subgerencia)")
+    expect(etapaReqAdministrativa({ estado: "cancelada", estadoCompra: null, sstEstado: "por_revisar" }).etiqueta).toBe("Cancelada")
   })
 
   it("detalle con sus líneas", () => {

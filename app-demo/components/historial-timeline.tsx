@@ -51,6 +51,9 @@ const EVENTOS_REQUISICION: Record<string, { etiqueta: string; tono: "ok" | "malo
   desaprobada: { etiqueta: "Requisición desaprobada", tono: "aviso" },
   cancelada: { etiqueta: "Requisición cancelada", tono: "malo" },
   rechazado_por_compras: { etiqueta: "Insumo rechazado por Compras", tono: "malo" },
+  // Dotación SST (20270101009500).
+  sst_revisada: { etiqueta: "Revisada por SST: pasó a Subgerencia", tono: "ok" },
+  sst_devuelta: { etiqueta: "Devuelta por SST", tono: "aviso" },
 }
 
 // Eventos de una SOLICITUD DE CONTRATO (pre-aprobación y minuta).
@@ -600,12 +603,15 @@ export function detalleEvento(e: EventoHistorial, tipo: TipoHistorial): string[]
     return []
   }
   if (tipo === "requisicion") {
-    if (e.evento === "creada" && d.insumos) return [`${d.insumos} ${d.insumos === 1 ? "insumo" : "insumos"}`]
+    if (e.evento === "creada" && d.insumos) return [`${d.insumos} ${d.insumos === 1 ? "insumo" : "insumos"}${d.dotacion_sst ? " · dotación SST" : ""}`]
     if (e.evento === "rechazado_por_compras" && d.insumo) return [String(d.insumo)]
     if (e.evento === "modificada") {
       const lineas: string[] = []
       // Rechazada, corregida y enviada otra vez (20270101008200).
       if (d.reenviada) lineas.push("Corregida después del rechazo y enviada otra vez a aprobación")
+      if (d.corregida_sst) lineas.push("Corregida después de la devolución de SST")
+      if (d.antes && d.despues && Boolean(d.antes.dotacion_sst) !== Boolean(d.despues.dotacion_sst))
+        lineas.push(d.despues.dotacion_sst ? "Marcada como dotación SST" : "Ya no es dotación SST")
       // Las administrativas no tienen ítem.
       const item = (x: { item?: string }) => (x.item ? ` · ítem ${x.item}` : "")
       for (const x of d.agregados ?? []) lineas.push(`Agregó: ${x.insumo} (${x.cantidad})${item(x)}`)
