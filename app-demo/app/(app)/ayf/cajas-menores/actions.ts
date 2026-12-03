@@ -129,6 +129,13 @@ async function cancelarLegalizacionLanza(id: string, motivo: string): Promise<vo
   if (error) throw new Error(error.message)
 }
 
+/** El responsable pasa a Financiera lo que envió un encargado, o lo devuelve (20270101009300). */
+async function revisarComoResponsableLanza(id: string, pasar: boolean, motivo: string): Promise<void> {
+  const supabase = await clienteResponsable()
+  const { error } = await supabase.rpc("revisar_caja_menor_responsable", { p_id: id, p_pasar: pasar, p_motivo: motivo.trim() || null })
+  if (error) throw new Error(error.message)
+}
+
 // ---------------------------------------------------------------- lectura (responsable, A&F, Gerencia desde el pago)
 export async function obtenerLegalizacion(id: string): Promise<LegalizacionDetalle> {
   const supabase = await clienteConSesion()
@@ -400,6 +407,9 @@ export async function descartarBorrador(cajaId: string): Promise<ResultadoAccion
 }
 export async function cancelarLegalizacion(id: string, motivo: string): Promise<ResultadoAccion<void>> {
   return resultado(() => cancelarLegalizacionLanza(id, motivo))
+}
+export async function revisarComoResponsable(id: string, pasar: boolean, motivo: string): Promise<ResultadoAccion<void>> {
+  return resultado(() => revisarComoResponsableLanza(id, pasar, motivo))
 }
 export async function guardarCajaMenor(id: string | null, caja: CajaMenorForm): Promise<ResultadoAccion<string>> {
   return resultado(() => guardarCajaMenorLanza(id, caja))

@@ -815,5 +815,9 @@ select * from (
          exists (select 1 from information_schema.columns where table_name = 'requisicion_admin_items' and column_name = 'anticipo_valor')
          and exists (select 1 from pg_proc where proname = 'solicitar_saldo_req_admin')
          and exists (select 1 from pg_proc where proname = '_pendientes_de' and prosrc like '%saldo_req_admin%')
+  union all
+  select '20270101009300_caja_menor_revisa_responsable',
+         exists (select 1 from pg_proc where proname = 'revisar_caja_menor_responsable')
+         and exists (select 1 from pg_proc where proname = '_pendientes_de' and prosrc like '%caja_menor_revisar_responsable%')
 ) t
 order by 1;

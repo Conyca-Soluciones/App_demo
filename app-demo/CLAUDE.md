@@ -1574,6 +1574,13 @@ avisan, nada bloquea; sin recordatorio del corte del 27; las devoluciones vuelve
   manejan la caja. Quien maneja varias cajas las elige arriba en Pagos administrativos › Caja menor. Si dos personas
   editan el mismo borrador a la vez, gana el último que guarda. Un soporte subido por otra persona no se borra del
   bucket al quitar el gasto (la política de borrado es por carpeta).
+- **Revisión del responsable** (`20270101009300`, reversa en `supabase/reversa/`, decisión de la usuaria 2026-12-03, como la
+  revisión de los pagos administrativos pero por caja): lo que envía (o corrige) un ENCARGADO queda
+  `por_revisar_responsable` y el responsable de la caja lo pasa a Financiera o lo devuelve con motivo
+  (`revisar_caja_menor_responsable`; botones en Mis legalizaciones, Mis pendientes `caja_menor_revisar_responsable`, aviso
+  también por correo). Si la envía el responsable, va directo a Financiera. `enviada_por` = quién la envió;
+  `responsable_reviso_en` = cuándo la pasó (y `enviada_en` pasa a esa fecha, la de su firma en la relación). En revisión del
+  responsable se puede cancelar y la caja no se cierra.
 - `contadores_proyecto_tipo_check` lista los tipos de consecutivo por proyecto: un código nuevo por proyecto
   necesita su tipo ahí (faltó `caja_menor`, se agregó en `20270101007500`).
 - Pendiente (no se hizo): arqueos, retenciones (las sigue haciendo Contabilidad al liquidar), que los gastos sumen
@@ -5399,6 +5406,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101009000` anexos adicionales de los contratos y documentos del tercero para Jurídica.
 `20270101009100` Control del proyecto: separa las extraordinarias y da el detalle de cada gasto.
 `20270101009200` anticipos y saldos en pagos administrativos.
+`20270101009300` caja menor: el responsable revisa lo que envía un encargado antes de Financiera.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).
