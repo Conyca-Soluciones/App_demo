@@ -21,6 +21,7 @@ import { AYUDA_DOBLE_CLIC, camposDesdeColumnas } from "@/components/ventana-deta
 import { DetalleOrigenPago } from "@/components/detalle-origen-pago"
 import { EtiquetaEtapa, VentanaPagoLiquidacion } from "@/components/ventana-pago-liquidacion"
 import { MarcarPagadosDialog } from "@/components/marcar-pagados-dialog"
+import { CambiarEmpresaPagosDialog } from "@/components/cambiar-empresa-pagos-dialog"
 import { cuentasParaPagar, deshacerPagoPse } from "@/app/(app)/ayf/realizar-pagos/actions"
 import type { CuentaEmpresa } from "@/lib/dispersores/pagos-dispersor"
 import { descargarExcelLiquidacion, leerFilasLiquidacion, type AvisoFilaLiquidacion, type ErrorFilaLiquidacion } from "@/lib/excel-liquidacion"
@@ -162,6 +163,8 @@ export function ConsolidadoPagosView({
     etapaInicial ?? (puedeLiquidar && !puedeGestionar ? "por_liquidar" : "preparacion")
   )
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set())
+  // Pagos a los que se les cambia el grupo empresarial (20270101010000).
+  const [cambiandoEmpresa, setCambiandoEmpresa] = useState<Pago[] | null>(null)
 
   const actual = semanaIso()
   const [anios, setAnios] = useState<number[]>(etapaInicial ? [] : [actual.anio])
@@ -1032,6 +1035,15 @@ export function ConsolidadoPagosView({
                     {ocupado === "anterior" && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
                     Devolver a la semana anterior{seleccion.size > 0 ? ` (${seleccion.size})` : ""}
                   </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={seleccion.size === 0 || ocupado !== null}
+                    onClick={() => setCambiandoEmpresa((pagos ?? []).filter((p) => seleccion.has(p.id)))}
+                    title="Cambia el grupo empresarial de los pagos elegidos, antes de enviarlos a liquidar"
+                  >
+                    Cambiar grupo empresarial{seleccion.size > 0 ? ` (${seleccion.size})` : ""}
+                  </Button>
                 </>
               )}
               {enLiquidacion && puedeGestionar && (
@@ -1209,6 +1221,7 @@ export function ConsolidadoPagosView({
         onCambio={cambioDePago}
         onHistorial={setHistorialDe}
         onTercero={setResolviendo}
+        onEmpresa={(p) => setCambiandoEmpresa([p])}
         onOrigen={setOrigenDe}
       />
 
@@ -1218,6 +1231,22 @@ export function ConsolidadoPagosView({
         onResuelto={(p) => {
           setResolviendo(null)
           cambioDePago(p)
+        }}
+      />
+
+      <CambiarEmpresaPagosDialog
+        pagos={cambiandoEmpresa}
+        onCerrar={() => setCambiandoEmpresa(null)}
+        onHecho={(n, empresa) => {
+          const ids = cambiandoEmpresa ?? []
+          setCambiandoEmpresa(null)
+          setAviso(`${plural(n, "pago pasó", "pagos pasaron")} a ${empresa}.`)
+          // Desde la ventana del pago se refresca solo esa fila, para no perder el lugar.
+          if (indiceViendo !== null && ids.length === 1) {
+            obtenerPagoConsolidado(ids[0].id)
+              .then((p: Pago) => cambioDePago(p))
+              .catch(() => recargar())
+          } else recargar()
         }}
       />
 

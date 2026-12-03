@@ -2131,6 +2131,12 @@ Salen de la revisión por roles (`docs/agentes/revisiones/2026-10-19/`, E1).
     Se leen por `entradas_almacen_select` (`20261205000000`): pestaña Entradas en
     sus proyectos o quien ve la OC. Antes la tabla no tenía política y nadie las veía.
   - Componente `CampoSoporte` y ayudas en `lib/soportes.ts`.
+- **Cambiar el grupo empresarial** (`20270101010000`, 2026-12-03, pedido de la usuaria; caso: una nómina cuyo grupo es otro):
+  en Preparación, Financiera (`gestionar_pagos`) cambia la empresa de uno o varios pagos (`cambiar_empresa_pagos`,
+  `components/cambiar-empresa-pagos-dialog.tsx`; botón de la lista y en la ventana del pago). El pago pasa al consolidado de la
+  empresa nueva; si esa empresa no tiene, se queda en el que está. En pagos administrativos cambia también el ítem del cuadro;
+  la OC y el acta conservan la empresa de su documento. Evento `empresa_cambiada` (pago y cuadro). Un pago sin consolidado (su
+  empresa no tiene) no lo ve Financiera: solo Aprobación de pagos.
 - **REF del pago** (reemplaza al ITEM, `20261231000000`, decisión del usuario
   2026-11-05): al APROBAR el pago recibe solo su semana de pago
   (`_pago_asignar_item`, mismo nombre); al ENVIAR A LIQUIDAR recibe
@@ -5471,6 +5477,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101009700` lo aprobado de una requisición en espera se junta en una sola mientras siga por aprobar.
 `20270101009800` Recursos Humanos adjunta o cambia los soportes de la nómina ya aprobada.
 `20270101009900` quien hizo un cuadro de pagos administrativos cambia sus soportes después de aprobado.
+`20270101010000` Financiera cambia el grupo empresarial de un pago antes de enviarlo a liquidar.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

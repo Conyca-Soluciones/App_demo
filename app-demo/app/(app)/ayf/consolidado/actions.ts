@@ -8,6 +8,7 @@ import { CAMPOS_PAGO, CAMPOS_PAGO_TERCERO_INNER, filtrarSemanaCreacion, conProye
 import { documentoFormateado, soloDigitos } from "@/lib/terceros"
 import { traerTodo } from "@/lib/supabase/traer-todo"
 import { buscarSoportesDePagos } from "@/lib/soportes-pagos-db"
+import type { ResultadoAccion } from "@/lib/caja-menor"
 import {
   PESTANA_CONSOLIDADO,
   esClaveConsolidado,
@@ -187,6 +188,29 @@ export async function moverPagosSemana(ids: string[], semanas: 1 | -1): Promise<
   const { data, error } = await supabase.rpc("mover_pagos_semana", { p_ids: ids, p_semanas: semanas })
   if (error) throw new Error(error.message)
   return Number(data ?? 0)
+}
+
+// Grupo empresarial de uno o varios pagos en Preparación (20270101010000).
+export type GrupoEmpresarial = { id: string; nombre: string }
+
+export async function gruposEmpresariales(): Promise<GrupoEmpresarial[]> {
+  await requerirAccion("gestionar_pagos")
+  const supabase = await createClient()
+  const { data, error } = await supabase.from("empresas").select("id, razon_social").order("razon_social")
+  if (error) throw new Error(error.message)
+  return (data ?? []).map((e) => ({ id: String(e.id), nombre: String(e.razon_social) }))
+}
+
+export async function cambiarEmpresaPagos(ids: string[], empresaId: string): Promise<ResultadoAccion<number>> {
+  try {
+    await requerirAccion("gestionar_pagos")
+    const supabase = await createClient()
+    const { data, error } = await supabase.rpc("cambiar_empresa_pagos", { p_ids: ids, p_empresa_id: empresaId })
+    if (error) throw new Error(error.message)
+    return { ok: true, valor: Number(data ?? 0) }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo cambiar el grupo empresarial." }
+  }
 }
 
 // Enviados a liquidar u observados (no liquidados) vuelven a Preparación con

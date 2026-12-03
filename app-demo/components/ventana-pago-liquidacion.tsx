@@ -101,6 +101,7 @@ export function VentanaPagoLiquidacion({
   onCambio,
   onHistorial,
   onTercero,
+  onEmpresa,
   onOrigen,
   onLiquidarGastosCaja,
 }: {
@@ -114,6 +115,7 @@ export function VentanaPagoLiquidacion({
   onCambio: (p: Pago) => void
   onHistorial: (p: Pago) => void
   onTercero: (p: Pago) => void
+  onEmpresa: (p: Pago) => void
   onOrigen: (p: Pago) => void
   // Reembolso de caja menor: cierra esta ventana y abre el primer gasto en su
   // ventana (como un pago), con sus filas desplegadas en la tabla.
@@ -136,6 +138,7 @@ export function VentanaPagoLiquidacion({
             onCambio={onCambio}
             onHistorial={() => onHistorial(pago)}
             onTercero={() => onTercero(pago)}
+            onEmpresa={() => onEmpresa(pago)}
             onOrigen={() => onOrigen(pago)}
             onLiquidarGastosCaja={onLiquidarGastosCaja}
           />
@@ -165,6 +168,7 @@ function Contenido({
   onCambio,
   onHistorial,
   onTercero,
+  onEmpresa,
   onOrigen,
   onLiquidarGastosCaja,
 }: {
@@ -178,6 +182,7 @@ function Contenido({
   onCambio: (p: Pago) => void
   onHistorial: () => void
   onTercero: () => void
+  onEmpresa: () => void
   onOrigen: () => void
   onLiquidarGastosCaja: (d: { pago: Pago; legalizacionId: string; editable: boolean }) => void
 }) {
@@ -331,7 +336,14 @@ function Contenido({
       </DialogHeader>
 
       <div className="grid grid-cols-2 gap-3 rounded-md border p-3 sm:grid-cols-4">
-        <Dato titulo="Grupo empresarial">{pago.empresaNombre ?? "—"}</Dato>
+        <Dato titulo="Grupo empresarial">
+          <span title={pago.empresaNombre ?? undefined}>{pago.empresaNombre ?? "—"}</span>
+          {puedeGestionar && aprobado && pago.liquidacionEstado == null && (
+            <Button size="sm" variant="outline" className="mt-1 flex h-7 px-2" disabled={ocupado !== null} onClick={onEmpresa}>
+              Cambiar
+            </Button>
+          )}
+        </Dato>
         <Dato titulo="Empresa que factura">
           {pago.terceroNombre ?? "Sin tercero"}
           {pago.terceroDocumento && <span className="block text-xs text-muted-foreground">{pago.terceroDocumento}</span>}
