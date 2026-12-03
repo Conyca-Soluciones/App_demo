@@ -71,8 +71,13 @@ const EVENTOS_ACTA: Record<string, { etiqueta: string; tono: "ok" | "malo" | "av
   soporte_reemplazado: { etiqueta: "Soporte modificado", tono: "aviso" },
 }
 
+// Soportes de pagos administrativos puestos después de enviar (20270101009900).
+const EVENTOS_SOPORTE_ADMIN = new Set(["soporte", "soporte_cambiado", "soporte_nomina", "soporte_nomina_cambiado"])
+
 const EVENTOS_REQUISICION_ADMIN: Record<string, { etiqueta: string; tono: "ok" | "malo" | "aviso" | "neutro" }> = {
   creada: { etiqueta: "Cuadro de pagos enviado", tono: "neutro" },
+  soporte: { etiqueta: "Soporte adjuntado", tono: "ok" },
+  soporte_cambiado: { etiqueta: "Soporte cambiado", tono: "aviso" },
   soporte_nomina: { etiqueta: "Soporte de nómina adjuntado", tono: "ok" },
   soporte_nomina_cambiado: { etiqueta: "Soporte de nómina cambiado", tono: "neutro" },
   modificada: { etiqueta: "Cuadro de pagos modificado", tono: "aviso" },
@@ -155,6 +160,8 @@ const EVENTOS_PAGO: Record<string, { etiqueta: string; tono: "ok" | "malo" | "av
   anulado: { etiqueta: "Pago anulado", tono: "malo" },
   enviado_liquidar: { etiqueta: "Enviado a liquidar", tono: "neutro" },
   soporte_sinco: { etiqueta: "Soporte adjuntado (cuadro de SINCO)", tono: "ok" },
+  soporte: { etiqueta: "Soporte adjuntado", tono: "ok" },
+  soporte_cambiado: { etiqueta: "Soporte cambiado", tono: "aviso" },
   soporte_nomina: { etiqueta: "Soporte de nómina adjuntado", tono: "ok" },
   soporte_nomina_cambiado: { etiqueta: "Soporte de nómina cambiado", tono: "neutro" },
   soporte_sinco_cambiado: { etiqueta: "Soporte cambiado (cuadro de SINCO)", tono: "neutro" },
@@ -472,7 +479,7 @@ export function detalleEvento(e: EventoHistorial, tipo: TipoHistorial): string[]
     if (e.evento === "valor_cambiado") return [`${pesosTexto(d.de)} → ${pesosTexto(d.a)}`]
     if (e.evento === "enviado_liquidar" && d.referencia) return [`REF ${d.referencia}`]
     if ((e.evento === "soporte_sinco" || e.evento === "soporte_sinco_cambiado") && d.archivo) return [String(d.archivo)]
-    if ((e.evento === "soporte_nomina" || e.evento === "soporte_nomina_cambiado") && d.archivo)
+    if (EVENTOS_SOPORTE_ADMIN.has(e.evento) && d.archivo)
       return [d.anterior ? `${d.anterior} → ${d.archivo}` : String(d.archivo)]
     if (e.evento === "pagado_otro_medio")
       return [`Desde ${d.cuenta ?? "—"}${d.fecha ? ` el ${formatearFechaSinHora(String(d.fecha))}` : ""}`, ...(d.comprobante ? [`Comprobante: ${d.comprobante}`] : [])]
@@ -597,7 +604,7 @@ export function detalleEvento(e: EventoHistorial, tipo: TipoHistorial): string[]
     return lineas
   }
   if (tipo === "requisicion_admin") {
-    if (e.evento === "soporte_nomina" || e.evento === "soporte_nomina_cambiado")
+    if (EVENTOS_SOPORTE_ADMIN.has(e.evento))
       return [`${d.codigo ? `${d.codigo} · ` : ""}${d.anterior ? `${d.anterior} → ` : ""}${d.archivo ?? ""}`]
     if (e.evento === "saldo_solicitado" || e.evento === "saldo_cerrado")
       return [

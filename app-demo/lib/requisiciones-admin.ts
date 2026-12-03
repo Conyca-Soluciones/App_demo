@@ -518,7 +518,8 @@ export type ItemReqAdmin = {
   anticipo: AnticipoItemReqAdmin | null // se paga ahora un % (20270101009200)
   observaciones: string | null
   soporte: SoporteReqAdmin | null
-  // Nómina: Recursos Humanos puede adjuntarlo o cambiarlo (20270101009800).
+  // Puede adjuntarlo o cambiarlo quien hizo el cuadro y, en nómina, Recursos Humanos
+  // (20270101009800, 20270101009900).
   soporteEditable: boolean
   // Del pago, cuando ya se aprobó.
   pagoItem: string | null // REF del pago

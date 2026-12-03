@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/lib/supabase/client"
 import { TablaExcel, type ColumnaExcel } from "@/components/tabla-excel"
-import { SoporteNominaDialogo } from "@/components/soporte-nomina-dialogo"
+import { SoportePagoAdminDialogo } from "@/components/soporte-pago-admin-dialogo"
 import { HistorialTimeline } from "@/components/historial-timeline"
 import { GastosDeCuadroCajaMenor } from "@/components/gastos-cuadro-caja-menor"
 import { CLASE_ESTADO_PAGO, ETIQUETA_ESTADO_PAGO, formatoMoneda, type EstadoPago } from "@/lib/pagos"
@@ -278,7 +278,8 @@ function Dato({ etiqueta, children }: { etiqueta: string; children: React.ReactN
 
 // Detalle de un cuadro de pagos administrativos (quien lo hizo y A&F). Los
 // botones los pone cada pantalla. `onSoporte`: donde se puede adjuntar o cambiar
-// el soporte de una nómina (Recursos Humanos); recarga el detalle.
+// el soporte de un pago (quien hizo el cuadro; en nómina, también Recursos
+// Humanos); recarga el detalle.
 export function DetalleRequisicionAdmin({ detalle, onSoporte }: { detalle: RequisicionAdminDetalle; onSoporte?: () => void }) {
   const [soporteDe, setSoporteDe] = useState<ItemReqAdmin | null>(null)
   const conSoportes = Boolean(onSoporte) && detalle.items.some((i) => i.soporteEditable)
@@ -417,10 +418,12 @@ export function DetalleRequisicionAdmin({ detalle, onSoporte }: { detalle: Requi
 
       {conSoportes && (
         <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
-          {sinSoporte === 0
+          {detalle.tipo !== "nomina"
+            ? ""
+            : sinSoporte === 0
             ? "Todos tienen soporte. "
             : `${sinSoporte === 1 ? "Falta 1 soporte" : `Faltan ${sinSoporte} soportes`} de ${detalle.items.length}. `}
-          Puedes cambiarlos hasta que Contabilidad liquide el pago; la nómina no vuelve a aprobación.
+          Puedes cambiar los soportes hasta que Contabilidad liquide el pago; {detalle.tipo === "nomina" ? "la nómina" : "el cuadro"} no vuelve a aprobación.
         </p>
       )}
 
@@ -447,8 +450,9 @@ export function DetalleRequisicionAdmin({ detalle, onSoporte }: { detalle: Requi
       </div>
 
       {soporteDe && (
-        <SoporteNominaDialogo
+        <SoportePagoAdminDialogo
           item={soporteDe}
+          nomina={detalle.tipo === "nomina"}
           onCerrar={() => setSoporteDe(null)}
           onGuardado={() => {
             setSoporteDe(null)

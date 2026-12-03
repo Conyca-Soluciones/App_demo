@@ -161,13 +161,13 @@ export async function listarSaldosReqAdmin(): Promise<SaldoReqAdmin[]> {
   return mapSaldosReqAdmin(data)
 }
 
-// Recursos Humanos (acción cambiar_soportes_nomina, 20270101009800): soporte de una
-// persona en una nómina ya enviada o aprobada. El navegador ya subió el archivo.
-// Devuelve la ruta del soporte anterior, para borrar su archivo.
-export async function guardarSoporteNomina(itemId: string, soporte: SoporteReqAdmin): Promise<ResultadoAccion<string | null>> {
+// Soporte de un pago en un cuadro o nómina ya enviados o aprobados: quien lo hizo y, en
+// nómina, Recursos Humanos (20270101009900). El navegador ya subió el archivo. Devuelve
+// la ruta del soporte anterior para borrar su archivo (null si otro pago lo usa).
+export async function guardarSoportePagoAdmin(itemId: string, soporte: SoporteReqAdmin): Promise<ResultadoAccion<string | null>> {
   return resultado(async () => {
     const supabase = await clienteConPestana()
-    const { data, error } = await supabase.rpc("guardar_soporte_nomina", { p_item: itemId, p_soporte: soporte })
+    const { data, error } = await supabase.rpc("guardar_soporte_pago_admin", { p_item: itemId, p_soporte: soporte })
     if (error) throw new Error(error.message)
     return (data as string | null) ?? null
   }, "No se pudo guardar el soporte.")
