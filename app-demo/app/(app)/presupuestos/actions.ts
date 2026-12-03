@@ -282,25 +282,16 @@ export type VersionPresupuesto = {
 export async function listarVersiones(presupuestoId: string): Promise<VersionPresupuesto[]> {
   const supabase = await createClient()
 
-  const { data: presupuesto, error: errorPresupuesto } = await supabase
-    .from("presupuestos")
-    .select("version_actual_id")
-    .eq("id", presupuestoId)
-    .single()
-
-  if (errorPresupuesto) {
-    throw new Error(errorPresupuesto.message)
-  }
-
-  const { data, error } = await supabase
-    .from("presupuesto_versiones")
-    .select("id, numero, nombre, creado_en")
-    .eq("presupuesto_id", presupuestoId)
-    .order("numero", { ascending: false })
-
-  if (error) {
-    throw new Error(error.message)
-  }
+  const [{ data: presupuesto, error: errorPresupuesto }, { data, error }] = await Promise.all([
+    supabase.from("presupuestos").select("version_actual_id").eq("id", presupuestoId).single(),
+    supabase
+      .from("presupuesto_versiones")
+      .select("id, numero, nombre, creado_en")
+      .eq("presupuesto_id", presupuestoId)
+      .order("numero", { ascending: false }),
+  ])
+  if (errorPresupuesto) throw new Error(errorPresupuesto.message)
+  if (error) throw new Error(error.message)
 
   return (data ?? []).map((v) => ({
     id: v.id,
@@ -5341,27 +5332,6 @@ export async function editarLineaAutoMatchEquipo(input: {
 // importarPreciosTransporte procesa el Excel ya diligenciado.
 // ---------------------------------------------------------------------------
 
-export async function obtenerItemsConTransportePendiente(presupuestoItemIds: string[]): Promise<string[]> {
-  if (presupuestoItemIds.length === 0) return []
-
-  const supabase = await createClient()
-  const idsConPendiente = new Set<string>()
-
-  const filas = await seleccionarEnLotesPorIds(presupuestoItemIds, 200, async (lote) => {
-    const { data, error } = await supabase
-      .from("apu_import_revision")
-      .select("presupuesto_item_id")
-      .eq("tipo", "TRANSPORTE")
-      .eq("estado", "pendiente")
-      .in("presupuesto_item_id", lote)
-    if (error) throw new Error(error.message)
-    return data ?? []
-  })
-  for (const row of filas) idsConPendiente.add(row.presupuesto_item_id)
-
-  return Array.from(idsConPendiente)
-}
-
 export async function obtenerPendientesTransporte(
   presupuestoItemIds: string[]
 ): Promise<FilaExportTransporte[]> {
@@ -5716,121 +5686,38 @@ export async function obtenerValoresItems(
 // en la hoja APU del Excel oficial. Solo se avisa (no bloquea).
 export type DiferenciaLineasApu = { oficial: number; actual: number }
 
-export async function obtenerEstadoApuPorItem(
-  presupuestoItemIds: string[]
-): Promise<{
+export type EstadoApuItems = {
   estados: Record<string, EstadoApuItem>
   motivosRechazo: Record<string, MotivoRechazoPorItem[]>
+  // Líneas del APU guardado contra las del bloque del Excel
+  // (presupuesto_items.lineas_apu_oficial), solo en ítems sin nada pendiente.
   diferenciasLineas: Record<string, DiferenciaLineasApu>
-}> {
-  if (presupuestoItemIds.length === 0) return { estados: {}, motivosRechazo: {}, diferenciasLineas: {} }
-
-  const supabase = await createClient()
-
-  // Ver nota de TAMANO_LOTE en versiones anteriores de esta función --
-  // presupuestos grandes (700+ ítems) necesitan esto partido en tandas,
-  // un solo .in() con todos los ids genera "Bad Request".
-  const TAMANO_LOTE = 200
-  const filasPorItem = new Map<string, { estado: string; descripcion: string; motivo: string | null }[]>()
-
-  // traerTodo: 200 ítems pueden tener más de 1000 líneas (el tope de
-  // PostgREST), y lo que no llegaba se pintaba como "listo".
-  const filasRevision = await seleccionarEnLotesPorIds(presupuestoItemIds, TAMANO_LOTE, (lote) =>
-    traerTodo<any>((desde, hasta) =>
-      supabase
-        .from("apu_import_revision")
-        .select("id, presupuesto_item_id, estado, descripcion_original, motivo_rechazo")
-        .in("presupuesto_item_id", lote)
-        .order("id")
-        .range(desde, hasta)
-    )
-  )
-  for (const fila of filasRevision) {
-    const lista = filasPorItem.get(fila.presupuesto_item_id) ?? []
-    // El motivo de rechazo vive en la misma línea (la solicitud se borra al
-    // resolverse, ver borrarSolicitudResuelta).
-    lista.push({ estado: fila.estado, descripcion: fila.descripcion_original, motivo: fila.motivo_rechazo ?? null })
-    filasPorItem.set(fila.presupuesto_item_id, lista)
-  }
-
-  const estados: Record<string, EstadoApuItem> = {}
-  const motivosRechazo: Record<string, MotivoRechazoPorItem[]> = {}
-
-  for (const [itemId, filas] of filasPorItem) {
-    const rechazadas = filas.filter((f) => f.estado === "rechazado")
-    if (rechazadas.length > 0) {
-      estados[itemId] = "rechazado"
-      motivosRechazo[itemId] = rechazadas.map((f) => ({
-        descripcion: f.descripcion,
-        motivo: f.motivo,
-      }))
-      continue
-    }
-    const sinResolver = filas.some((f) => f.estado === "pendiente" || f.estado === "solicitud_pendiente")
-    estados[itemId] = sinResolver ? "pendiente" : "listo"
-  }
-
-  const diferenciasLineas = await diferenciasLineasApu(
-    presupuestoItemIds.filter((id) => estados[id] === undefined || estados[id] === "listo")
-  )
-
-  return { estados, motivosRechazo, diferenciasLineas }
+  itemIdsTransportePendiente: string[]
 }
 
-// Compara las líneas del APU guardado con las del bloque del Excel
-// (presupuesto_items.lineas_apu_oficial). Solo ítems sin nada pendiente:
-// mientras hay líneas por resolver, la diferencia es esperada. Una consulta
-// de ítems y una de líneas por tanda de 200, contadas con un Map.
-async function diferenciasLineasApu(itemIds: string[]): Promise<Record<string, DiferenciaLineasApu>> {
+// UNA consulta (estado_apu_items, 20270101009600). Antes eran más de 12 en
+// tandas de 200 ítems, 8 a la vez: en un presupuesto de 700 ítems la base
+// tardaba más de 1 segundo en contestarlas.
+async function estadoApuItems(filtro: { versionId: string } | { itemIds: string[] }): Promise<EstadoApuItems> {
   const supabase = await createClient()
-  const items = await seleccionarEnLotesPorIds(itemIds, 200, async (lote) => {
-    const { data, error } = await supabase
-      .from("presupuesto_items")
-      .select("id, apu_id, apu_guardado_id, lineas_apu_oficial")
-      .in("id", lote)
-      .not("lineas_apu_oficial", "is", null)
-      .not("apu_id", "is", null)
-    if (error) throw new Error(error.message)
-    return data ?? []
-  })
-  if (items.length === 0) return {}
-
-  // Un ítem cuya modalidad guardó líneas aparte (20270101003900) ya no se
-  // compara contra el APU oficial: le faltan líneas a propósito. Tampoco uno
-  // con la mano de obra dividida en trabajos (20270101004400): tiene más.
-  const divididos = new Set<string>()
-  await seleccionarEnLotesPorIds(
-    (items as any[]).map((i) => i.id as string),
-    200,
-    async (lote) => {
-      const { data, error } = await supabase
-        .from("apu_import_revision")
-        .select("presupuesto_item_id")
-        .in("presupuesto_item_id", lote)
-        // También la mano de obra que agregó la modalidad (20270101004600).
-        .or("estado.eq.dividido,agregada_por_modalidad.eq.true")
-      if (error) throw new Error(error.message)
-      for (const f of data ?? []) divididos.add(f.presupuesto_item_id)
-      return []
-    }
+  const { data, error } = await supabase.rpc(
+    "estado_apu_items",
+    "versionId" in filtro ? { p_version_id: filtro.versionId } : { p_items: filtro.itemIds }
   )
-  const comparables = (items as any[]).filter((i) => !i.apu_guardado_id && !divididos.has(i.id))
-  const apuIds = Array.from(new Set(comparables.map((i: any) => i.apu_id as string)))
-  const lineasPorApu = new Map<string, number>()
-  await seleccionarEnLotesPorIds(apuIds, 200, async (lote) => {
-    const filas = await traerTodo<any>((desde, hasta) =>
-      supabase.from("item_apu").select("id, apu_id").in("apu_id", lote).order("id").range(desde, hasta)
-    )
-    for (const f of filas) lineasPorApu.set(f.apu_id, (lineasPorApu.get(f.apu_id) ?? 0) + 1)
-    return []
-  })
-
-  const diferencias: Record<string, DiferenciaLineasApu> = {}
-  for (const i of comparables) {
-    const actual = lineasPorApu.get(i.apu_id) ?? 0
-    if (actual !== i.lineas_apu_oficial) diferencias[i.id] = { oficial: i.lineas_apu_oficial, actual }
+  if (error) throw new Error(error.message)
+  const r = (data ?? {}) as any
+  return {
+    estados: r.estados ?? {},
+    motivosRechazo: r.motivos ?? {},
+    diferenciasLineas: r.diferencias ?? {},
+    itemIdsTransportePendiente: r.transporte ?? [],
   }
-  return diferencias
+}
+
+export async function obtenerEstadoApuPorItem(presupuestoItemIds: string[]): Promise<EstadoApuItems> {
+  if (presupuestoItemIds.length === 0)
+    return { estados: {}, motivosRechazo: {}, diferenciasLineas: {}, itemIdsTransportePendiente: [] }
+  return estadoApuItems({ itemIds: presupuestoItemIds })
 }
 
 // ---------------------------------------------------------------------------
@@ -5856,24 +5743,19 @@ export type ItemsConEstadoApu = {
 }
 
 export async function cargarItemsConEstadoApu(presupuestoId: string): Promise<ItemsConEstadoApu> {
-  const items = await cargarItemsDePresupuesto(presupuestoId)
-  const idsItems = items.map((i) => i.id)
-  const [{ estados, motivosRechazo, diferenciasLineas }, itemIdsTransportePendiente] = await Promise.all([
-    obtenerEstadoApuPorItem(idsItems),
-    obtenerItemsConTransportePendiente(idsItems),
-  ])
-  return { items, estados, motivosRechazo, diferenciasLineas, itemIdsTransportePendiente }
+  const supabase = await createClient()
+  const { data, error } = await supabase.from("presupuestos").select("version_actual_id").eq("id", presupuestoId).single()
+  if (error) throw new Error(error.message)
+  if (!data.version_actual_id)
+    return { items: [], estados: {}, motivosRechazo: {}, diferenciasLineas: {}, itemIdsTransportePendiente: [] }
+  return cargarVersionConEstadoApu(data.version_actual_id)
 }
 
 export async function cargarVersionConEstadoApu(versionId: string): Promise<ItemsConEstadoApu> {
-  const items = await cargarVersion(versionId)
-  const idsItems = items.map((i) => i.id)
-  const [{ estados, motivosRechazo, diferenciasLineas }, itemIdsTransportePendiente] = await Promise.all([
-    obtenerEstadoApuPorItem(idsItems),
-    obtenerItemsConTransportePendiente(idsItems),
-  ])
-  return { items, estados, motivosRechazo, diferenciasLineas, itemIdsTransportePendiente }
+  const [items, estado] = await Promise.all([cargarVersion(versionId), estadoApuItems({ versionId })])
+  return { items, ...estado }
 }
+
 // Desperdicio de la versión (20270101003700): las líneas de insumo de sus APU
 // por texto del Excel, aprobadas y pendientes, para el diálogo "Desperdicio".
 export async function listarInsumosDesperdicio(versionId: string): Promise<DatosDesperdicio> {
