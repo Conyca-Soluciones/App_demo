@@ -39,7 +39,6 @@ import {
   matchearYGuardarImportApu,
   obtenerEstadoApuPorItem,
   obtenerValoresItems,
-  obtenerItemsConTransportePendiente,
   EliminarPresupuesto,
   latidoImportPresupuesto,
   descartarImportAbandonado,
@@ -758,10 +757,12 @@ function PresupuestoDeProyecto({ parametros }: { parametros: URLSearchParams | R
   async function refrescarEstadosApu(idsAConsultar: string[]) {
     if (idsAConsultar.length === 0) return
     try {
-      const [{ estados, motivosRechazo: motivos, diferenciasLineas: diferencias }, idsTransporte] = await Promise.all([
-        obtenerEstadoApuPorItem(idsAConsultar),
-        obtenerItemsConTransportePendiente(idsAConsultar),
-      ])
+      const {
+        estados,
+        motivosRechazo: motivos,
+        diferenciasLineas: diferencias,
+        itemIdsTransportePendiente: idsTransporte,
+      } = await obtenerEstadoApuPorItem(idsAConsultar)
       // OJO con el orden: antes esto borraba la clave y la volvía a
       // agregar (delete + spread) -- en JS eso mueve la clave al FINAL
       // del objeto aunque el valor no haya cambiado. Como

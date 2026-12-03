@@ -827,5 +827,9 @@ select * from (
   select '20270101009500_dotacion_sst',
          exists (select 1 from pg_proc where proname = 'revisar_dotacion_sst')
          and exists (select 1 from pg_proc where proname = '_pendientes_de' and prosrc like '%dotacion_sst_por_revisar%')
+  union all
+  select '20270101009600_rendimiento_presupuesto_y_pendientes',
+         exists (select 1 from pg_proc where proname = 'estado_apu_items')
+         and exists (select 1 from pg_proc where proname = '_pendientes_de' and prosrc like '%pares as materialized%')
 ) t
 order by 1;

@@ -2795,8 +2795,18 @@ cantidad; había 31 ítems descuadrados). Pendiente:
   misma región de Supabase (us-west-2). Antes corrían en Washington (`iad1`): el viaje a la base tardaba ~246 ms por
   consulta (p50) aunque la base respondiera en menos de 25 ms, el 78 % de la espera; desde Oregón son ~38 ms. Para medirlo:
   `edge_logs`, `response.origin_time` menos `response.headers.x_envoy_upstream_service_time`, por `request.cf.colo`. Si la
-  base cambia de región, cambiar `regions`. Pendiente menor: `conversion_pendiente` en `_pendientes_de` toma ~250 ms
-  (`_unidad_normal` línea por línea) a quien edita presupuestos.
+  base cambia de región, cambiar `regions`. El `proxy` (permisos al
+  entrar a cada pantalla, caché de 30 s) sigue corriendo en `iad1`.
+- **Abrir un presupuesto** (`20270101009600`, 2026-12-03, reversa en `supabase/reversa/`): `estado_apu_items(p_version_id |
+  p_items)` (SECURITY INVOKER) da en UNA consulta el estado del APU de cada ítem, motivos de rechazo, diferencia de líneas
+  con el Excel y transporte sin precio; `obtenerEstadoApuPorItem`, `cargarVersionConEstadoApu` y `cargarItemsConEstadoApu`
+  la usan. Antes eran más de 12 consultas en tandas de 200 ítems, 8 a la vez, que en el Malecón tardaban más de 1 s cada una:
+  la base es pequeña y muchas consultas a la vez la atoran. Preferir una función que devuelva un jsonb a varias tandas en
+  paralelo. La misma migración hace que `conversion_pendiente` (`_pendientes_de`) interprete cada par de unidades una vez
+  (de ~265 a ~50 ms el conteo del menú). Ojo: Postgres junta las subconsultas y vuelve a llamar la función por fila; el
+  `offset 0` del `distinct` lo evita.
+- **Memoria justa** (2026-12-03): el servidor (plan Free, menos de 0,5 GB) usa swap todo el día. La primera lectura de una
+  tabla después de un rato puede tardar 100 veces más que la segunda aunque diga `shared hit` (maestro: 196 ms contra 0,7 ms).
 - **Plan Free de Supabase** (2026-11-10): sin respaldos descargables, el
   proyecto se puede pausar tras 7 días de poca actividad y CPU compartida.
   Base 103 MB, Storage 5 MB. Pendiente decidir Pro y respaldo externo
@@ -5441,6 +5451,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101009300` caja menor: el responsable revisa lo que envía un encargado antes de Financiera.
 `20270101009400` seguimiento del proyecto (requisiciones, pagos administrativos y contratos para el Director de obra).
 `20270101009500` dotación SST: revisión de SST antes de Subgerencia en las requisiciones administrativas.
+`20270101009600` rendimiento: estado del presupuesto en una consulta y conversiones pendientes más rápidas.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).
