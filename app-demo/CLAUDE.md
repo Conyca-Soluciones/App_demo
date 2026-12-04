@@ -3789,6 +3789,15 @@ la Loseta (15 und) necesita un contrato de FABRICACIÓN y otro de INSTALACIÓN, 
 - Pendiente (decisión del usuario): regla "un ítem sin modalidad no se contrata", para encender
   después de que el Malecón suba su Excel de modalidades.
 
+## Insumos rechazados en Revisar pendientes (2026-12-04, sin migración)
+
+Caso: "Tabla burra ordinaria 0.25 m" rechazada "porque ya existe" en 32 ítems. Al elegir el insumo con el buscador, la
+pantalla no pedía la conversión (solo se comparaba la unidad de los candidatos guardados) y al guardar daba error. Ahora el
+insumo encontrado entra como un candidato más, con su unidad comparada; las rechazadas de insumos salen agrupadas por insumo,
+unidad y motivo (`gruposRechazados`, mismo `GrupoInsumoPendiente` de las pendientes) y la conversión se escribe una vez.
+`AvisoUnidad` propone la que el insumo ya tiene en otros APU con esa unidad (`conversionUsadaInsumo`, la que más se repite).
+"Guardar" de una línea va por el lote, que devuelve el motivo del error (uno lanzado no se ve en producción).
+
 ## Versión nueva desde el Excel sin perder lo decidido (2026-11-20)
 
 Caso: el Malecón con los APU recompuestos y los precios ajustados a la propuesta (plantilla V2).

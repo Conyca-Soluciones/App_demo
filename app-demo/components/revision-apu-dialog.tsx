@@ -34,13 +34,13 @@ import ExcelJS from "exceljs"
 import * as XLSX from "xlsx"
 import {
   listarRevisionPorItems,
-  resolverLineaRevision,
   resolverLineasRevisionEnLote,
   editarLineaAutoMatch,
   editarLineaAutoMatchEquipo,
   obtenerPendientesTransporte,
   importarPreciosTransporte,
   buscarInsumosSimilares,
+  conversionUsadaInsumo,
   buscarEquipoSimilares,
   listarManoObraCategoriasCompleto,
   enviarInsumosSinSugerencias,
@@ -54,7 +54,7 @@ import type {
   CategoriaEquipo,
   FilaImportTransporte,
 } from "@/lib/apu-import-types"
-import { nombreUnidad, normalizarUnidad, sugerirPresentacion } from "@/lib/unidades"
+import { compararUnidad, nombreUnidad, normalizarUnidad, sugerirPresentacion } from "@/lib/unidades"
 
 // Estilo "tipo Excel" -- mismo tratamiento que ya usa el resto de la app
 // (presupuesto-table.tsx, admin-insumos/page.tsx): encabezado azul de
@@ -116,14 +116,30 @@ function AvisoUnidad({
   estado?: EstadoUnidad
   onCambiar: (patch: Partial<EstadoUnidad>) => void
 }) {
-  if (!candidatoNoCuadra(fila, insumoId)) return null
+  // La conversión que ese insumo ya tiene en otras líneas de APU con la misma
+  // unidad: se propone, no se pone sola.
+  const noCuadra = candidatoNoCuadra(fila, insumoId)
+  const claveUsada = noCuadra ? `${insumoId}|${fila.unidad ?? ""}` : null
+  const [usada, setUsada] = useState<{ clave: string; factor: number | null } | null>(null)
+  useEffect(() => {
+    if (!claveUsada || !insumoId) return
+    let vigente = true
+    conversionUsadaInsumo(insumoId, fila.unidad)
+      .then((factor: number | null) => vigente && setUsada({ clave: claveUsada, factor }))
+      .catch(() => undefined)
+    return () => {
+      vigente = false
+    }
+  }, [claveUsada, insumoId, fila.unidad])
+  if (!noCuadra) return null
   const c = (fila.candidatos as CandidatoInsumo[]).find((x) => x.id === insumoId)!
   const compra = nombreUnidad(c.u_m) || "unidad"
   const linea = nombreUnidad(fila.unidad) || "unidad"
   const n = numeroConversion(estado.conversion)
   // Lo que dice el nombre del insumo ("ALAMBRE X 50 M"): se propone, no se pone solo.
   const delNombre = sugerirPresentacion(c.descripcion, c.u_m)
-  const sugerida = delNombre && delNombre.unidadUso === normalizarUnidad(fila.unidad) ? delNombre.contenido : null
+  const yaUsada = usada?.clave === claveUsada ? usada.factor : null
+  const sugerida = yaUsada ?? (delNombre && delNombre.unidadUso === normalizarUnidad(fila.unidad) ? delNombre.contenido : null)
   return (
     <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
       <p>
@@ -153,7 +169,8 @@ function AvisoUnidad({
           onClick={() => onCambiar({ conversion: String(sugerida).replace(".", ","), confirmado: false })}
           className="text-amber-900 underline underline-offset-2 hover:no-underline"
         >
-          Usar 1 {compra} = {String(sugerida).replace(".", ",")} {linea} (lo dice el nombre del insumo)
+          Usar 1 {compra} = {String(sugerida).replace(".", ",")} {linea}{" "}
+          {yaUsada != null ? "(la que ya tiene en otros APU)" : "(lo dice el nombre del insumo)"}
         </button>
       )}
       <label className="flex items-center gap-2">
@@ -385,7 +402,8 @@ function BuscadorEnCatalogo({
 }: {
   tipo: TipoCatalogo
   seleccionado?: string | null
-  onSeleccionar: (id: string) => void
+  // `insumo`: el resultado elegido (solo en la búsqueda de insumos).
+  onSeleccionar: (id: string, insumo?: InsumoSimilar) => void
 }) {
   const [busqueda, setBusqueda] = useState("")
   const [insumosEncontrados, setResultadosInsumo] = useState<InsumoSimilar[]>([])
@@ -473,7 +491,7 @@ function BuscadorEnCatalogo({
           titulo="Resultados de la búsqueda:"
           candidatos={resultadosInsumo}
           seleccionado={seleccionado}
-          onSeleccionar={onSeleccionar}
+          onSeleccionar={(id) => onSeleccionar(id, resultadosInsumo.find((x) => x.id === id))}
         />
       ) : (
         <TablaCategoriasManoObra
@@ -989,7 +1007,18 @@ export function RevisionApuDialog({
   }
 
   const gruposPendientes = useMemo(() => agruparPorDescripcion(pendientes), [pendientes])
-  const rechazadosPorItem = useMemo(() => agruparPorItem(rechazados), [rechazados])
+  // Rechazados de insumos: un grupo por insumo, unidad y motivo (antes salían
+  // línea por línea: 32 veces la misma tabla, con su conversión cada vez).
+  const gruposRechazados = useMemo(() => {
+    const grupos = new Map<string, FilaRevisionImport[]>()
+    for (const fila of rechazados) {
+      const clave = [fila.descripcionOriginal.trim().toLowerCase(), normalizarUnidad(fila.unidad) ?? fila.unidad ?? "", fila.motivoRechazo ?? ""].join("|")
+      const l = grupos.get(clave)
+      if (l) l.push(fila)
+      else grupos.set(clave, [fila])
+    }
+    return Array.from(grupos.entries())
+  }, [rechazados])
   const autoMatchPorItem = useMemo(() => agruparPorItem(autoMatch), [autoMatch])
   const gruposPendientesEquipo = useMemo(() => agruparPorDescripcion(pendientesEquipo), [pendientesEquipo])
   const rechazadosEquipoPorItem = useMemo(() => agruparPorItem(rechazadosEquipo), [rechazadosEquipo])
@@ -1088,21 +1117,6 @@ export function RevisionApuDialog({
       return nuevo
     })
   }
-  // Rechazados NO se agrupan por descripción -- cada uno puede tener un
-  // motivo distinto, y ya no deberían duplicarse hacia adelante (la
-  // deduplicación de solicitudes evita que se repita el mismo rechazo
-  // muchas veces).
-  function elegirCandidato(revisionId: string, insumoId: string) {
-    cambiarUnidad([revisionId], null)
-    setElecciones((prev) => ({ ...prev, [revisionId]: { tipo: "maestro", insumoId } }))
-  }
-  function marcarSolicitud(revisionId: string) {
-    setElecciones((prev) => ({ ...prev, [revisionId]: { tipo: "solicitud" } }))
-  }
-  function marcarNoAplica(revisionId: string) {
-    cambiarUnidad([revisionId], null)
-    setElecciones((prev) => ({ ...prev, [revisionId]: { tipo: "no_aplica" } }))
-  }
   function elegirCategoriaManoObra(revisionId: string, categoriaId: string) {
     setElecciones((prev) => ({ ...prev, [revisionId]: { tipo: "mano_obra", categoriaId } }))
   }
@@ -1130,8 +1144,8 @@ export function RevisionApuDialog({
 
   // ---------- "seleccionados" (rechazados) -- YA NO es un checkbox manual:
   // una línea queda "seleccionada" automáticamente en cuanto el usuario le
-  // elige un candidato o la marca como solicitud (ver elegirCandidato /
-  // marcarSolicitud arriba). "Guardar seleccionados" guarda todas las que
+  // elige un candidato o la marca como solicitud (ver elegirCandidatoGrupo /
+  // marcarSolicitudGrupo arriba). "Guardar seleccionados" guarda todas las que
   // ya tengan una elección hecha, de una sola vez.
   const idsRechazadosConEleccion = useMemo(
     () => rechazados.filter((f) => elecciones[f.id]).map((f) => f.id),
@@ -1176,50 +1190,10 @@ export function RevisionApuDialog({
   // Guardar UNA línea de una vez (en vez de esperar a un botón "guardar
   // todo" al final) -- así el ingeniero ve el progreso inmediato, y
   // puede cerrar en cualquier momento sin perder lo que ya resolvió acá.
+  // Va por el guardado en lote, que devuelve el motivo: un error lanzado por la
+  // acción no se ve en producción (Next.js esconde el mensaje).
   async function guardarLinea(revisionId: string) {
-    const eleccion = elecciones[revisionId]
-    if (!eleccion) return
-    if (enVueloRef.current.has(revisionId)) return
-    enVueloRef.current.add(revisionId)
-    setGuardandoIds((prev) => new Set(prev).add(revisionId))
-    setError(null)
-    try {
-      if (eleccion.tipo === "maestro") {
-        await resolverLineaRevision({
-          revisionId,
-          accion: "maestro",
-          insumoId: eleccion.insumoId,
-          ...datosUnidad(revisionId),
-        })
-      } else if (eleccion.tipo === "mano_obra") {
-        await resolverLineaRevision({ revisionId, accion: "mano_obra", manoObraCategoriaId: eleccion.categoriaId })
-      } else if (eleccion.tipo === "solicitud_mano_obra") {
-        await resolverLineaRevision({ revisionId, accion: "solicitud_mano_obra" })
-      } else if (eleccion.tipo === "equipo") {
-        await resolverLineaRevision({ revisionId, accion: "equipo", equipoCategoriaId: eleccion.equipoId })
-      } else if (eleccion.tipo === "solicitud_equipo") {
-        await resolverLineaRevision({ revisionId, accion: "solicitud_equipo" })
-      } else if (eleccion.tipo === "no_aplica") {
-        await resolverLineaRevision({ revisionId, accion: "no_aplica" })
-      } else {
-        await resolverLineaRevision({ revisionId, accion: "solicitud" })
-      }
-      // El botón sigue en "Guardando…" hasta que la línea sale de la
-      // lista: antes volvía a "Guardar" mientras se recargaba todo.
-      const items = itemsDeLineas([revisionId])
-      limpiarElecciones([revisionId])
-      await refrescarItems(items)
-      onCambio?.(items)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo guardar esa línea.")
-    } finally {
-      enVueloRef.current.delete(revisionId)
-      setGuardandoIds((prev) => {
-        const copia = new Set(prev)
-        copia.delete(revisionId)
-        return copia
-      })
-    }
+    await guardarIds([revisionId])
   }
 
   // Guarda un conjunto explícito de revisionIds de una sola vez -- usada
@@ -2024,20 +1998,21 @@ export function RevisionApuDialog({
                       </div>
                     )}
 
-                    {Array.from(rechazadosPorItem.entries()).map(([itemId, filasItem]) => (
-                      <FilaGrupoItem
-                        key={itemId}
-                        item={datos.itemsPorId[itemId]}
-                        filas={filasItem}
+                    {gruposRechazados.map(([clave, filasGrupo]) => (
+                      <GrupoInsumoPendiente
+                        key={clave}
+                        clave={clave}
+                        filasGrupo={filasGrupo}
+                        itemsPorId={datos.itemsPorId}
                         elecciones={elecciones}
                         guardandoIds={guardandoIds}
-                        onElegirCandidato={elegirCandidato}
-                        onMarcarSolicitud={marcarSolicitud}
-                        onMarcarNoAplica={marcarNoAplica}
-                        onGuardarLinea={guardarLinea}
-                        unidadesLinea={unidadesLinea}
-                        onCambiarUnidad={(id, patch) => cambiarUnidad([id], patch)}
-                        mostrarMotivoRechazo
+                        onElegirCandidato={(insumoId) => elegirCandidatoGrupo(filasGrupo, insumoId)}
+                        onMarcarSolicitud={() => marcarSolicitudGrupo(filasGrupo)}
+                        onMarcarNoAplica={() => marcarNoAplicaGrupo(filasGrupo)}
+                        onGuardarGrupo={() => guardarGrupo(filasGrupo)}
+                        estadoUnidad={unidadesLinea[filasGrupo[0].id]}
+                        onCambiarUnidad={(patch) => cambiarUnidad(filasGrupo.map((f) => f.id), patch)}
+                        rechazado
                       />
                     ))}
                   </section>
@@ -2628,6 +2603,7 @@ function GrupoInsumoPendiente({
   onGuardarGrupo,
   estadoUnidad,
   onCambiarUnidad,
+  rechazado = false,
 }: {
   clave: string
   filasGrupo: FilaRevisionImport[]
@@ -2640,8 +2616,17 @@ function GrupoInsumoPendiente({
   onGuardarGrupo: () => void
   estadoUnidad: EstadoUnidad | undefined
   onCambiarUnidad: (patch: Partial<EstadoUnidad>) => void
+  // Solicitud rechazada: muestra el motivo y deja buscar otro insumo del maestro.
+  rechazado?: boolean
 }) {
-  const primera = filasGrupo[0]
+  // El insumo elegido en el buscador entra como un candidato más, con su unidad
+  // comparada: si no, la pantalla no pedía la conversión y al guardar daba error.
+  const [encontrado, setEncontrado] = useState<CandidatoInsumo | null>(null)
+  const original = filasGrupo[0]
+  const primera =
+    encontrado && !(original.candidatos as CandidatoInsumo[]).some((c) => c.id === encontrado.id)
+      ? { ...original, candidatos: [...(original.candidatos as CandidatoInsumo[]), encontrado] }
+      : original
   const eleccion = elecciones[primera.id] // todas las filas del grupo comparten la misma elección
   const guardandoAlgo = filasGrupo.some((f) => guardandoIds.has(f.id))
   const codigosItems = filasGrupo
@@ -2650,7 +2635,11 @@ function GrupoInsumoPendiente({
     .join(", ")
 
   return (
-    <div className={`border rounded-lg p-4 space-y-2 ${eleccion ? "border-primary/40 bg-primary/5" : ""}`}>
+    <div
+      className={`border rounded-lg p-4 space-y-2 ${
+        eleccion ? "border-primary/40 bg-primary/5" : rechazado ? "border-red-200 bg-red-50/40" : ""
+      }`}
+    >
       <div className="flex items-center gap-2">
         {eleccion && <span className="text-primary">✓</span>}
         <span className="font-medium">{primera.descripcionOriginal}</span>
@@ -2666,6 +2655,12 @@ function GrupoInsumoPendiente({
         {filasGrupo.length > 1 && " -- la elección de abajo se aplica a todos."}
       </p>
 
+      {rechazado && (
+        <p className="text-xs text-red-700">
+          <span className="font-medium">Motivo del rechazo:</span> {primera.motivoRechazo ?? "El admin no escribió un motivo."}
+        </p>
+      )}
+
       {(primera.candidatos as CandidatoInsumo[])[0] &&
         [0, 1].includes((primera.candidatos as CandidatoInsumo[])[0].vr_unitario ?? -1) && (
           <p className="text-xs text-amber-600">
@@ -2674,11 +2669,26 @@ function GrupoInsumoPendiente({
         )}
 
       <TablaCandidatos
+        titulo={original.candidatos.length === 0 ? "Insumo elegido:" : undefined}
         candidatos={primera.candidatos as CandidatoInsumo[]}
         unidadLinea={primera.unidad}
         seleccionado={eleccion?.tipo === "maestro" ? eleccion.insumoId : undefined}
         onSeleccionar={onElegirCandidato}
       />
+
+      {rechazado && (
+        <BuscadorEnCatalogo
+          tipo="insumo"
+          seleccionado={eleccion?.tipo === "maestro" ? eleccion.insumoId : undefined}
+          onSeleccionar={(insumoId, insumo) => {
+            if (insumo) {
+              const comp = compararUnidad(primera.unidad, { u_m: insumo.u_m, unidad_uso: null, contenido: null })
+              setEncontrado({ ...insumo, compatUnidad: comp.estado, factorUnidad: comp.factor, presentacion: null } as CandidatoInsumo)
+            }
+            onElegirCandidato(insumoId)
+          }}
+        />
+      )}
 
       <AvisoUnidad
         fila={primera}
@@ -2721,136 +2731,7 @@ function GrupoInsumoPendiente({
 }
 
 // ---------------------------------------------------------------------------
-// Un grupo de líneas (pendientes o rechazadas) de UN ítem -- candidatos y
-// opción de solicitud. Compartido entre las secciones "Pendientes" y
-// "Rechazados" (mismo diseño, la única diferencia es si se muestra el
-// motivo del rechazo y el buscador en el maestro). Una fila cuenta como
-// "seleccionada" (para el botón "Guardar seleccionados" de arriba) en
-// cuanto tiene una elección hecha -- no hay checkbox manual.
-// ---------------------------------------------------------------------------
-
-function FilaGrupoItem({
-  item,
-  filas,
-  elecciones,
-  guardandoIds,
-  onElegirCandidato,
-  onMarcarSolicitud,
-  onMarcarNoAplica,
-  onGuardarLinea,
-  unidadesLinea,
-  onCambiarUnidad,
-  mostrarMotivoRechazo,
-}: {
-  item: { codigo: string; descripcion: string } | undefined
-  filas: FilaRevisionImport[]
-  elecciones: Record<string, Eleccion>
-  guardandoIds: Set<string>
-  onElegirCandidato: (revisionId: string, insumoId: string) => void
-  onMarcarSolicitud: (revisionId: string) => void
-  onMarcarNoAplica: (revisionId: string) => void
-  onGuardarLinea: (revisionId: string) => void
-  unidadesLinea: Record<string, EstadoUnidad>
-  onCambiarUnidad: (revisionId: string, patch: Partial<EstadoUnidad>) => void
-  mostrarMotivoRechazo?: boolean
-}) {
-  return (
-    <div className="space-y-2">
-      <p className="text-sm font-medium text-muted-foreground">{textoItem("Insumos para", item)}</p>
-      {filas.map((fila) => {
-        const eleccion = elecciones[fila.id]
-        const guardando = guardandoIds.has(fila.id)
-        const insumoElegido = eleccion?.tipo === "maestro" ? eleccion.insumoId : undefined
-        return (
-          <div
-            key={fila.id}
-            className={`border rounded-lg p-4 space-y-2 ml-2 ${
-              eleccion
-                ? "border-primary/40 bg-primary/5"
-                : mostrarMotivoRechazo
-                  ? "bg-red-50/40 border-red-200"
-                  : ""
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              {eleccion && <span className="text-primary">✓</span>}
-              <span className="font-medium">{fila.descripcionOriginal}</span>
-              <span className="text-xs text-muted-foreground">
-                {fila.cantidad} {fila.unidad}
-              </span>
-            </div>
-
-            {mostrarMotivoRechazo && (
-              <p className="text-xs text-red-700">
-                <span className="font-medium">Motivo del rechazo:</span>{" "}
-                {fila.motivoRechazo ?? "El admin no escribió un motivo."}
-              </p>
-            )}
-
-            {(fila.candidatos as CandidatoInsumo[])[0] &&
-              [0, 1].includes((fila.candidatos as CandidatoInsumo[])[0].vr_unitario ?? -1) && (
-                <p className="text-xs text-amber-600">
-                  ⚠ El candidato mejor puntuado tiene un precio placeholder -- verifica el precio real.
-                </p>
-              )}
-
-            <TablaCandidatos
-              candidatos={fila.candidatos as CandidatoInsumo[]}
-              unidadLinea={fila.unidad}
-              seleccionado={insumoElegido}
-              onSeleccionar={(insumoId) => onElegirCandidato(fila.id, insumoId)}
-            />
-
-            <AvisoUnidad
-              fila={fila}
-              insumoId={insumoElegido}
-              estado={unidadesLinea[fila.id]}
-              onCambiar={(patch) => onCambiarUnidad(fila.id, patch)}
-            />
-
-            {mostrarMotivoRechazo && (
-              <BuscadorEnCatalogo
-                tipo="insumo"
-                seleccionado={insumoElegido}
-                onSeleccionar={(insumoId) => onElegirCandidato(fila.id, insumoId)}
-              />
-            )}
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onMarcarSolicitud(fila.id)}
-                className={`text-sm px-2 py-1 rounded border ${eleccion?.tipo === "solicitud" ? "border-primary bg-primary/10" : "border-muted"}`}
-              >
-                No existe — crear solicitud de aprobación
-              </button>
-              <button
-                type="button"
-                onClick={() => onMarcarNoAplica(fila.id)}
-                title={TEXTO_NO_APLICA}
-                className={`text-sm px-2 py-1 rounded border ${eleccion?.tipo === "no_aplica" ? "border-primary bg-primary/10" : "border-muted"}`}
-              >
-                No aplica
-              </button>
-              {eleccion && (
-                <Button
-                  size="sm"
-                  onClick={() => onGuardarLinea(fila.id)}
-                  disabled={guardando || (candidatoNoCuadra(fila, insumoElegido) && !unidadResuelta(unidadesLinea[fila.id]))}
-                >
-                  {guardando ? "Guardando…" : "Guardar"}
-                </Button>
-              )}
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Equivalentes de GrupoInsumoPendiente / FilaGrupoItem, para Equipo --
+// Equivalente de GrupoInsumoPendiente, para Equipo --
 // misma agrupación por descripción (el mismo equipo puede aparecer en
 // muchos ítems, igual que insumos), pero usan TablaCategoriasManoObra en
 // vez de TablaCandidatos porque CategoriaEquipo trae grupo/unidad propia

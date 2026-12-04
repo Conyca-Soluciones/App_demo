@@ -2348,12 +2348,34 @@ function unidadDeLinea(
     const pres = describirPresentacion(presentacion)
     throw new Error(
       `La línea está en ${nombreUnidad(unidadLinea)} y este insumo se vende por ${nombreUnidad(presentacion.u_m) || "su unidad"}` +
-        (pres ? ` (${pres})` : " y no tiene presentación definida") +
-        ". Elige otro insumo, pide que le definan la presentación, o confirma que la cantidad ya está en " +
-        `${nombreUnidad(presentacion.u_m) || "la unidad del insumo"}.`
+        (pres ? ` (${pres})` : "") +
+        `. Escribe la conversión (1 ${nombreUnidad(presentacion.u_m) || "unidad"} = cuántos ${nombreUnidad(unidadLinea)}), ` +
+        `confirma que la cantidad ya está en ${nombreUnidad(presentacion.u_m) || "la unidad del insumo"}, o elige otro insumo.`
     )
   }
   return { unidad: presentacion.u_m, factor: 1 }
+}
+
+// La conversión que un insumo ya tiene en otras líneas de APU con esa unidad
+// (la que más se repite); null si no hay. La revisión la propone.
+export async function conversionUsadaInsumo(insumoId: string, unidadLinea: string | null): Promise<number | null> {
+  const unidad = normalizarUnidad(unidadLinea)
+  if (!unidad) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from("item_apu")
+    .select("factor_unidad")
+    .eq("insumo_id", insumoId)
+    .eq("unidad", unidad)
+    .neq("factor_unidad", 1)
+    .limit(200)
+  if (error) throw new Error(error.message)
+  const veces = new Map<number, number>()
+  for (const l of data ?? []) {
+    const n = Number(l.factor_unidad)
+    if (n > 0) veces.set(n, (veces.get(n) ?? 0) + 1)
+  }
+  return [...veces.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null
 }
 
 /**
