@@ -39,7 +39,7 @@ import {
   editarLineaAutoMatchEquipo,
   obtenerPendientesTransporte,
   importarPreciosTransporte,
-  buscarInsumosSimilares,
+  buscarInsumosRevision,
   conversionUsadaInsumo,
   buscarEquipoSimilares,
   listarManoObraCategoriasCompleto,
@@ -54,7 +54,7 @@ import type {
   CategoriaEquipo,
   FilaImportTransporte,
 } from "@/lib/apu-import-types"
-import { compararUnidad, nombreUnidad, normalizarUnidad, sugerirPresentacion } from "@/lib/unidades"
+import { avisoConversionRara, compararUnidad, describirPresentacion, nombreUnidad, normalizarUnidad, sugerirPresentacion } from "@/lib/unidades"
 
 // Estilo "tipo Excel" -- mismo tratamiento que ya usa el resto de la app
 // (presupuesto-table.tsx, admin-insumos/page.tsx): encabezado azul de
@@ -163,6 +163,7 @@ function AvisoUnidad({
           </span>
         )}
       </div>
+      {avisoConversionRara(n, compra, linea) && <p className="font-medium text-red-700">{avisoConversionRara(n, compra, linea)}</p>}
       {sugerida != null && n !== sugerida && (
         <button
           type="button"
@@ -365,7 +366,7 @@ const TITULO_CANDIDATOS_EQUIPO = "Los equipos recomendados son:"
 // algo que ya exista (el admin pudo haber rechazado justamente porque ya
 // había un equipo/insumo/categoría equivalente). Reusa las server actions
 // existentes, no hay lógica de búsqueda nueva:
-//   - insumo    -> buscarInsumosSimilares (mismo umbral que el import)
+//   - insumo    -> buscarInsumosRevision (mismo umbral que el import)
 //   - equipo    -> buscarEquipoSimilares (mismo umbral que el import)
 //   - mano obra -> listarManoObraCategoriasCompleto + filtro local, igual
 //                  que el buscador del editor de APU
@@ -443,7 +444,7 @@ function BuscadorEnCatalogo({
       setError(null)
       try {
         if (tipo === "insumo") {
-          const r = await buscarInsumosSimilares(termino, UMBRAL_BUSQUEDA_MANUAL)
+          const r = await buscarInsumosRevision(termino, UMBRAL_BUSQUEDA_MANUAL)
           if (esVigente()) setResultadosInsumo(r)
         } else if (tipo === "equipo") {
           const r = await buscarEquipoSimilares(termino, UMBRAL_BUSQUEDA_MANUAL)
@@ -2532,7 +2533,9 @@ function GrupoFaltaConversion({
   const compra = nombreUnidad(insumo?.u_m) || "unidad"
   const linea = nombreUnidad(primera.unidad) || "unidad"
   const delNombre = insumo ? sugerirPresentacion(insumo.descripcion, insumo.u_m) : null
-  const sugerida = delNombre && delNombre.unidadUso === normalizarUnidad(primera.unidad) ? delNombre.contenido : null
+  // La del insumo en la Maestra si ya la tiene; si no, la que dice el nombre.
+  const deMaestra = insumo?.compatUnidad === "conversion" ? (insumo.factorUnidad ?? null) : null
+  const sugerida = deMaestra ?? (delNombre && delNombre.unidadUso === normalizarUnidad(primera.unidad) ? delNombre.contenido : null)
   const [texto, setTexto] = useState(sugerida != null ? String(sugerida).replace(".", ",") : "")
   const [confirmar, setConfirmar] = useState(false)
   const n = numeroConversion(texto)
@@ -2578,7 +2581,10 @@ function GrupoFaltaConversion({
           </span>
         )}
       </div>
-      {sugerida != null && <p className="text-[11px] text-amber-800">Lo dice el nombre del insumo; cámbialo si no es así.</p>}
+      {!confirmar && avisoConversionRara(n, compra, linea) && (
+        <p className="text-xs font-medium text-red-700">{avisoConversionRara(n, compra, linea)}</p>
+      )}
+      {sugerida != null && <p className="text-[11px] text-amber-800">{deMaestra != null ? "La tiene el insumo en la Maestra" : "Lo dice el nombre del insumo"}; cámbialo si no es así.</p>}
       <label className="flex items-center gap-2 text-xs">
         <input type="checkbox" checked={confirmar} onChange={(e) => setConfirmar(e.target.checked)} />
         O: las cantidades ya están en {compra} (sin conversión)
@@ -2682,8 +2688,14 @@ function GrupoInsumoPendiente({
           seleccionado={eleccion?.tipo === "maestro" ? eleccion.insumoId : undefined}
           onSeleccionar={(insumoId, insumo) => {
             if (insumo) {
-              const comp = compararUnidad(primera.unidad, { u_m: insumo.u_m, unidad_uso: null, contenido: null })
-              setEncontrado({ ...insumo, compatUnidad: comp.estado, factorUnidad: comp.factor, presentacion: null } as CandidatoInsumo)
+              const p = { u_m: insumo.u_m, unidad_uso: insumo.unidad_uso ?? null, contenido: insumo.contenido ?? null }
+              const comp = compararUnidad(primera.unidad, p)
+              setEncontrado({
+                ...insumo,
+                compatUnidad: comp.estado,
+                factorUnidad: comp.factor,
+                presentacion: describirPresentacion(p),
+              } as CandidatoInsumo)
             }
             onElegirCandidato(insumoId)
           }}

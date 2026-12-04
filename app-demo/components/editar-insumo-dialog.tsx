@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { UNIDADES_MAESTRO } from "@/lib/unidades"
+import { UNIDADES_DE_USO, UNIDADES_MAESTRO, avisoConversionRara, nombreUnidad } from "@/lib/unidades"
 import { leerNumeroOFormula } from "@/lib/formula-numero"
 import {
   IVAS_INSUMO,
@@ -82,6 +82,7 @@ function Formulario({
 
   const precio = leerNumeroOFormula(f.vrUnitario)
   const conIva = vrNetoInsumo(precio, Number(f.ivaPorcentaje), f.excluyeIva)
+  const compra = nombreUnidad(f.uM) || "unidad de compra"
   const cambiaUnidad = validacion.ok && cambios?.u_m !== undefined
 
   const poner = <K extends keyof FormularioInsumo>(campo: K, valor: FormularioInsumo[K]) =>
@@ -153,6 +154,45 @@ function Formulario({
             ))}
           </select>
           {mensaje("uM")}
+        </div>
+
+        <div className="space-y-1.5 sm:col-span-2">
+          <Label htmlFor="ins-conversion">Conversión (opcional)</Label>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span>1 {compra} =</span>
+            <Input
+              id="ins-conversion"
+              inputMode="decimal"
+              className="w-24"
+              value={f.conversion}
+              onChange={(e) => poner("conversion", e.target.value)}
+              disabled={guardando}
+              placeholder="—"
+            />
+            <select
+              aria-label="Unidad de la conversión"
+              className={`${CLASE_SELECT} !w-36`}
+              value={f.unidadUso}
+              onChange={(e) => poner("unidadUso", e.target.value)}
+              disabled={guardando}
+            >
+              <option value="">Sin conversión</option>
+              {UNIDADES_DE_USO.map((u) => (
+                <option key={u.codigo} value={u.codigo}>
+                  {u.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+          {f.unidadUso && avisoConversionRara(leerNumeroOFormula(f.conversion), compra, nombreUnidad(f.unidadUso)) && (
+            <p className="text-xs font-medium text-red-700">
+              {avisoConversionRara(leerNumeroOFormula(f.conversion), compra, nombreUnidad(f.unidadUso))}
+            </p>
+          )}
+          <p className="text-xs text-muted-foreground">
+            La usan los APU nuevos de todos los proyectos cuando piden el insumo en esa unidad. Los APU ya hechos no cambian.
+          </p>
+          {mensaje("conversion")}
         </div>
 
         <div className="space-y-1.5 sm:col-span-2">
@@ -238,7 +278,7 @@ function Formulario({
           <div className="flex gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 sm:col-span-2 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" />
             Cambias la unidad: las líneas de APU, requisiciones y compras que ya usan este insumo conservan su unidad y su
-            conversión. Revisa que el precio sea por la unidad nueva.
+            conversión. Revisa que el precio y la conversión sean por la unidad nueva.
           </div>
         )}
       </div>

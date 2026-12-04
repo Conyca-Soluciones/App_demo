@@ -850,5 +850,8 @@ select * from (
   select '20270101010100_contratos_sobre_presupuesto',
          exists (select 1 from information_schema.columns where table_name = 'contrato_anexo_items' and column_name = 'disponible_al_pedir')
          and exists (select 1 from pg_proc where proname = '_guardar_solicitud_contrato' and prosrc like '%disponible_al_pedir%')
+  union all
+  select '20270101010200_conversion_en_insumo',
+         exists (select 1 from pg_proc where proname = 'guardar_conversiones_insumos')
 ) t
 order by 1;
