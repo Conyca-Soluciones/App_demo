@@ -132,19 +132,19 @@ export default function AprobacionRequisicionesAdministrativas() {
     {
       clave: "codigo",
       titulo: "REF",
-      ancho: 230,
+      ancho: 130,
       fija: true,
       texto: (r) => r.codigo,
       claseCelda: "font-medium tabular-nums",
       celda: (r) => (
-        <span className="flex items-center gap-1.5 whitespace-nowrap">
+        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
           {r.codigo} {r.dotacionSst && <BadgeDotacionSst />}
         </span>
       ),
     },
-    { clave: "proyecto", titulo: "Para", ancho: 170, texto: (r) => (r.funcionamiento ? "FUNCIONAMIENTO" : r.proyecto) },
-    { clave: "insumos", titulo: "Insumos", ancho: 300, flexible: true, texto: resumenInsumosBandeja, valorOrden: (r) => r.lineas.length },
-    { clave: "direccion", titulo: "Dirección de entrega", ancho: 220, texto: (r) => r.direccionEntrega ?? "—" },
+    { clave: "proyecto", titulo: "Para", ancho: 140, texto: (r) => (r.funcionamiento ? "FUNCIONAMIENTO" : r.proyecto) },
+    { clave: "insumos", titulo: "Insumos", ancho: 170, flexible: true, texto: resumenInsumosBandeja, valorOrden: (r) => r.lineas.length },
+    { clave: "direccion", titulo: "Dirección de entrega", ancho: 130, texto: (r) => r.direccionEntrega ?? "—" },
     {
       clave: "requerida",
       titulo: "Fecha requerida",
@@ -154,21 +154,21 @@ export default function AprobacionRequisicionesAdministrativas() {
       valorOrden: (r) => r.fechaRequerida,
       claseCelda: "tabular-nums",
     },
-    { clave: "solicitante", titulo: "Solicitado por", ancho: 160, texto: (r) => r.solicitanteNombre ?? "" },
-    { clave: "creada", titulo: "Fecha", ancho: 110, alinear: "center", texto: (r) => formatearFechaSinHora(r.createdAt), valorOrden: (r) => r.createdAt, claseCelda: "tabular-nums" },
+    { clave: "solicitante", titulo: "Solicitado por", ancho: 115, texto: (r) => r.solicitanteNombre ?? "" },
+    { clave: "creada", titulo: "Fecha", ancho: 90, alinear: "center", texto: (r) => formatearFechaSinHora(r.createdAt), valorOrden: (r) => r.createdAt, claseCelda: "tabular-nums" },
     {
       clave: "estado",
       titulo: "Estado",
-      ancho: 170,
+      ancho: 90,
       texto: (r) => r.estado,
       celda: (r) => (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1">
           <BadgeEstadoRequisicion estado={r.estado} />
           {r.urgente && <Badge variant="destructive">Urgente</Badge>}
         </div>
       ),
     },
-    { clave: "acciones", titulo: "Acciones", ancho: 220, ordenable: false, texto: () => "", celda: botones },
+    { clave: "acciones", titulo: "Acciones", ancho: 225, ordenable: false, texto: () => "", celda: botones },
   ]
   const { ordenadas, orden, ordenar } = useOrdenExcel(filas ?? [], columnas)
 
@@ -179,7 +179,7 @@ export default function AprobacionRequisicionesAdministrativas() {
         subtitulo="Lo que se pide para FUNCIONAMIENTO o un proyecto sin cupo del presupuesto. Aprobadas pasan a Compras."
       />
 
-      <main className="w-full flex-1 space-y-4 p-6">
+      <main className="w-full flex-1 space-y-4 p-4 sm:p-6">
         <div className="flex flex-wrap gap-2">
           {FILTROS.map((f) => (
             <Button
@@ -212,6 +212,8 @@ export default function AprobacionRequisicionesAdministrativas() {
           </div>
         ) : (
           <TablaExcel
+            dosLineas
+            tarjetasHasta="portatil"
             filas={ordenadas}
             columnas={columnas}
             claveFila={(r) => r.id}

@@ -13,6 +13,7 @@ import { Check, ClipboardCheck, Loader2, TriangleAlert, X } from "lucide-react"
 import { EncabezadoPagina } from "@/components/encabezado-pagina"
 import { ConfirmarAprobacion } from "@/components/confirmar-aprobacion"
 import { BadgeEstadoRequisicion } from "@/components/badge-requisicion"
+import { LineasTarjeta } from "@/components/lineas-tarjeta"
 import { PaginacionSimple } from "@/components/paginacion-simple"
 import { TablaExcel, useOrdenExcel, type ColumnaExcel } from "@/components/tabla-excel"
 import { AYUDA_DOBLE_CLIC, VentanaDetalle } from "@/components/ventana-detalle"
@@ -49,6 +50,14 @@ function textoYaPedido(l: LineaExtraordinaria) {
     partes.push(`${fmt(l.extraPreviasCantidad)} en ${l.extraPrevias} ${l.extraPrevias === 1 ? "extraordinaria" : "extraordinarias"}`)
   return partes.join(" + ")
 }
+
+// Todo lo pedido del insumo en el proyecto, en cualquier ítem.
+const textoPedidoProyecto = (l: LineaExtraordinaria) =>
+  l.requisicionesProyecto === 0
+    ? "No se ha pedido"
+    : `${fmt(l.pedidoProyecto)} en ${l.requisicionesProyecto} ${
+        l.requisicionesProyecto === 1 ? "requisición" : "requisiciones"
+      } (todos los ítems)`
 
 // Resumen de insumos para la fila: el primero y cuántos más.
 function resumenInsumos(r: RequisicionExtraordinaria) {
@@ -153,12 +162,12 @@ export default function RequisicionesExtraordinarias() {
   }
 
   const columnas: ColumnaExcel<RequisicionExtraordinaria>[] = [
-    { clave: "numero", titulo: "REF", ancho: 130, fija: true, texto: (r) => r.codigo, valorOrden: (r) => r.codigo, claseCelda: "font-medium tabular-nums" },
+    { clave: "numero", titulo: "REF", ancho: 125, fija: true, texto: (r) => r.codigo, valorOrden: (r) => r.codigo, claseCelda: "font-medium tabular-nums" },
     { clave: "proyecto", titulo: "Proyecto", ancho: 140, texto: (r) => r.proyectoCodigo ?? r.proyectoNombre ?? "" },
     {
       clave: "insumos",
       titulo: "Insumos",
-      ancho: 320,
+      ancho: 240,
       flexible: true,
       texto: resumenInsumos,
       valorOrden: (r) => r.lineas.length,
@@ -166,7 +175,7 @@ export default function RequisicionesExtraordinarias() {
         const fuera = r.lineas.filter((l) => !l.enApu).length
         return (
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate">{resumenInsumos(r)}</span>
+            <span className="line-clamp-2 break-words">{resumenInsumos(r)}</span>
             {fuera > 0 && (
               <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
                 {fuera} fuera del APU
@@ -185,21 +194,21 @@ export default function RequisicionesExtraordinarias() {
       valorOrden: (r) => r.fechaRequerida,
       claseCelda: "tabular-nums",
     },
-    { clave: "solicitante", titulo: "Solicitado por", ancho: 160, texto: (r) => r.solicitanteNombre ?? "" },
-    { clave: "creada", titulo: "Fecha", ancho: 110, alinear: "center", texto: (r) => formatearFechaSinHora(r.createdAt), valorOrden: (r) => r.createdAt, claseCelda: "tabular-nums" },
+    { clave: "solicitante", titulo: "Solicitado por", ancho: 150, texto: (r) => r.solicitanteNombre ?? "" },
+    { clave: "creada", titulo: "Fecha", ancho: 100, alinear: "center", texto: (r) => formatearFechaSinHora(r.createdAt), valorOrden: (r) => r.createdAt, claseCelda: "tabular-nums" },
     {
       clave: "estado",
       titulo: "Estado",
-      ancho: 170,
+      ancho: 120,
       texto: (r) => r.estado,
       celda: (r) => (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1">
           <BadgeEstadoRequisicion estado={r.estado} />
           {r.urgente && <Badge variant="destructive">Urgente</Badge>}
         </div>
       ),
     },
-    { clave: "acciones", titulo: "Acciones", ancho: 220, ordenable: false, texto: () => "", celda: botones },
+    { clave: "acciones", titulo: "Acciones", ancho: 225, ordenable: false, texto: () => "", celda: botones },
   ]
   const { ordenadas, orden, ordenar } = useOrdenExcel(filas ?? [], columnas)
 
@@ -210,7 +219,7 @@ export default function RequisicionesExtraordinarias() {
         subtitulo="Insumos que los ingenieros piden por encima de lo presupuestado. Las aprueba Gerencia."
       />
 
-      <main className="w-full flex-1 space-y-4 p-6">
+      <main className="w-full flex-1 space-y-4 p-4 sm:p-6">
         <div className="flex flex-wrap gap-2">
           {FILTROS.map((f) => (
             <Button
@@ -245,6 +254,8 @@ export default function RequisicionesExtraordinarias() {
           </div>
         ) : (
           <TablaExcel
+            dosLineas
+            tarjetasHasta="portatil"
             filas={ordenadas}
             columnas={columnas}
             claveFila={(r) => r.id}
@@ -344,7 +355,30 @@ export default function RequisicionesExtraordinarias() {
 // Insumos de la requisición con lo que ya se ha pedido de cada uno.
 function TablaLineas({ lineas }: { lineas: LineaExtraordinaria[] }) {
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <div className="@container">
+      <LineasTarjeta
+        className="@3xl:hidden"
+        lineas={lineas.map((l) => ({
+          clave: l.id,
+          titulo: l.insumoDescripcion,
+          nota: (
+            <>
+              {l.insumoCodigo ?? ""} · {l.insumoUm ?? "sin unidad"}
+              <span className="block">
+                <span className="font-mono">{l.itemCodigo}</span> {l.itemDescripcion}
+              </span>
+              {!l.enApu && <span className="block font-medium text-amber-700">No está en el APU del ítem</span>}
+            </>
+          ),
+          campos: [
+            { etiqueta: "Pide", valor: <span className="font-medium">{fmt(l.cantidad)}</span> },
+            { etiqueta: "Presupuestado", valor: l.enApu ? fmt(l.presupuestado) : "—" },
+            { etiqueta: "Ya pedido en el ítem", valor: textoYaPedido(l) },
+            { etiqueta: "Pedido en el proyecto", valor: textoPedidoProyecto(l) },
+          ],
+        }))}
+      />
+      <div className="hidden overflow-x-auto rounded-lg border @3xl:block">
       <table className="w-full text-sm">
         <thead>
           <tr>
@@ -374,17 +408,12 @@ function TablaLineas({ lineas }: { lineas: LineaExtraordinaria[] }) {
               <td className="px-3 py-2 text-right font-medium tabular-nums">{fmt(l.cantidad)}</td>
               <td className="px-3 py-2 text-right tabular-nums">{l.enApu ? fmt(l.presupuestado) : "—"}</td>
               <td className="px-3 py-2">{textoYaPedido(l)}</td>
-              <td className="px-3 py-2">
-                {l.requisicionesProyecto === 0
-                  ? "No se ha pedido"
-                  : `${fmt(l.pedidoProyecto)} en ${l.requisicionesProyecto} ${
-                      l.requisicionesProyecto === 1 ? "requisición" : "requisiciones"
-                    } (todos los ítems)`}
-              </td>
+              <td className="px-3 py-2">{textoPedidoProyecto(l)}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   )
 }

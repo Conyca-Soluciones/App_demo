@@ -87,7 +87,20 @@ type Props<T> = {
   // angosta, filtros abiertos), vuelve el scroll de lado como en las demás tablas.
   // Por debajo de @3xl sigue pasando a tarjetas.
   ajustarAncho?: boolean
+  // Ancho disponible hasta el que salen tarjetas: 3xl = 768 px (lo normal), 5xl = 1024 px,
+  // portatil = 1216 px (lo que queda en una pantalla de 1280). Para las tablas con botones
+  // al final (aprobaciones): en una tablet o un celular que se abre quedaban cortados.
+  // La suma de los anchos de las columnas no debe pasar de ese límite.
+  tarjetasHasta?: "3xl" | "5xl" | "portatil"
 }
+
+const CLASE_TABLA_HASTA = { "3xl": "@3xl:block", "5xl": "@5xl:block", portatil: "@[76rem]:block" }
+const CLASE_TARJETAS_HASTA = { "3xl": "@3xl:hidden", "5xl": "@5xl:hidden", portatil: "@[76rem]:hidden" }
+
+// En la tarjeta el dato se ve completo: lo que en la celda se corta en una o dos
+// líneas aquí baja de línea, y las filas de botones también.
+const CLASE_VALOR_TARJETA =
+  "min-w-0 break-words [&_.truncate:not(button_*)]:overflow-visible [&_.truncate:not(button_*)]:whitespace-normal [&_.line-clamp-2]:line-clamp-none [&_div.flex:has(>button)]:flex-wrap"
 
 export function TablaExcel<T>({
   filas,
@@ -104,6 +117,7 @@ export function TablaExcel<T>({
   dosLineas = false,
   altoContenedor = false,
   ajustarAncho = false,
+  tarjetasHasta = "3xl",
 }: Props<T>) {
   // Offset izquierdo de cada columna fija: suma de los anchos anteriores.
   const izquierda = new Map<string, number>()
@@ -145,7 +159,7 @@ export function TablaExcel<T>({
       {/* ---------- Tabla (cuando hay espacio) ---------- */}
       {/* altoContenedor: alto de sus filas, pero se encoge hasta el espacio que hay
           (min-h-0) y ahí hace scroll por dentro: el encabezado sticky sigue visible. */}
-      <div ref={marcoRef} className={`hidden overflow-auto rounded-lg border @3xl:block ${altoContenedor ? "min-h-0" : claseAltoMax}`}>
+      <div ref={marcoRef} className={`hidden overflow-auto rounded-lg border ${CLASE_TABLA_HASTA[tarjetasHasta]} ${altoContenedor ? "min-h-0" : claseAltoMax}`}>
         {/* Ancho = todo el disponible, nunca menos que la suma de columnas
             (si no cabe, aparece el scroll horizontal). Con table-fixed, la
             columna sin ancho declarado (`flexible`) se queda con el sobrante. */}
@@ -259,7 +273,7 @@ export function TablaExcel<T>({
       </div>
 
       {/* ---------- Tarjetas (poco espacio) ---------- */}
-      <ul className={`grid items-start gap-3 @xl:grid-cols-2 @3xl:hidden ${altoContenedor ? "min-h-0 overflow-auto" : ""}`}>
+      <ul className={`grid items-start gap-3 @2xl:grid-cols-2 ${CLASE_TARJETAS_HASTA[tarjetasHasta]} ${altoContenedor ? "min-h-0 overflow-auto" : ""}`}>
         {filas.map((fila) => (
           <li
             key={claveFila(fila)}
@@ -286,11 +300,21 @@ export function TablaExcel<T>({
                 const c = columnaPorClave.get(clave)
                 if (!c) return null
                 const texto = c.texto(fila)
+                const valor = c.celda ? c.celda(fila) : texto
+                // Los botones van abajo, a todo el ancho de la tarjeta (al lado del
+                // título no cabían y se cortaban); sin botones no hay fila.
+                if (clave === "acciones") {
+                  return valor ? (
+                    <dd key={clave} className={`col-span-2 px-3 py-2 ${CLASE_VALOR_TARJETA}`}>
+                      {valor}
+                    </dd>
+                  ) : null
+                }
                 return (
                   <div key={clave} className="contents">
-                    <dt className="truncate border-b px-3 py-2 text-xs text-muted-foreground">{c.titulo}</dt>
-                    <dd className={`min-w-0 truncate border-b px-3 py-2 ${c.claseCelda ?? ""}`} title={texto || undefined}>
-                      {c.celda ? c.celda(fila) : texto || <span className="text-muted-foreground/60">—</span>}
+                    <dt className="border-b px-3 py-2 text-xs break-words text-muted-foreground">{c.titulo}</dt>
+                    <dd className={`border-b px-3 py-2 ${CLASE_VALOR_TARJETA} ${c.claseCelda ?? ""}`}>
+                      {valor || <span className="text-muted-foreground/60">—</span>}
                     </dd>
                   </div>
                 )

@@ -13,6 +13,10 @@ import type { ColumnaExcel } from "@/components/tabla-excel"
 // repiten abajo, en `acciones`.
 // ---------------------------------------------------------------------------
 
+// Barra de botones de una ventana que hace scroll (DialogContent con
+// overflow-y-auto y su p-6): queda fija abajo, sin tener que bajar hasta el final.
+export const CLASE_BARRA_FIJA = "sticky -bottom-6 z-10 -mx-6 -mb-6 bg-popover px-6 pb-4"
+
 export type CampoDetalle = { etiqueta: string; valor: React.ReactNode; ancho?: "completo" }
 
 // Texto de ayuda de las filas que se abren con doble clic.
@@ -80,14 +84,14 @@ export function VentanaDetalle({
           {children}
         </div>
         {acciones && (
-          <DialogFooter className="flex-wrap gap-2">
+          <DialogFooter className={`flex-wrap gap-2 border-t pt-3 ${CLASE_BARRA_FIJA}`}>
             {/* Un botón de acción abre su propio paso (confirmar, motivo...):
                 esta ventana se cierra para no quedar una encima de otra.
                 Va después del onClick del botón y frena el clic: si llega al
                 documento, el diálogo recién abierto lo toma como un clic
                 afuera y se cierra solo. */}
             <div
-              className="flex flex-wrap items-center justify-end gap-2"
+              className="flex min-w-0 flex-wrap items-center justify-end gap-2 [&_div.flex]:flex-wrap [&_.truncate:not(button_*)]:whitespace-normal"
               onClick={(e) => {
                 if (!(e.target as HTMLElement).closest("button, a")) return
                 e.stopPropagation()

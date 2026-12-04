@@ -30,6 +30,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { calcularLinea, calcularTotalesOrden } from "@/lib/ordenes-compra-calculos"
 import { nombreUnidad } from "@/lib/unidades"
 import { ESTADO_VISIBLE_BADGE, muestraCancelar } from "@/lib/ordenes-compra-estado"
+import { LineasTarjeta } from "@/components/lineas-tarjeta"
 import { HistorialTimeline } from "@/components/historial-timeline"
 import { ETIQUETA_METODO_PAGO_OC, textoTitularPse } from "@/lib/metodo-pago-oc"
 import { lunesDeLaSemana, textoTipoPagoOC } from "@/lib/tipo-pago-oc"
@@ -62,6 +63,35 @@ const formatoMoneda = new Intl.NumberFormat("es-CO", {
   currency: "COP",
   maximumFractionDigits: 0,
 })
+
+// Lo mismo en la tabla y en las tarjetas: en la presentación de compra, si la tiene.
+type Linea = OrdenCompraDetalle["lineas"][number]
+const umLinea = (linea: Linea) => (linea.presentacion ? linea.presentacion.umCompra : (linea.um ?? "—"))
+const cantidadLinea = (linea: Linea) => (
+  <>
+    {(linea.presentacion ? linea.presentacion.cantidadCompra : linea.cantidad).toLocaleString("es-CO")}
+    {linea.pedidoOriginal != null && (
+      <span className="block text-[11px] text-amber-700">de {linea.pedidoOriginal.toLocaleString("es-CO")} pedidos</span>
+    )}
+    {linea.presentacion && (
+      <span className="block text-[11px] text-muted-foreground">
+        1 {linea.presentacion.umCompra.toLowerCase()} ={" "}
+        {linea.presentacion.conversionCompra.toLocaleString("es-CO", { maximumFractionDigits: 4 })}{" "}
+        {nombreUnidad(linea.presentacion.unidadConversion)}
+      </span>
+    )}
+  </>
+)
+const precioLinea = (linea: Linea) => (
+  <>
+    {formatoMoneda.format(linea.presentacion ? linea.presentacion.precioCompra : linea.precioUnitario)}
+    {linea.presentacion && (
+      <span className="block text-[11px] text-muted-foreground">
+        por {linea.presentacion.umCompra.toLowerCase()}
+      </span>
+    )}
+  </>
+)
 
 // onCerrar es opcional: si se pasa (uso dentro de un Dialog), el botón de
 // arriba cierra el diálogo en vez de navegar -- la página standalone
@@ -180,17 +210,27 @@ export function OrdenCompraDetalleView({ ordenId, onCerrar }: OrdenCompraDetalle
   const totales = calcularTotalesOrden(orden.lineas)
   const totalOrden = totales.total
 
+  const totalesTabla = [
+    { etiqueta: "Subtotal", valor: formatoMoneda.format(orden.lineas.reduce((acc, l) => acc + l.cantidad * l.precioUnitario, 0)) },
+    { etiqueta: "Descuento", valor: `−${formatoMoneda.format(totales.descuento)}` },
+    { etiqueta: "IVA", valor: formatoMoneda.format(totales.iva) },
+    { etiqueta: "Total orden", valor: formatoMoneda.format(totalOrden), fuerte: true },
+  ]
+
   // Requisiciones de la orden, sin repetir, en orden de número.
   const porId = new Map<string, RequisicionDeOrden>()
   for (const l of orden.lineas) if (l.requisicion) porId.set(l.requisicion.id, l.requisicion)
   const requisiciones = [...porId.values()].sort((a, b) => a.numero - b.numero)
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
+    // En pantallas angostas la orden es una sola columna que se baja completa; en
+    // anchas, los insumos y los datos tienen cada uno su propio scroll.
+    <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto lg:overflow-visible">
+      {/* pr-8: la X del diálogo. */}
+      <div className={`flex flex-wrap items-center justify-between gap-2 ${onCerrar ? "pr-8" : ""}`}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <TituloPestana titulo={`Orden de compra ${orden.codigo}`} />
-          <h1 className="text-2xl font-semibold">Orden de compra {orden.codigo}</h1>
+          <h1 className="text-xl font-semibold sm:text-2xl">Orden de compra {orden.codigo}</h1>
           <Badge variant="outline" className={badge.clase}>{badge.label}</Badge>
 
           {orden.estado === "aprobada" && (
@@ -298,9 +338,49 @@ export function OrdenCompraDetalleView({ ordenId, onCerrar }: OrdenCompraDetalle
         </div>
       )}
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-auto lg:grid-cols-[2fr_1fr]">
-        <div className="min-h-0 overflow-auto rounded-lg border">
-          <Table>
+      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)] gap-4 lg:min-h-0 lg:flex-1 lg:shrink lg:grid-cols-[2fr_1fr] lg:overflow-auto">
+        <div className="@container lg:min-h-0 lg:overflow-auto">
+        <div className="space-y-3 @2xl:hidden">
+          <LineasTarjeta
+            lineas={orden.lineas.map((l) => ({
+              clave: l.id,
+              titulo: l.insumoDescripcion,
+              nota: (
+                <>
+                  {l.insumoCodigo} · Ítem {l.itemCodigo ?? "—"}
+                  {l.requisicion && (
+                    <>
+                      {" · "}
+                      <button
+                        type="button"
+                        className="text-primary underline-offset-2 hover:underline"
+                        onClick={() => setRequisicionAbierta(l.requisicion!.id)}
+                      >
+                        {l.requisicion.codigo}
+                      </button>
+                    </>
+                  )}
+                </>
+              ),
+              campos: [
+                { etiqueta: "Cantidad", valor: cantidadLinea(l) },
+                { etiqueta: "UM", valor: umLinea(l) },
+                { etiqueta: "Precio unit.", valor: precioLinea(l) },
+                { etiqueta: "Total", valor: <span className="font-medium">{formatoMoneda.format(calcularLinea(l).total)}</span> },
+              ],
+            }))}
+          />
+          <dl className="grid grid-cols-2 gap-y-1 rounded-lg border px-3 py-2 tabular-nums">
+            {totalesTabla.map((t) => (
+              <div key={t.etiqueta} className="contents">
+                <dt className={t.fuerte ? "font-medium" : "text-muted-foreground"}>{t.etiqueta}</dt>
+                <dd className={`text-right ${t.fuerte ? "font-semibold" : "text-muted-foreground"}`}>{t.valor}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div className="hidden overflow-x-auto rounded-lg border @2xl:block">
+          <Table className="[&_td]:px-2 [&_th]:px-2">
             <TableHeader>
               <TableRow>
                 <TableHead>Cod</TableHead>
@@ -319,7 +399,7 @@ export function OrdenCompraDetalleView({ ordenId, onCerrar }: OrdenCompraDetalle
                 return (
                   <TableRow key={linea.id}>
                     <TableCell className="text-muted-foreground">{linea.insumoCodigo}</TableCell>
-                    <TableCell>{linea.insumoDescripcion}</TableCell>
+                    <TableCell className="min-w-36 whitespace-normal">{linea.insumoDescripcion}</TableCell>
                     <TableCell className="tabular-nums text-muted-foreground">{linea.itemCodigo ?? "—"}</TableCell>
                     <TableCell className="whitespace-nowrap">
                       {linea.requisicion ? (
@@ -334,27 +414,12 @@ export function OrdenCompraDetalleView({ ordenId, onCerrar }: OrdenCompraDetalle
                         "—"
                       )}
                     </TableCell>
-                    <TableCell>{linea.presentacion ? linea.presentacion.umCompra : (linea.um ?? "—")}</TableCell>
+                    <TableCell className="whitespace-normal">{umLinea(linea)}</TableCell>
                     <TableCell className="text-right">
-                      {(linea.presentacion ? linea.presentacion.cantidadCompra : linea.cantidad).toLocaleString("es-CO")}
-                      {linea.pedidoOriginal != null && (
-                        <span className="block text-[11px] text-amber-700">de {linea.pedidoOriginal.toLocaleString("es-CO")} pedidos</span>
-                      )}
-                      {linea.presentacion && (
-                        <span className="block text-[11px] text-muted-foreground">
-                          1 {linea.presentacion.umCompra.toLowerCase()} ={" "}
-                          {linea.presentacion.conversionCompra.toLocaleString("es-CO", { maximumFractionDigits: 4 })}{" "}
-                          {nombreUnidad(linea.presentacion.unidadConversion)}
-                        </span>
-                      )}
+                      {cantidadLinea(linea)}
                     </TableCell>
                     <TableCell className="text-right">
-                      {formatoMoneda.format(linea.presentacion ? linea.presentacion.precioCompra : linea.precioUnitario)}
-                      {linea.presentacion && (
-                        <span className="block text-[11px] text-muted-foreground">
-                          por {linea.presentacion.umCompra.toLowerCase()}
-                        </span>
-                      )}
+                      {precioLinea(linea)}
                     </TableCell>
                     <TableCell className="text-right font-medium">{formatoMoneda.format(c.total)}</TableCell>
                   </TableRow>
@@ -362,43 +427,22 @@ export function OrdenCompraDetalleView({ ordenId, onCerrar }: OrdenCompraDetalle
               })}
             </TableBody>
             <TableFooter>
-              <TableRow>
-                <TableCell colSpan={6} className="text-right text-muted-foreground">
-                  Subtotal
-                </TableCell>
-                <TableCell colSpan={2} className="text-right text-muted-foreground">
-                  {formatoMoneda.format(orden.lineas.reduce((acc, l) => acc + l.cantidad * l.precioUnitario, 0))}
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell colSpan={6} className="text-right text-muted-foreground">
-                  Descuento
-                </TableCell>
-                <TableCell colSpan={2} className="text-right text-muted-foreground">
-                  −{formatoMoneda.format(totales.descuento)}
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell colSpan={6} className="text-right text-muted-foreground">
-                  IVA
-                </TableCell>
-                <TableCell colSpan={2} className="text-right text-muted-foreground">
-                  {formatoMoneda.format(totales.iva)}
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell colSpan={6} className="text-right font-medium">
-                  Total orden
-                </TableCell>
-                <TableCell colSpan={2} className="text-right font-semibold">
-                  {formatoMoneda.format(totalOrden)}
-                </TableCell>
-              </TableRow>
+              {totalesTabla.map((t) => (
+                <TableRow key={t.etiqueta}>
+                  <TableCell colSpan={6} className={`text-right ${t.fuerte ? "font-medium" : "text-muted-foreground"}`}>
+                    {t.etiqueta}
+                  </TableCell>
+                  <TableCell colSpan={2} className={`text-right ${t.fuerte ? "font-semibold" : "text-muted-foreground"}`}>
+                    {t.valor}
+                  </TableCell>
+                </TableRow>
+              ))}
             </TableFooter>
           </Table>
         </div>
+        </div>
 
-        <div className="space-y-4 overflow-auto rounded-lg border bg-card p-4 text-sm">
+        <div className="space-y-4 rounded-lg border bg-card p-4 text-sm lg:overflow-auto">
           {orden.pagoInmediato && (
             <p className="rounded-md border border-red-300 bg-red-50 px-3 py-2 font-medium text-red-800">Pago inmediato (urgente)</p>
           )}

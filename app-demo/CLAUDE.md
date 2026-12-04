@@ -5354,6 +5354,13 @@ Resumen para quien (Claude o persona) retome el trabajo. Rama de trabajo: **`lcp
   (la regla lo deja blanco). Tablas con campos en cada fila (Aprobación de
   insumos y de MO): `CLASE_MARCO_EXCEL`, `CLASE_TABLA_EXCEL`,
   `CLASE_ENCABEZADO_EXCEL`, `CLASE_CELDA_EXCEL` de tabla-excel.
+- **Pantallas pequeñas** (2026-12-04, probado a 375, 466, 626, 890, 1180 y 1280 px): nada cortado.
+  `DialogContent` usa `grid-cols-[minmax(0,1fr)]` (una tabla ancha hace scroll en su marco y no ensancha la
+  ventana). En las tarjetas de `TablaExcel` el dato baja de línea completo y la columna `acciones` va abajo a todo
+  el ancho. Listas con botones en la fila: `tarjetasHasta="portatil"` y que sus anchos no sumen más de 1216 px.
+  Botones de una ventana con scroll: `CLASE_BARRA_FIJA` (`ventana-detalle.tsx`), siempre a la vista. Líneas de un
+  detalle: tabla donde cabe y `LineasTarjeta` donde no, dentro del mismo `@container`. El detalle de un pago
+  administrativo tiene 8 columnas con todo adentro (`columnasDetalle`); las 17 del GF-F-018 quedan en el formulario.
 - **Doble clic abre el detalle en TODAS las listas** (decisión del usuario,
   2026-10-21; reemplaza "botón Ver que abre el detalle, no al hacer clic en la
   fila"): ventana común `VentanaDetalle` (`components/ventana-detalle.tsx`) con

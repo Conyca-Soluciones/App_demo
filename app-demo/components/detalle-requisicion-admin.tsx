@@ -230,29 +230,6 @@ export function columnasItemsReqAdmin<T>(
   return conDescuentos ? columnas : columnas.filter((c) => c.clave !== "descuentos")
 }
 
-const leerItem = (i: ItemReqAdmin) => ({
-  orden: i.orden,
-  codigo: i.codigo,
-  metodo: i.metodo,
-  empresa: i.empresaNombre,
-  facturaNombre: i.facturaNombre,
-  facturaNit: i.facturaNit,
-  titularNombre: i.titularNombre,
-  titularTipoDocumento: i.titularTipoDocumento,
-  titularDocumento: i.titularDocumento,
-  banco: i.banco,
-  tipoCuenta: i.tipoCuenta,
-  numeroCuenta: i.numeroCuenta,
-  cuentaVerificada: i.cuentaVerificada,
-  concepto: i.concepto,
-  proyecto: i.proyectoCodigo ?? i.proyectoNombre,
-  valor: i.valor,
-  descuentos: i.descuentos,
-  anticipo: i.anticipo,
-  observaciones: i.observaciones,
-  soporte: i.soporte ? { nombre: i.soporte.nombre, ver: () => verSoporteReqAdmin(i.soporte!.ruta) } : null,
-})
-
 // Enlace firmado de 2 minutos (la base solo lo da si se ve el ítem). La pestaña
 // se abre antes de pedirlo: si no, el navegador la bloquea.
 export async function verSoporteReqAdmin(ruta: string) {
@@ -271,9 +248,165 @@ function Dato({ etiqueta, children }: { etiqueta: string; children: React.ReactN
   return (
     <div className="min-w-0">
       <p className="text-xs text-muted-foreground">{etiqueta}</p>
-      <div className="truncate text-sm font-medium">{children}</div>
+      <div className="text-sm font-medium break-words">{children}</div>
     </div>
   )
+}
+
+// Columnas del detalle: cada pago completo en una fila que cabe en la ventana (los
+// 17 datos del formato GF-F-018 en columnas aparte obligaban a moverla de lado y se
+// veía cortada). Donde no cabe, TablaExcel la pasa a tarjetas con lo mismo.
+// `onSoporte`: botón para adjuntar o cambiar el soporte del pago.
+function columnasDetalle({ nomina, onSoporte }: { nomina: boolean; onSoporte?: (i: ItemReqAdmin) => void }): ColumnaExcel<ItemReqAdmin>[] {
+  const nota = "text-xs text-muted-foreground"
+  const total = (i: ItemReqAdmin) => i.valor - i.descuentos
+  return [
+    {
+      clave: "orden",
+      titulo: "Ítem",
+      ancho: 120,
+      texto: (i) => i.codigo ?? String(i.orden),
+      celda: (i) => (
+        <div className="space-y-1">
+          <div className="font-medium tabular-nums">{i.codigo ?? i.orden}</div>
+          <Badge variant="outline" className={`min-h-6 px-2 text-xs ${i.metodo === "pse" ? "border-sky-300 bg-sky-50 text-sky-800" : ""}`}>
+            {ETIQUETA_METODO_REQ_ADMIN[i.metodo]}
+          </Badge>
+        </div>
+      ),
+    },
+    {
+      clave: "factura",
+      titulo: nomina ? "Persona que factura" : "Empresa que factura",
+      ancho: 145,
+      texto: (i) => i.facturaNombre,
+      celda: (i) => (
+        <div className="min-w-0 break-words">
+          {i.facturaNombre}
+          <div className={nota}>{i.facturaNit}</div>
+        </div>
+      ),
+    },
+    {
+      clave: "cuenta",
+      titulo: "Titular y cuenta",
+      ancho: 175,
+      texto: (i) => i.titularNombre,
+      celda: (i) => (
+        <div className="min-w-0 break-words">
+          {i.titularNombre}
+          <div className={nota}>
+            {i.titularTipoDocumento} {i.titularDocumento}
+          </div>
+          {i.numeroCuenta && (
+            <div className="text-xs">
+              {[i.banco, i.tipoCuenta].filter(Boolean).join(" · ")}
+              <span className={`block tabular-nums ${i.cuentaVerificada ? "" : "text-amber-700"}`}>
+                {i.numeroCuenta}
+                {!i.cuentaVerificada && " (sin verificar)"}
+              </span>
+            </div>
+          )}
+        </div>
+      ),
+    },
+    {
+      clave: "concepto",
+      titulo: nomina ? "Concepto" : "Concepto de la factura",
+      ancho: 175,
+      flexible: true,
+      texto: (i) => i.concepto,
+      celda: (i) => (
+        <div className="min-w-0 break-words">
+          {i.concepto}
+          {i.observaciones && <div className={`${nota} whitespace-pre-line`}>Observaciones: {i.observaciones}</div>}
+        </div>
+      ),
+    },
+    {
+      clave: "proyecto",
+      titulo: "Proyecto y empresa",
+      ancho: 120,
+      texto: (i) => i.proyectoCodigo ?? i.proyectoNombre,
+      celda: (i) => (
+        <div className="min-w-0 break-words">
+          {i.proyectoCodigo ?? i.proyectoNombre}
+          <div className={nota}>{i.empresaNombre}</div>
+        </div>
+      ),
+    },
+    {
+      clave: "valor",
+      titulo: "Valor",
+      ancho: 125,
+      alinear: "right",
+      claseCelda: "tabular-nums",
+      texto: (i) => formatoMoneda(i.anticipo?.valor ?? total(i)),
+      celda: (i) => (
+        <div className="min-w-0 break-words">
+          <div className="font-medium">{formatoMoneda(i.anticipo?.valor ?? total(i))}</div>
+          {i.descuentos > 0 && (
+            <div className={nota}>
+              {formatoMoneda(i.valor)} − {formatoMoneda(i.descuentos)} de anticipos y/o descuentos
+            </div>
+          )}
+          {i.anticipo && (
+            <div className={nota}>
+              Anticipo {textoPorcentaje(i.anticipo.porcentaje)} de {formatoMoneda(total(i))}
+            </div>
+          )}
+        </div>
+      ),
+    },
+    {
+      clave: "soporte",
+      titulo: "Soporte",
+      ancho: onSoporte ? 115 : 75,
+      texto: (i) => i.soporte?.nombre ?? "",
+      celda: (i) =>
+        i.soporte || (onSoporte && i.soporteEditable) ? (
+          <div className="flex flex-wrap items-center gap-1">
+            {i.soporte && (
+              <Button size="sm" variant="ghost" className="h-7 gap-1 px-2" title={i.soporte.nombre} onClick={() => verSoporteReqAdmin(i.soporte!.ruta)}>
+                <Paperclip className="h-3.5 w-3.5 shrink-0" /> Ver
+              </Button>
+            )}
+            {onSoporte && i.soporteEditable && (
+              <Button size="sm" variant="outline" className="h-7 gap-1 px-2" onClick={() => onSoporte(i)}>
+                <Upload className="h-3.5 w-3.5" /> {i.soporte ? "Cambiar" : "Adjuntar"}
+              </Button>
+            )}
+          </div>
+        ) : (
+          vacio
+        ),
+    },
+    // Pago de cada ítem (una fila del consolidado); A&F los aprueba o rechaza
+    // juntos, con la requisición.
+    {
+      clave: "pago",
+      titulo: "Pago",
+      ancho: 105,
+      texto: (i) => (i.pagoEstado ? (ETIQUETA_ESTADO_PAGO[i.pagoEstado as EstadoPago] ?? i.pagoEstado) : ""),
+      celda: (i) => {
+        if (!i.pagoEstado) return vacio
+        const estado = i.pagoEstado as EstadoPago
+        return (
+          <div className="min-w-0 space-y-1 break-words">
+            <Badge variant="outline" className={`min-h-6 px-2 text-xs ${CLASE_ESTADO_PAGO[estado] ?? ""}`}>
+              {ETIQUETA_ESTADO_PAGO[estado] ?? i.pagoEstado}
+            </Badge>
+            {i.pagoSemana != null && (
+              <div className={`${nota} tabular-nums`}>
+                {i.pagoItem ? `REF ${i.pagoItem} · ` : ""}sem. {i.pagoSemana}
+              </div>
+            )}
+            {estado === "rechazado" && i.pagoMotivoRechazo && <div className="text-xs text-red-700">{i.pagoMotivoRechazo}</div>}
+          </div>
+        )
+      },
+    },
+  ]
 }
 
 // Detalle de un cuadro de pagos administrativos (quien lo hizo y A&F). Los
@@ -284,60 +417,8 @@ export function DetalleRequisicionAdmin({ detalle, onSoporte }: { detalle: Requi
   const [soporteDe, setSoporteDe] = useState<ItemReqAdmin | null>(null)
   const conSoportes = Boolean(onSoporte) && detalle.items.some((i) => i.soporteEditable)
   const sinSoporte = detalle.items.filter((i) => !i.soporte).length
-  const columnas = columnasItemsReqAdmin<ItemReqAdmin>(leerItem, {
-    nomina: detalle.tipo === "nomina",
-    conAnticipo: detalle.conAnticipo,
-    conDescuentos: detalle.items.some((i) => i.descuentos > 0),
-  })
-  if (conSoportes) {
-    // Junto al nombre y con botones, para no buscarla al final de la tabla.
-    const soporte = columnas.splice(columnas.findIndex((c) => c.clave === "soporte"), 1)[0]
-    const ver = soporte.celda!
-    columnas.splice(columnas.findIndex((c) => c.clave === "factura") + 1, 0, {
-      ...soporte,
-      ancho: 210,
-      celda: (i) => (
-        <div className="flex flex-wrap items-center gap-1">
-          {i.soporte && ver(i)}
-          {i.soporteEditable && (
-            <Button size="sm" variant="outline" className="h-7 gap-1 px-2" onClick={() => setSoporteDe(i)}>
-              <Upload className="h-3.5 w-3.5" /> {i.soporte ? "Cambiar" : "Adjuntar"}
-            </Button>
-          )}
-        </div>
-      ),
-    })
-  }
+  const columnas = columnasDetalle({ nomina: detalle.tipo === "nomina", onSoporte: conSoportes ? setSoporteDe : undefined })
   const conAnticipo = detalle.items.filter((i) => i.anticipo)
-  // Pago de cada ítem (una fila del consolidado); A&F los aprueba o rechaza
-  // juntos, con la requisición.
-  columnas.push({
-    clave: "pago",
-    titulo: "Pago",
-    ancho: 200,
-    texto: (i) => (i.pagoEstado ? (ETIQUETA_ESTADO_PAGO[i.pagoEstado as EstadoPago] ?? i.pagoEstado) : ""),
-    celda: (i) => {
-      if (!i.pagoEstado) return vacio
-      const estado = i.pagoEstado as EstadoPago
-      return (
-        <div className="flex min-w-0 items-center gap-1.5">
-          <Badge variant="outline" className={`min-h-6 shrink-0 px-2 text-xs ${CLASE_ESTADO_PAGO[estado] ?? ""}`}>
-            {ETIQUETA_ESTADO_PAGO[estado] ?? i.pagoEstado}
-          </Badge>
-          {i.pagoSemana != null && (
-            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-              {i.pagoItem ? `REF ${i.pagoItem} · ` : ""}sem. {i.pagoSemana}
-            </span>
-          )}
-          {estado === "rechazado" && i.pagoMotivoRechazo && (
-            <span className="truncate text-xs text-red-700" title={i.pagoMotivoRechazo}>
-              {i.pagoMotivoRechazo}
-            </span>
-          )}
-        </div>
-      )
-    },
-  })
 
   return (
     <div className="space-y-4">
@@ -427,16 +508,17 @@ export function DetalleRequisicionAdmin({ detalle, onSoporte }: { detalle: Requi
         </p>
       )}
 
-      <TablaExcel dosLineas
+      <TablaExcel
         filas={detalle.items}
         columnas={columnas}
         claveFila={(i) => i.id}
         claseAltoMax="max-h-[50svh]"
+        tarjetasHasta="5xl"
         tarjeta={{
-          titulo: (i) => `${i.orden}. ${i.facturaNombre}`,
-          subtitulo: (i) => i.concepto,
-          esquina: (i) => <span className="text-sm font-medium tabular-nums">{formatoMoneda(i.anticipo?.valor ?? i.valor)}</span>,
-          campos: ["metodo", "empresa", "titular", "documento", "banco", "numeroCuenta", "proyecto", "anticipo", "saldo", "observaciones", "soporte", "pago"],
+          titulo: (i) => `${i.orden}. ${i.codigo ?? i.facturaNombre}`,
+          subtitulo: (i) => ETIQUETA_METODO_REQ_ADMIN[i.metodo],
+          esquina: (i) => <span className="text-sm font-medium tabular-nums">{formatoMoneda(i.anticipo?.valor ?? i.valor - i.descuentos)}</span>,
+          campos: ["factura", "cuenta", "concepto", "proyecto", "valor", "soporte", "pago"],
         }}
       />
       <p className="text-right text-sm">
