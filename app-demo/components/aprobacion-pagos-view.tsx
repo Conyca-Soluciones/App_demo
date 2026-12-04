@@ -19,7 +19,7 @@ import { PaginacionSimple } from "@/components/paginacion-simple"
 import { TablaExcel, type ColumnaExcel } from "@/components/tabla-excel"
 import { OrdenCompraDetalleView } from "@/components/orden-compra-detalle-view"
 import { DetalleActa } from "@/components/detalle-acta"
-import { AYUDA_DOBLE_CLIC, VentanaDetalle, accionesDeFila, camposDesdeColumnas } from "@/components/ventana-detalle"
+import { AYUDA_DOBLE_CLIC, CLASE_BARRA_FIJA, VentanaDetalle, accionesDeFila, camposDesdeColumnas } from "@/components/ventana-detalle"
 import {
   aprobarPago,
   aprobarPagoActa,
@@ -135,8 +135,10 @@ type Parcial = { pago: Pago; modo: "avance" | "saldo" }
 // motivo...) y el detalle se cierra.
 function BarraPago({ pago, acciones, onCerrar }: { pago: Pago; acciones: React.ReactNode; onCerrar: () => void }) {
   return (
-    <div className="flex w-full shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3 text-sm">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+    // En el celular solo el pago y los botones: el tercero y las observaciones están
+    // en el detalle de arriba y la barra no puede taparlo.
+    <div className="flex w-full shrink-0 flex-col gap-x-4 gap-y-2 border-t pt-3 text-sm sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-wrap sm:flex-1 items-center gap-x-4 gap-y-1">
         <span className="font-medium">{tipoFila(pago)}</span>
         <span className="tabular-nums">
           {formatoMoneda(valorFila(pago))}
@@ -145,13 +147,13 @@ function BarraPago({ pago, acciones, onCerrar }: { pago: Pago; acciones: React.R
           )}
         </span>
         <EtiquetaEstado pago={pago} />
-        <span className="min-w-0 truncate text-muted-foreground" title={pago.cuentaTexto ?? undefined}>
+        <span className="min-w-0 break-words text-muted-foreground max-sm:hidden" title={pago.cuentaTexto ?? undefined}>
           {terceroFila(pago) ?? "Sin tercero"}
           {!pago.requisicionAdminLote && textoCuentaPago(pago) ? ` · ${textoCuentaPago(pago)}` : ""}
         </span>
         {/* En un cuadro de pagos salen por ítem en su detalle. */}
         {pago.pagoObservaciones && !pago.requisicionAdminLote && (
-          <span className="min-w-0 basis-full truncate text-muted-foreground" title={pago.pagoObservaciones}>
+          <span className="min-w-0 basis-full truncate text-muted-foreground max-sm:hidden" title={pago.pagoObservaciones}>
             Observaciones: {pago.pagoObservaciones}
           </span>
         )}
@@ -532,7 +534,7 @@ export function AprobacionPagosView({
       ordenable: false,
       texto: () => "",
       celda: (p) => (
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Button
             size="sm"
             variant="ghost"
@@ -558,7 +560,7 @@ export function AprobacionPagosView({
               Pagar saldo
             </Button>
           ) : puedeAprobar && p.estado === "solicitado" ? (
-          <div className="flex items-center gap-2">
+          <div className="contents">
             <Button
               size="sm"
               className="h-8 px-2.5"
@@ -687,6 +689,7 @@ export function AprobacionPagosView({
             </div>
           ) : (
             <TablaExcel dosLineas
+              tarjetasHasta="portatil"
               filas={pagos}
               columnas={columnas}
               claveFila={(p) => p.id}
@@ -701,10 +704,16 @@ export function AprobacionPagosView({
               }
               tituloFila={AYUDA_DOBLE_CLIC}
               tarjeta={{
-                titulo: (p) => terceroFila(p) ?? "Sin tercero",
-                subtitulo: (p) => `${p.origen || "—"} · ${tipoFila(p)}`,
+                titulo: (p) => (
+                  <>
+                    {origenFila(p) || "—"}
+                    <EtiquetasPago pago={p} />
+                  </>
+                ),
+                subtitulo: tipoFila,
                 esquina: (p) => <EtiquetaEstado pago={p} />,
-                campos: ["proyecto", "valor", "estado", "acciones"],
+                // El tercero completo: en un cuadro, cada pago con su valor.
+                campos: ["tercero", "proyecto", "valor", "estado", "acciones"],
               }}
             />
           )}
@@ -973,7 +982,7 @@ function VerRequisicionAdminPago({ id, onCerrar, acciones }: { id: string; onCer
         ) : actual.detalle ? (
           <DetalleRequisicionAdmin detalle={actual.detalle} />
         ) : null}
-        {acciones}
+        {acciones && <div className={CLASE_BARRA_FIJA}>{acciones}</div>}
       </DialogContent>
     </Dialog>
   )

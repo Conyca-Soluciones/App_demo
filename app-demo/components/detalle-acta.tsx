@@ -4,6 +4,8 @@ import { useEffect, useState } from "react"
 import { FileDown, Loader2, Paperclip, Pencil, Receipt } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { LineasTarjeta } from "@/components/lineas-tarjeta"
+import { CLASE_BARRA_FIJA } from "@/components/ventana-detalle"
 import { VisorDocumento } from "@/components/visor-documento"
 import { HistorialTimeline } from "@/components/historial-timeline"
 import { tituloTipoContrato } from "@/components/detalle-solicitud-contrato"
@@ -221,8 +223,25 @@ export function DetalleActa({
 
             {/* Lo ejecutado */}
             {v.tipo !== "liquidacion" && v.anexoTipo === "valores_unitarios" && conActividades.length > 0 && (
-              <div className="overflow-x-auto rounded-lg border">
-                <table className="w-full min-w-[900px] text-sm">
+              <div className="@container">
+              <LineasTarjeta
+                className="@4xl:hidden"
+                lineas={conActividades.map((a) => ({
+                  clave: String(a.id),
+                  titulo: a.actividad,
+                  nota: a.unidad,
+                  campos: [
+                    { etiqueta: "Esta acta", valor: <span className="font-medium">{numero(a.cantidad ?? 0)}</span> },
+                    { etiqueta: "Valor", valor: <span className="font-medium">{pesos(a.valor ?? 0)}</span> },
+                    { etiqueta: "Contratada", valor: numero(a.cantidadContratada) },
+                    { etiqueta: "Valor unitario", valor: pesos(a.valorUnitario) },
+                    { etiqueta: "Acumulado anterior", valor: numero(a.acumuladoAnterior) },
+                    { etiqueta: "Acumulado", valor: numero(a.acumuladoAnterior + (a.cantidad ?? 0)) },
+                  ],
+                }))}
+              />
+              <div className="hidden overflow-x-auto rounded-lg border @4xl:block">
+                <table className="w-full text-sm">
                   <thead className="bg-muted/50 text-left">
                     <tr className="[&_th]:px-3 [&_th]:py-2 [&_th]:font-medium">
                       <th>Actividad</th>
@@ -250,6 +269,7 @@ export function DetalleActa({
                     ))}
                   </tbody>
                 </table>
+              </div>
               </div>
             )}
             {v.tipo !== "liquidacion" && v.porcentajeAvance != null && (
@@ -452,7 +472,7 @@ export function DetalleActa({
               <HistorialTimeline key={recarga} tipo="acta" id={v.id} />
             </div>
 
-            {acciones && <DialogFooter>{acciones(v)}</DialogFooter>}
+            {acciones && <DialogFooter className={CLASE_BARRA_FIJA}>{acciones(v)}</DialogFooter>}
           </>
         )}
       </DialogContent>

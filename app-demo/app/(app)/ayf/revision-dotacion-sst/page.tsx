@@ -150,10 +150,10 @@ export default function RevisionDotacionSst() {
     {
       clave: "estado",
       titulo: "Estado",
-      ancho: 230,
+      ancho: 200,
       texto: (r) => r.sst.estado ?? r.estado,
       celda: (r) => (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1">
           <Estado r={r} />
           {r.urgente && <Badge variant="destructive">Urgente</Badge>}
         </div>
@@ -206,6 +206,7 @@ export default function RevisionDotacionSst() {
         ) : (
           <>
             <TablaExcel
+              tarjetasHasta="portatil"
               filas={ordenadas}
               columnas={columnas}
               claveFila={(r) => r.id}
