@@ -368,6 +368,8 @@ const NOMBRE_CAMPO: Record<string, string> = {
   iva_porcentaje: "IVA %",
   excluye_iva: "Excluye IVA",
   iva_descontable: "IVA descontable",
+  unidad_uso: "Conversión: unidad",
+  contenido: "Conversión: cuánto trae 1 unidad de compra",
 }
 
 

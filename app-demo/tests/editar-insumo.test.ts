@@ -8,6 +8,7 @@ import {
   type CamposInsumo,
   type FormularioInsumo,
 } from "@/lib/editar-insumo"
+import { avisoConversionRara } from "@/lib/unidades"
 
 const insumo: CamposInsumo = {
   descripcion: "CEMENTO GRIS X 50 KG",
@@ -18,6 +19,8 @@ const insumo: CamposInsumo = {
   iva_porcentaje: 19,
   excluye_iva: null,
   iva_descontable: true,
+  unidad_uso: "KG",
+  contenido: 50,
 }
 
 const formulario = (cambios: Partial<FormularioInsumo> = {}): FormularioInsumo => ({
@@ -36,6 +39,8 @@ describe("formularioDesdeInsumo", () => {
       ivaPorcentaje: "19",
       excluyeIva: false,
       ivaDescontable: true,
+      conversion: "50",
+      unidadUso: "KG",
     })
   })
 
@@ -47,6 +52,26 @@ describe("formularioDesdeInsumo", () => {
   })
 })
 
+describe("conversión del insumo (20270101010200)", () => {
+  const conv = (conversion: string, unidadUso: string, uM?: string) =>
+    validarEdicionInsumo(formulario({ conversion, unidadUso, ...(uM ? { uM } : {}) }))
+  it("vacía la quita; con número y unidad la guarda", () => {
+    const vacia = conv("", "")
+    expect(vacia.ok && [vacia.valores.unidad_uso, vacia.valores.contenido]).toEqual([null, null])
+    const r = conv("2,5", "M")
+    expect(r.ok && [r.valores.unidad_uso, r.valores.contenido]).toEqual(["M", 2.5])
+    if (vacia.ok) expect(cambiosInsumo(insumo, vacia.valores)).toEqual({ unidad_uso: null, contenido: null })
+  })
+  it("pide las dos casillas, mayor que cero y otra unidad que la de compra", () => {
+    for (const r of [conv("3", ""), conv("", "M"), conv("0", "M"), conv("3", "M", "METRO - M")]) expect(r.ok).toBe(false)
+  })
+  it("avisa si parece al revés, sin bloquear", () => {
+    expect(avisoConversionRara(0.3, "unidad", "m")).toMatch(/menos de 1 m/)
+    expect(avisoConversionRara(3, "unidad", "m")).toBeNull()
+    expect(conv("0,3", "M").ok).toBe(true)
+  })
+})
+
 describe("validarEdicionInsumo", () => {
   it("acepta el insumo tal cual", () => {
     const r = validarEdicionInsumo(formulario())
@@ -55,7 +80,7 @@ describe("validarEdicionInsumo", () => {
   })
 
   it("normaliza nombre, unidad y precio colombiano", () => {
-    const r = validarEdicionInsumo(formulario({ descripcion: "  cemento   blanco ", uM: "kg", vrUnitario: "1.250,50" }))
+    const r = validarEdicionInsumo(formulario({ descripcion: "  cemento   blanco ", uM: "kg", vrUnitario: "1.250,50", conversion: "", unidadUso: "" }))
     expect(r.ok).toBe(true)
     if (r.ok) {
       expect(r.valores.descripcion).toBe("CEMENTO BLANCO")

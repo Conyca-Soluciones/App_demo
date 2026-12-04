@@ -11,7 +11,7 @@
 
 import { CATEGORIAS_APU } from "@/app/(app)/presupuestos/categorias-apu"
 import { leerNumeroOFormula } from "@/lib/formula-numero"
-import { unidadMaestro } from "@/lib/unidades"
+import { UNIDADES_DE_USO, nombreUnidad, normalizarUnidad, unidadMaestro } from "@/lib/unidades"
 
 export const TIPOS_INSUMO: readonly string[] = CATEGORIAS_APU.flatMap((c) => c.tipos as readonly string[])
 const TIPOS_VALIDOS = new Set(TIPOS_INSUMO)
@@ -30,6 +30,9 @@ export type CamposInsumo = {
   iva_porcentaje: number | null
   excluye_iva: boolean | null
   iva_descontable: boolean | null
+  // Conversión: 1 unidad de compra trae `contenido` de `unidad_uso` (20270101010200).
+  unidad_uso: string | null
+  contenido: number | null
 }
 
 /** Lo que llega del formulario (el precio como texto, con formato colombiano o fórmula). */
@@ -42,6 +45,9 @@ export type FormularioInsumo = {
   ivaPorcentaje: string
   excluyeIva: boolean
   ivaDescontable: boolean
+  // "1 unidad de compra = conversion unidadUso"; las dos vacías = sin conversión.
+  conversion: string
+  unidadUso: string
 }
 
 export type ResultadoValidacionInsumo =
@@ -64,6 +70,8 @@ export function formularioDesdeInsumo(i: CamposInsumo): FormularioInsumo {
     ivaPorcentaje: i.iva_porcentaje == null ? "19" : String(i.iva_porcentaje),
     excluyeIva: i.excluye_iva === true,
     ivaDescontable: i.iva_descontable === true,
+    conversion: i.contenido == null ? "" : String(Number(i.contenido)).replace(".", ","),
+    unidadUso: i.unidad_uso ?? "",
   }
 }
 
@@ -98,6 +106,17 @@ export function validarEdicionInsumo(
   const iva = Number(f.ivaPorcentaje)
   if (!(IVAS_INSUMO as readonly number[]).includes(iva)) errores.ivaPorcentaje = "El IVA tiene que ser 0, 5 o 19 %."
 
+  // Conversión: las dos casillas o ninguna, y en otra unidad que la de compra.
+  const textoConversion = (f.conversion ?? "").trim()
+  const unidadUso = (f.unidadUso ?? "").trim() || null
+  const contenido = textoConversion ? leerNumeroOFormula(textoConversion) : null
+  if (textoConversion || unidadUso) {
+    if (contenido == null || contenido <= 0) errores.conversion = "Escribe cuánto trae (mayor que cero) o deja la conversión vacía."
+    else if (!unidadUso || !UNIDADES_DE_USO.some((u) => u.codigo === unidadUso)) errores.conversion = "Elige la unidad de la conversión."
+    else if (uM && normalizarUnidad(uM) === unidadUso)
+      errores.conversion = `Ya se compra por ${nombreUnidad(uM)}: la conversión va en otra unidad.`
+  }
+
   if (Object.keys(errores).length > 0) return { ok: false, errores }
   return {
     ok: true,
@@ -110,6 +129,8 @@ export function validarEdicionInsumo(
       iva_porcentaje: iva,
       excluye_iva: f.excluyeIva === true,
       iva_descontable: f.ivaDescontable === true,
+      unidad_uso: contenido == null ? null : unidadUso,
+      contenido: contenido == null ? null : Math.round(contenido * 10000) / 10000,
     },
   }
 }
@@ -130,12 +151,14 @@ const CAMPOS: (keyof CamposInsumo)[] = [
   "iva_porcentaje",
   "excluye_iva",
   "iva_descontable",
+  "unidad_uso",
+  "contenido",
 ]
 
 // Para comparar: null y false son lo mismo en las casillas; números como número.
 function normal(campo: keyof CamposInsumo, v: unknown): unknown {
   if (campo === "excluye_iva" || campo === "iva_descontable") return v === true
-  if (campo === "vr_unitario" || campo === "iva_porcentaje") return v == null ? null : Number(v)
+  if (campo === "vr_unitario" || campo === "iva_porcentaje" || campo === "contenido") return v == null ? null : Number(v)
   return v ?? null
 }
 

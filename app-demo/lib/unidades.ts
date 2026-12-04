@@ -236,6 +236,16 @@ export const UNIDADES_DE_USO: { codigo: string; nombre: string }[] = [
 ].map((codigo) => ({ codigo, nombre: NOMBRES[codigo] ?? codigo.toLowerCase() }))
 
 /**
+ * Aviso cuando la conversión parece al revés: "1 unidad = 0,3 m" dice que una
+ * unidad trae menos de un metro (pasó con una tabla de 0.30 m de ancho). null si
+ * no hay nada raro. Solo avisa.
+ */
+export function avisoConversionRara(n: number | null, compra: string, uso: string): string | null {
+  if (n == null || n >= 1) return null
+  return `Dice que 1 ${compra} trae menos de 1 ${uso}. Revisa que no esté al revés ni sea el ancho.`
+}
+
+/**
  * Texto para Compras cuando la requisición está en otra unidad que la de
  * compra: "pedido: 120 m · 1 rollo = 100 m". Null si es la misma unidad.
  */

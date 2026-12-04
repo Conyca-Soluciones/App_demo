@@ -42,7 +42,7 @@ import { DropdownFlotante } from "@/components/dropdown-flotante"
 import { DividirManoObraDialog } from "@/components/dividir-mano-obra-dialog"
 import { CambiarModalidadItem } from "@/components/cambiar-modalidad-item"
 import type { Modalidad } from "@/lib/modalidades"
-import { describirPresentacion, nombreUnidad, normalizarUnidad, sugerirPresentacion, UNIDADES_DE_USO, UNIDADES_MAESTRO } from "@/lib/unidades"
+import { avisoConversionRara, describirPresentacion, nombreUnidad, normalizarUnidad, sugerirPresentacion, UNIDADES_DE_USO, UNIDADES_MAESTRO } from "@/lib/unidades"
 import { conversionPendiente } from "@/lib/requisicion-unidades"
 import { ArrowLeftRight } from "lucide-react"
 
@@ -1643,7 +1643,12 @@ function EditorConversion({
       </div>
       <p className="text-muted-foreground">La cantidad de la línea ({linea.cantidad}) queda en esa unidad.</p>
       {delNombre && <p className="text-muted-foreground">Propuesta leída del nombre del insumo; cámbiala si no es así.</p>}
-      <p className="text-muted-foreground">Queda solo en esta línea, no en el maestro.</p>
+      {valida && avisoConversionRara(numero, compra, nombreUnidad(unidad)) && (
+        <p className="font-medium text-red-700">{avisoConversionRara(numero, compra, nombreUnidad(unidad))}</p>
+      )}
+      <p className="text-muted-foreground">
+        La primera conversión del insumo queda en la Maestra para los demás APU. Cambiarla aquí solo cambia esta línea.
+      </p>
       <div className="flex gap-1">
         <button
           type="button"

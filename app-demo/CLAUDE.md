@@ -1077,7 +1077,7 @@ historia: `unidad_uso` / `contenido` siguen en la tabla (4 insumos) y
   correr dos veces: el parche de `_pendientes_de` falla la segunda).
   (Ese mismo día se probaron y descartaron: conversión escrita en el nombre al
   aprobar, y unidad fija del presupuesto.)
-- **APU**: la conversión vive solo en la línea (`item_apu.factor_unidad`) y
+- **APU** (desde 2026-12-04 también en el insumo, ver "La conversión vive en el insumo"): la conversión vive en la línea (`item_apu.factor_unidad`) y
   solo hace falta con insumos viejos del maestro en otra unidad; el editor y
   la revisión del import la proponen si el nombre dice cuánto trae ("X 50 KG"). Se quitó
   "Guardar también en el maestro". **OC**: sin cambios ("UM disponible").
@@ -3789,6 +3789,18 @@ la Loseta (15 und) necesita un contrato de FABRICACIÓN y otro de INSTALACIÓN, 
 - Pendiente (decisión del usuario): regla "un ítem sin modalidad no se contrata", para encender
   después de que el Malecón suba su Excel de modalidades.
 
+## La conversión vive en el insumo (2026-12-04)
+
+`20270101010200_conversion_en_insumo.sql` (reversa en `supabase/reversa/`; va ANTES del código). Decisión de la usuaria; cambia lo
+de 2026-11-11 ("sin presentación en el maestro"): desde el 23/11 un rollo de 50 m y uno de 100 m son insumos distintos.
+- `maestro_insumos.unidad_uso` / `contenido` (1 u_m trae `contenido` de `unidad_uso`): la PRIMERA conversión que se escribe para un
+  insumo (Revisar pendientes, editor de APU) queda ahí con `guardar_conversiones_insumos` (editar_presupuestos o aprobar_insumos;
+  no pisa la que haya ni guarda las de 1 o menos) y la toman solas las demás líneas, ítems y proyectos, también en el import
+  (`compararUnidad` = 'conversion'). Cada línea de APU sigue guardando la suya: cambiar la del insumo no toca las hechas.
+- Se ve y se corrige en la Maestra (ventana del insumo › Editar; historial del insumo). Cambiarla en una línea del editor de APU
+  solo cambia esa línea. `avisoConversionRara` avisa (no bloquea) si 1 unidad trae menos de 1.
+- La migración la puso en los insumos con una sola conversión en los presupuestos vigentes, menos 5855 y 5862.
+
 ## Insumos rechazados en Revisar pendientes (2026-12-04, sin migración)
 
 Caso: "Tabla burra ordinaria 0.25 m" rechazada "porque ya existe" en 32 ítems. Al elegir el insumo con el buscador, la
@@ -5497,6 +5509,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101009900` quien hizo un cuadro de pagos administrativos cambia sus soportes después de aprobado.
 `20270101010000` Financiera cambia el grupo empresarial de un pago antes de enviarlo a liquidar.
 `20270101010100` contratos que se pasan del presupuesto (cantidad o valor, todos los tipos) con autorización de Gerencia.
+`20270101010200` la conversión del insumo queda en la Maestra para todos los proyectos.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

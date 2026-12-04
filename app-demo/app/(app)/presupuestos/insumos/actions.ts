@@ -21,7 +21,7 @@ import {
 
 const ACCION = "aprobar_insumos"
 const COLUMNAS =
-  "id, codigo, descripcion, tipo, u_m, agrupacion, vr_unitario, iva_porcentaje, vr_neto, excluye_iva, iva_descontable, usuario_modificacion, fecha_modificacion"
+  "id, codigo, descripcion, tipo, u_m, agrupacion, vr_unitario, iva_porcentaje, vr_neto, excluye_iva, iva_descontable, unidad_uso, contenido, usuario_modificacion, fecha_modificacion"
 
 export type InsumoMaestra = CamposInsumo & {
   id: string

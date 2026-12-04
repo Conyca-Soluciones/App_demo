@@ -2356,6 +2356,34 @@ function unidadDeLinea(
   return { unidad: presentacion.u_m, factor: 1 }
 }
 
+// La primera conversión que se escribe para un insumo queda en la Maestra, para
+// las demás líneas, ítems y proyectos (20270101010200). La base no la cambia si
+// ya tiene una y no guarda las de 1 o menos. Si falla, la línea ya quedó bien:
+// no se frena el guardado.
+async function guardarConversionesInsumos(
+  lista: { insumoId: string; unidad: string | null | undefined; conversion: number | null | undefined }[]
+): Promise<void> {
+  const filas = lista
+    .filter((c) => c.conversion != null && c.conversion > 1 && normalizarUnidad(c.unidad))
+    .map((c) => ({ insumo_id: c.insumoId, unidad: normalizarUnidad(c.unidad), contenido: c.conversion }))
+  const porInsumo = new Map(filas.map((f) => [f.insumo_id, f]))
+  if (porInsumo.size === 0) return
+  const supabase = await createClient()
+  const { error } = await supabase.rpc("guardar_conversiones_insumos", { p_conversiones: [...porInsumo.values()] })
+  if (error) console.error("No se pudo guardar la conversión en el insumo:", error.message)
+}
+
+// Búsqueda de insumos de la revisión: los resultados traen la conversión del
+// insumo, para comparar su unidad con la de la línea.
+export async function buscarInsumosRevision(termino: string, umbral: number): Promise<InsumoSimilar[]> {
+  const encontrados = await buscarInsumosSimilares(termino, umbral)
+  const presentaciones = await presentacionesInsumos(encontrados.map((i) => i.id))
+  return encontrados.map((i) => {
+    const p = presentaciones.get(i.id)
+    return p ? { ...i, u_m: p.u_m, unidad_uso: p.unidad_uso, contenido: p.contenido } : i
+  })
+}
+
 // La conversión que un insumo ya tiene en otras líneas de APU con esa unidad
 // (la que más se repite); null si no hay. La revisión la propone.
 export async function conversionUsadaInsumo(insumoId: string, unidadLinea: string | null): Promise<number | null> {
@@ -2416,6 +2444,7 @@ export async function actualizarConversionLineaApu(input: {
   if (errorUpdate) throw new Error(errorUpdate.message)
   const { error: errorRecalculo } = await supabase.rpc("recalcular_valor_apus", { p_apu_ids: [linea.apu_id] })
   if (errorRecalculo) throw new Error(errorRecalculo.message)
+  await guardarConversionesInsumos([{ insumoId: linea.insumo_id, unidad, conversion: input.conversion }])
 }
 
 export async function agregarInsumoApu(input: {
@@ -2429,8 +2458,8 @@ export async function agregarInsumoApu(input: {
   // La línea no cuadra en unidad, pero el usuario confirma que la cantidad
   // ya está en la unidad del insumo.
   confirmarUnidad?: boolean
-  // Conversión manual (1 u_m = conversion unidades de la línea). Queda
-  // solo en la línea: el maestro no guarda presentación.
+  // Conversión manual (1 u_m = conversion unidades de la línea). La primera
+  // del insumo queda también en la Maestra (guardarConversionesInsumos).
   conversion?: number | null
 }): Promise<{ id: string }> {
   const supabase = await createClient()
@@ -2484,6 +2513,7 @@ export async function agregarInsumoApu(input: {
   if (error) {
     throw new Error(error.message)
   }
+  await guardarConversionesInsumos([{ insumoId: input.insumoId, unidad: input.unidadLinea, conversion: input.conversion }])
 
   return { id: data.id }
 }
@@ -5061,6 +5091,14 @@ export async function resolverLineasRevisionEnLote(
     }
     itemsAfectados.add(p.presupuestoItemId)
   })
+
+  // Conversiones escritas en este guardado (solo de líneas que sí quedaron).
+  const guardadas = new Set(insertadas.map((p) => p.revisionId))
+  await guardarConversionesInsumos(
+    resolucionesMaestro
+      .filter((r) => r.insumoId && r.conversion != null && guardadas.has(r.revisionId))
+      .map((r) => ({ insumoId: r.insumoId!, unidad: filaPorId.get(r.revisionId)?.unidad, conversion: r.conversion }))
+  )
 
   // Las líneas de mano de obra que se enlazan a una fila que ya existe (o que
   // se acaba de insertar para el mismo ítem y actividad).

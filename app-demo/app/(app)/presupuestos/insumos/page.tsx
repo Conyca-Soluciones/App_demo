@@ -16,6 +16,7 @@ import { EditarInsumoDialog } from "@/components/editar-insumo-dialog"
 import { vrNetoInsumo } from "@/lib/editar-insumo"
 import { formatearFechaSinHora } from "@/lib/fechas"
 import { puedeEditarInsumos, type InsumoMaestra } from "./actions"
+import { nombreUnidad } from "@/lib/unidades"
 
 // vr_unitario es el precio de respaldo (SIN IVA) que precios_efectivos_insumos
 // usa cuando el insumo no tiene historial de compras. Se edita en la ventana
@@ -26,9 +27,8 @@ interface Insumo extends InsumoMaestra {
   precioEfectivo: number | null
 }
 
-// Sin presentación (decisión del usuario, 2026-11-11): lo que trae un
-// rollo o un bulto va en el nombre ("ALAMBRE GALVANIZADO X 50 M"); la
-// conversión de cada APU queda en su línea y la de cada compra en la OC.
+// La conversión del insumo (1 rollo = 50 m, 20270101010200) se ve y se edita en
+// su ventana; no es columna. Cada línea de APU guarda la suya.
 type ColumnaOrdenable = "codigo" | "descripcion" | "tipo" | "u_m" | "agrupacion" | "precioEfectivo"
 
 type Direccion = "asc" | "desc"
@@ -95,7 +95,7 @@ export default function MaestroInsumos() {
           supabase
             .from("maestro_insumos")
             .select(
-              "id, codigo, descripcion, tipo, u_m, agrupacion, vr_unitario, iva_porcentaje, vr_neto, excluye_iva, iva_descontable, usuario_modificacion, fecha_modificacion"
+              "id, codigo, descripcion, tipo, u_m, agrupacion, vr_unitario, iva_porcentaje, vr_neto, excluye_iva, iva_descontable, unidad_uso, contenido, usuario_modificacion, fecha_modificacion"
             )
             .order("codigo")
             .range(desde, hasta)
@@ -299,6 +299,13 @@ export default function MaestroInsumos() {
       { etiqueta: "Valor con IVA", valor: formatearMoneda(i.vr_neto ?? vrNetoInsumo(i.vr_unitario, i.iva_porcentaje, i.excluye_iva)) },
       { etiqueta: "Excluye IVA", valor: i.excluye_iva ? "Sí" : "No" },
       { etiqueta: "IVA descontable", valor: i.iva_descontable ? "Sí" : "No" },
+      {
+        etiqueta: "Conversión",
+        valor:
+          i.unidad_uso && i.contenido != null
+            ? `1 ${nombreUnidad(i.u_m) || "unidad"} = ${Number(i.contenido).toLocaleString("es-CO", { maximumFractionDigits: 4 })} ${nombreUnidad(i.unidad_uso)}`
+            : "",
+      },
       {
         etiqueta: "Última modificación",
         valor: [i.usuario_modificacion, i.fecha_modificacion ? formatearFechaSinHora(i.fecha_modificacion) : null].filter(Boolean).join(" · "),
