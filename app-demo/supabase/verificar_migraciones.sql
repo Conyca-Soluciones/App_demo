@@ -853,5 +853,9 @@ select * from (
   union all
   select '20270101010200_conversion_en_insumo',
          exists (select 1 from pg_proc where proname = 'guardar_conversiones_insumos')
+  union all
+  select '20270101010300_borrar_insumo_y_nombres',
+         exists (select 1 from pg_proc where proname = 'eliminar_insumo')
+         and exists (select 1 from pg_proc where proname = 'insumos_por_nombre')
 ) t
 order by 1;

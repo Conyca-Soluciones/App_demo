@@ -471,6 +471,10 @@ export default function MaestroInsumos() {
         agrupaciones={agrupaciones}
         onCerrar={() => setEditando(null)}
         onGuardado={alGuardar}
+        onBorrado={(id) => {
+          setInsumos((prev) => prev.filter((i) => i.id !== id))
+          setEditando(null)
+        }}
       />
 
       <HistorialDialog

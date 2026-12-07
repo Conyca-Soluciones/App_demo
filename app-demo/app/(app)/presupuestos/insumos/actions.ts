@@ -119,3 +119,21 @@ export async function editarInsumoMaestra(
     return { ok: false, error: e instanceof Error ? e.message : "No se pudo guardar el insumo." }
   }
 }
+
+/**
+ * Borra un insumo de la Maestra (eliminar_insumo, 20270101010300). La base no
+ * lo deja si se usa en APU, requisiciones, salidas, compras, requisiciones en
+ * espera, solicitudes o la revisión de presupuestos, y dice dónde. Queda en el
+ * historial del insumo (evento "eliminado", con todos sus datos).
+ */
+export async function eliminarInsumoMaestra(id: string): Promise<ResultadoAccion<null>> {
+  try {
+    await requerirAccion(ACCION)
+    const supabase = await createClient()
+    const { error } = await supabase.rpc("eliminar_insumo", { p_id: id })
+    if (error) return { ok: false, error: error.message }
+    return { ok: true, valor: null }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo borrar el insumo." }
+  }
+}

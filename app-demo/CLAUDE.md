@@ -1118,6 +1118,24 @@ el botón **Historial**; quien tiene la acción `aprobar_insumos` (o el Administ
   nombre" da la referencia en Admin › Auditoría. Lo ve quien tiene la Maestra, Aprobación de insumos o
   `aprobar_insumos` (`historial_entidad`, parche por texto).
 
+## Borrar insumos e insumos pedidos que ya existen (2026-12-07)
+
+`20270101010300_borrar_insumo_y_nombres.sql` (reversa en `supabase/reversa/`; va ANTES del código: la lista de Aprobación
+de insumos llama `insumos_por_nombre`). Caso: Ricardo pidió como nuevos 13 insumos que ya estaban en el maestro con el
+mismo nombre (Pulidora angular industrial de 7"...) y quedaron trabados: no se dejan aprobar con un nombre que ya existe.
+- `insumos_por_nombre(nombres)` (INVOKER): el insumo del maestro con el mismo nombre según `_clave_linea_apu` (sin
+  mayúsculas, tildes ni puntuación). En TS `insumosExistentesPorNombre`.
+- **Aprobación de insumos**: la solicitud que ya existe sale con el aviso y "Usar el del maestro"
+  (`aprobarSolicitudConInsumoExistente`): hace lo de aprobar sin crear el insumo (líneas en otra unidad a "Falta
+  conversión", las demás al APU con el precio del presupuesto congelado; la requisición en espera sigue sola). Esas
+  solicitudes no van en el Excel de precios.
+- **Insumos nuevos de requisiciones** (extraordinaria y administrativa): "Agregar" revisa el maestro y no deja pedir lo
+  que ya existe.
+- **Borrar insumo** (Maestra › Editar, `eliminar_insumo`, acción `aprobar_insumos` o Administrador): no borra si se usa
+  en APU, requisiciones, salidas, histórico de compras, requisiciones en espera, solicitudes o la revisión de
+  presupuestos (dice dónde); lo quita de los candidatos guardados y deja el evento `eliminado` (con la fila completa) en
+  el historial del insumo.
+
 ## Requisiciones en la unidad de compra (2026-11-23)
 
 `20270101005400_unidades_requisiciones_y_oc.sql` (reversa en `supabase/reversa/`), decisiones del usuario:
@@ -5517,6 +5535,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101010000` Financiera cambia el grupo empresarial de un pago antes de enviarlo a liquidar.
 `20270101010100` contratos que se pasan del presupuesto (cantidad o valor, todos los tipos) con autorización de Gerencia.
 `20270101010200` la conversión del insumo queda en la Maestra para todos los proyectos.
+`20270101010300` borrar insumos de la Maestra e insumos pedidos que ya existen (`insumos_por_nombre`).
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

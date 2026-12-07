@@ -35,6 +35,7 @@ import {
   type ReqAdministrativaFila,
 } from "@/lib/requisiciones-administrativas"
 import { buscarInsumosMaestro, type InsumoMaestro } from "@/app/(app)/almacen/actions"
+import { insumosExistentesPorNombre } from "@/app/(app)/presupuestos/actions"
 import {
   cancelarRequisicionAdministrativa,
   cancelarRequisicionEspera,
@@ -492,11 +493,28 @@ function NuevoInsumoDialog({
   const [unidad, setUnidad] = useState("")
   const [cantidad, setCantidad] = useState("")
   const [error, setError] = useState<string | null>(null)
+  const [revisando, setRevisando] = useState(false)
 
-  function agregar() {
+  async function agregar() {
     if (!descripcion.trim()) return setError("Escribe el nombre del insumo.")
     if (!unidad) return setError("Elige la unidad del insumo.")
     if (!cantidad.trim()) return setError("Escribe la cantidad.")
+    // Lo que ya está en el maestro no se pide como nuevo: quedaría trabado en
+    // Aprobación de insumos (2026-12-07).
+    setRevisando(true)
+    setError(null)
+    try {
+      const m = (await insumosExistentesPorNombre([descripcion]))[descripcion.trim()]
+      if (m) {
+        return setError(
+          `Ya está en el maestro: ${m.codigo} · ${m.descripcion}. Cierra esta ventana y búscalo en el buscador de insumos del maestro.`
+        )
+      }
+    } catch (e) {
+      return setError(e instanceof Error ? e.message : "No se pudo revisar el maestro de insumos.")
+    } finally {
+      setRevisando(false)
+    }
     onAgregar({ clave: crypto.randomUUID(), descripcion: descripcion.trim(), unidad, cantidad: cantidad.trim() })
   }
 
@@ -543,7 +561,9 @@ function NuevoInsumoDialog({
           <Button variant="outline" onClick={onCerrar}>
             Cancelar
           </Button>
-          <Button onClick={agregar}>Agregar a la requisición</Button>
+          <Button onClick={agregar} disabled={revisando}>
+            {revisando ? "Revisando el maestro…" : "Agregar a la requisición"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
