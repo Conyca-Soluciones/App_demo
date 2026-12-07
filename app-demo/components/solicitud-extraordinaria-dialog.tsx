@@ -39,6 +39,7 @@ import {
   type InsumoMaestro,
   type ItemParaExtraordinaria,
 } from "@/app/(app)/almacen/actions"
+import { insumosExistentesPorNombre } from "@/app/(app)/presupuestos/actions"
 import { MAX_INSUMOS_POR_PEDIDO, type InsumoAgrupado } from "@/app/(app)/almacen/types"
 import { UNIDADES_MAESTRO } from "@/lib/unidades"
 
@@ -700,12 +701,13 @@ function AgregarInsumosNuevosDialog({
   const filaVacia = () => ({ clave: crypto.randomUUID(), descripcion: "", unidad: "", cantidad: "" })
   const [filas, setFilas] = useState(() => [filaVacia()])
   const [error, setError] = useState<string | null>(null)
+  const [revisando, setRevisando] = useState(false)
 
   function cambiar(clave: string, cambio: Partial<{ descripcion: string; unidad: string; cantidad: string }>) {
     setFilas((fs) => fs.map((f) => (f.clave === clave ? { ...f, ...cambio } : f)))
   }
 
-  function agregar() {
+  async function agregar() {
     // Las filas en blanco se ignoran; las que tienen algo deben estar completas.
     const llenas = filas.filter((f) => f.descripcion.trim() || f.unidad || f.cantidad.trim())
     if (llenas.length === 0) return setError("Escribe al menos un insumo.")
@@ -718,6 +720,28 @@ function AgregarInsumosNuevosDialog({
     }
     const nombres = [...yaAgregados, ...llenas.map((f) => f.descripcion)].map(claveNombre)
     if (new Set(nombres).size !== nombres.length) return setError("Hay un insumo repetido en este ítem.")
+    // Lo que ya está en el maestro no se pide como nuevo: quedaría trabado en
+    // Aprobación de insumos (2026-12-07).
+    setRevisando(true)
+    setError(null)
+    try {
+      const yaExisten = await insumosExistentesPorNombre(llenas.map((f) => f.descripcion))
+      const repetidos = llenas.filter((f) => yaExisten[f.descripcion.trim()])
+      if (repetidos.length > 0) {
+        return setError(
+          repetidos
+            .map((f) => {
+              const m = yaExisten[f.descripcion.trim()]
+              return `"${f.descripcion.trim()}" ya está en el maestro (${m.codigo} · ${m.descripcion})`
+            })
+            .join(". ") + ". Quítalo de aquí y búscalo en «Insumo (maestro de insumos)»."
+        )
+      }
+    } catch (e) {
+      return setError(e instanceof Error ? e.message : "No se pudo revisar el maestro de insumos.")
+    } finally {
+      setRevisando(false)
+    }
     onAgregar(llenas.map((f) => ({ descripcion: f.descripcion.trim(), unidad: f.unidad, cantidad: f.cantidad.trim() })))
   }
 
@@ -791,7 +815,9 @@ function AgregarInsumosNuevosDialog({
           <Button variant="outline" onClick={onCerrar}>
             Cancelar
           </Button>
-          <Button onClick={agregar}>Agregar a la requisición</Button>
+          <Button onClick={agregar} disabled={revisando}>
+            {revisando ? "Revisando el maestro…" : "Agregar a la requisición"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

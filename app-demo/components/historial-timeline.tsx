@@ -252,6 +252,7 @@ const EVENTOS_PRESUPUESTO: Record<string, DefEvento> = {
 const EVENTOS_INSUMO: Record<string, DefEvento> = {
   creado: { etiqueta: "Insumo creado en el maestro", tono: "neutro" },
   editado: { etiqueta: "Insumo editado", tono: "aviso" },
+  eliminado: { etiqueta: "Insumo borrado del maestro", tono: "malo" },
 }
 
 const EVENTOS_ROL: Record<string, DefEvento> = {

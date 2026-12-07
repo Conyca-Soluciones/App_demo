@@ -7,6 +7,7 @@ import {
   listarSolicitudesInsumos,
   listarAgrupacionesInsumos,
   aprobarSolicitudInsumo,
+  aprobarSolicitudConInsumoExistente,
   rechazarSolicitudInsumo,
   type OrigenSolicitudInsumo,
   type SolicitudInsumo,
@@ -150,6 +151,20 @@ function AdminInsumosContent() {
     }
   }
 
+  // Ya está en el maestro con el mismo nombre: se resuelve con ese insumo.
+  async function handleUsarExistente(solicitud: SolicitudInsumo) {
+    if (!solicitud.existente) return
+    marcarProcesando(solicitud.id, true)
+    setError(null)
+    const r = await aprobarSolicitudConInsumoExistente(solicitud.id, solicitud.existente.id).catch((e) => ({
+      ok: false as const,
+      error: e instanceof Error ? e.message : "No se pudo resolver la solicitud.",
+    }))
+    if (r.ok) setSolicitudes((prev) => prev.filter((s) => s.id !== solicitud.id))
+    else setError(r.error)
+    marcarProcesando(solicitud.id, false)
+  }
+
   // `motivo` ahora es OBLIGATORIO -- si se rechaza un insumo que vino de
   // un import, ese motivo es lo único que le explica al ingeniero, en la
   // tabla del presupuesto, por qué su ítem quedó en rojo. Sin motivo, el
@@ -253,6 +268,7 @@ function AdminInsumosContent() {
           idsEnProceso={idsEnProceso}
           agrupaciones={agrupaciones}
           onAprobar={handleAprobar}
+          onUsarExistente={handleUsarExistente}
           onRechazar={handleRechazar}
         />
         )}
@@ -291,12 +307,14 @@ function TablaPendientes({
   idsEnProceso,
   agrupaciones,
   onAprobar,
+  onUsarExistente,
   onRechazar,
 }: {
   solicitudes: SolicitudInsumo[]
   idsEnProceso: Set<string>
   agrupaciones: string[]
   onAprobar: (s: SolicitudInsumo, datos: DatosAprobacion) => void
+  onUsarExistente: (s: SolicitudInsumo) => void
   onRechazar: (s: SolicitudInsumo, motivo: string) => void
 }) {
   return (
@@ -329,6 +347,7 @@ function TablaPendientes({
               procesando={idsEnProceso.has(s.id)}
               agrupaciones={agrupaciones}
               onAprobar={onAprobar}
+              onUsarExistente={onUsarExistente}
               onRechazar={onRechazar}
             />
           ))}
@@ -343,14 +362,17 @@ function FilaPendiente({
   procesando,
   agrupaciones,
   onAprobar,
+  onUsarExistente,
   onRechazar,
 }: {
   solicitud: SolicitudInsumo
   procesando: boolean
   agrupaciones: string[]
   onAprobar: (s: SolicitudInsumo, datos: DatosAprobacion) => void
+  onUsarExistente: (s: SolicitudInsumo) => void
   onRechazar: (s: SolicitudInsumo, motivo: string) => void
 }) {
+  const existente = solicitud.existente
   const [precio, setPrecio] = useState("")
   const [viendo, setViendo] = useState(false)
   // Lo que trae la solicitud (del Excel: "INSUMO", "m³") se usa solo si
@@ -443,6 +465,12 @@ function FilaPendiente({
         </div>
         {nombre !== solicitud.descripcion.trim().replace(/\s+/g, " ").toUpperCase() && (
           <p className="mt-1 text-[11px] text-muted-foreground">Pedido como: {solicitud.descripcion}</p>
+        )}
+        {existente && (
+          <p className="mt-1.5 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] text-amber-900">
+            Ya está en el maestro: <span className="font-mono">{existente.codigo}</span> · {existente.descripcion}
+            {existente.uM ? ` (${nombreUnidad(existente.uM)})` : ""}. Usa ese insumo en vez de crear otro.
+          </p>
         )}
       </td>
       <td className={`${celda} text-muted-foreground`}>
@@ -538,15 +566,27 @@ function FilaPendiente({
       <td className={`${celda} text-center`}>
         <div className="flex flex-col items-stretch gap-1.5">
           {!mostrandoRechazo ? (
-            <div className="flex justify-center gap-1.5">
-              <Button
-                size="sm"
-                className="h-7 px-2 text-[11px]"
-                onClick={intentarAprobar}
-                disabled={procesando}
-              >
-                {procesando ? "…" : "Aprobar"}
-              </Button>
+            <div className="flex flex-wrap justify-center gap-1.5">
+              {existente ? (
+                <Button
+                  size="sm"
+                  className="h-7 px-2 text-[11px]"
+                  onClick={() => onUsarExistente(solicitud)}
+                  disabled={procesando}
+                  title={`Resuelve la solicitud con el insumo ${existente.codigo} del maestro`}
+                >
+                  {procesando ? "…" : "Usar el del maestro"}
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  className="h-7 px-2 text-[11px]"
+                  onClick={intentarAprobar}
+                  disabled={procesando}
+                >
+                  {procesando ? "…" : "Aprobar"}
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="outline"

@@ -29,6 +29,7 @@ import {
   type PresentacionInsumo,
 } from "@/lib/unidades"
 import { CATEGORIAS_APU } from "@/app/(app)/presupuestos/categorias-apu"
+import type { ResultadoAccion } from "@/lib/caja-menor"
 import { conversionPendiente } from "@/lib/requisicion-unidades"
 import type {
   BloqueApuInput,
@@ -1219,6 +1220,30 @@ export type SolicitudInsumo = {
   resueltoPor: string | null
   resueltoPorNombre: string | null
   motivoRechazo: string | null
+  // Insumo del maestro con el mismo nombre (sin mayúsculas, tildes ni
+  // puntuación): la solicitud no se puede aprobar como nueva, se resuelve con
+  // aprobarSolicitudConInsumoExistente.
+  existente: InsumoExistente | null
+}
+
+export type InsumoExistente = { id: string; codigo: number; descripcion: string; uM: string | null }
+
+/** Insumos del maestro con el mismo nombre que cada texto (insumos_por_nombre, 20270101010300). */
+export async function insumosExistentesPorNombre(nombres: string[]): Promise<Record<string, InsumoExistente>> {
+  const supabase = await createClient()
+  const unicos = [...new Set(nombres.map((n) => n.trim()).filter(Boolean))]
+  const resultado: Record<string, InsumoExistente> = {}
+  for (const lote of trocear(unicos, 300)) {
+    const { data, error } = await supabase.rpc("insumos_por_nombre", { p_nombres: lote })
+    if (error) throw new Error(error.message)
+    for (const f of (data ?? []) as { nombre: string; id: string; codigo: number; descripcion: string; u_m: string | null }[]) {
+      // Si hay dos iguales en el maestro, el de código más bajo (vienen ordenados).
+      if (!resultado[f.nombre]) {
+        resultado[f.nombre] = { id: f.id, codigo: Number(f.codigo), descripcion: f.descripcion, uM: f.u_m }
+      }
+    }
+  }
+  return resultado
 }
 
 // Solo pendientes: las resueltas se borran (ver borrarSolicitudResuelta).
@@ -1274,6 +1299,8 @@ export async function listarSolicitudesInsumos(): Promise<SolicitudInsumo[]> {
     }
   }
 
+  const existentes = await insumosExistentesPorNombre(filas.map((f: any) => String(f.descripcion ?? "")))
+
   return filas.map((r: any) => ({
     id: r.id,
     descripcion: r.descripcion,
@@ -1298,6 +1325,7 @@ export async function listarSolicitudesInsumos(): Promise<SolicitudInsumo[]> {
     resueltoPor: r.resuelto_por,
     resueltoPorNombre: r.resuelto_por ? nombrePorId.get(r.resuelto_por) ?? null : null,
     motivoRechazo: r.motivo_rechazo ?? null,
+    existente: existentes[String(r.descripcion ?? "").trim()] ?? null,
   }))
 }
 
@@ -1553,6 +1581,152 @@ export async function aprobarSolicitudInsumo(
   return insumoNuevo
 }
 
+/**
+ * Resuelve una solicitud con un insumo que YA está en el maestro (lo pidieron
+ * como nuevo, o se pidió dos veces). Hace lo mismo que aprobar, sin crear el
+ * insumo: las líneas del presupuesto entran al APU con ese insumo (las que
+ * vienen en otra unidad vuelven al ingeniero para la conversión) y la
+ * requisición en espera sigue sola (_requisicion_espera_sigue_solicitud).
+ */
+export async function aprobarSolicitudConInsumoExistente(
+  solicitudId: string,
+  insumoId: string
+): Promise<ResultadoAccion<null>> {
+  try {
+    await requerirScope("admin_insumos")
+    const supabase = await createClient()
+    const userId = await obtenerUsuarioId()
+
+    const { data: solicitud, error: errorLectura } = await supabase
+      .from("solicitudes_insumos")
+      .select("id, u_m, presupuesto_item_id, estado, cantidad")
+      .eq("id", solicitudId)
+      .maybeSingle()
+    if (errorLectura) return { ok: false, error: errorLectura.message }
+    if (!solicitud) return { ok: false, error: "No se encontró la solicitud." }
+    if (solicitud.estado !== "pendiente") return { ok: false, error: "Esta solicitud ya fue resuelta. Actualiza la página." }
+
+    const { data: insumo, error: errorInsumo } = await supabase
+      .from("maestro_insumos")
+      .select("id, codigo, u_m, tipo")
+      .eq("id", insumoId)
+      .maybeSingle()
+    if (errorInsumo) return { ok: false, error: errorInsumo.message }
+    if (!insumo) return { ok: false, error: "El insumo ya no está en el maestro." }
+    const uMInsumo: string = insumo.u_m ?? ""
+
+    // Líneas del presupuesto en otra unidad reconocida: vuelven al ingeniero
+    // para la conversión, como al aprobar uno nuevo en otra unidad.
+    const { data: lineas, error: errorLineas } = await supabase
+      .from("apu_import_revision")
+      .select("id, unidad")
+      .eq("solicitud_id", solicitudId)
+      .is("item_apu_id", null)
+    if (errorLineas) return { ok: false, error: errorLineas.message }
+    const idsPorConvertir = (lineas ?? [])
+      .filter((l: { unidad: string | null }) => lineaNecesitaConversion(l.unidad, uMInsumo))
+      .map((l: { id: string }) => l.id)
+    if (idsPorConvertir.length > 0) {
+      const { error } = await supabase.rpc("devolver_lineas_para_conversion", {
+        p_solicitud: solicitudId,
+        p_insumo: insumo.id,
+        p_revision_ids: idsPorConvertir,
+      })
+      if (error) return { ok: false, error: error.message }
+    }
+
+    const { data: aprobada, error: errorUpdate } = await supabase
+      .from("solicitudes_insumos")
+      .update({
+        estado: "aprobado",
+        codigo_maestro_asignado: insumo.codigo,
+        resuelto_at: new Date().toISOString(),
+        resuelto_por: userId ?? null,
+      })
+      .eq("id", solicitudId)
+      .eq("estado", "pendiente")
+      .select("id")
+    if (errorUpdate) return { ok: false, error: errorUpdate.message }
+    if (!aprobada || aprobada.length === 0) {
+      return { ok: false, error: "Esta solicitud ya fue resuelta por otra persona. Actualiza la página." }
+    }
+
+    // El disparador metió las demás líneas al APU. Quedan en la unidad del
+    // insumo y con su precio del presupuesto congelado (como al elegirlo en
+    // Revisar pendientes).
+    const { data: entradas, error: errorEntradas } = await supabase
+      .from("apu_import_revision")
+      .select("item_apu_id, apu_id")
+      .eq("solicitud_id", solicitudId)
+      .not("item_apu_id", "is", null)
+    if (errorEntradas) return { ok: false, error: errorEntradas.message }
+
+    const { data: precios, error: errorPrecio } = await supabase.rpc("precios_presupuesto_insumos", {
+      p_insumo_ids: [insumo.id],
+    })
+    if (errorPrecio) return { ok: false, error: errorPrecio.message }
+    const info = precios?.[0] as { precio_efectivo: number | null } | undefined
+    const precio =
+      info?.precio_efectivo != null && !PRECIOS_PLACEHOLDER.includes(Number(info.precio_efectivo))
+        ? Math.round(Number(info.precio_efectivo) * 100) / 100
+        : null
+
+    const ids = (entradas ?? []).map((r: { item_apu_id: string }) => r.item_apu_id)
+    for (const lote of trocear(ids, 200)) {
+      const { error } = await supabase
+        .from("item_apu")
+        .update({
+          ...(uMInsumo ? { unidad: normalizarUnidad(uMInsumo) } : {}),
+          ...(precio != null ? { precio_unitario_congelado: precio } : {}),
+        })
+        .in("id", lote)
+      if (error) return { ok: false, error: error.message }
+    }
+    const apus = [...new Set((entradas ?? []).map((r: { apu_id: string | null }) => r.apu_id).filter(Boolean))] as string[]
+    for (const apuId of apus) {
+      const { error } = await supabase.rpc("recalcular_valor_apu", { p_apu_id: apuId })
+      if (error) return { ok: false, error: error.message }
+    }
+
+    // Solicitud hecha a mano desde el editor de APU (sin líneas del import):
+    // entra con la cantidad que se escribió, si está en la unidad del insumo.
+    const vieneDeImport = (lineas?.length ?? 0) > 0 || ids.length > 0
+    if (
+      !vieneDeImport &&
+      solicitud.presupuesto_item_id &&
+      precio != null &&
+      !lineaNecesitaConversion(solicitud.u_m, uMInsumo)
+    ) {
+      const { data: item, error: errorItem } = await supabase
+        .from("presupuesto_items")
+        .select("apu_id")
+        .eq("id", solicitud.presupuesto_item_id)
+        .maybeSingle()
+      if (errorItem) return { ok: false, error: errorItem.message }
+      if (item?.apu_id) {
+        const { error: errorLinea } = await supabase.from("item_apu").insert({
+          apu_id: item.apu_id,
+          insumo_id: insumo.id,
+          cantidad: Number(solicitud.cantidad) > 0 ? Number(solicitud.cantidad) : 1,
+          rendimiento: 1,
+          tipo: insumo.tipo,
+          unidad: normalizarUnidad(uMInsumo),
+          factor_unidad: 1,
+          precio_unitario_congelado: precio,
+        })
+        if (errorLinea) return { ok: false, error: errorLinea.message }
+        const { error } = await supabase.rpc("recalcular_valor_apu", { p_apu_id: item.apu_id })
+        if (error) return { ok: false, error: error.message }
+      }
+    }
+
+    await borrarSolicitudResuelta(supabase, "insumo", solicitudId)
+    return { ok: true, valor: null }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo resolver la solicitud." }
+  }
+}
+
 export async function rechazarSolicitudInsumo(solicitudId: string, motivo?: string) {
   await requerirScope("admin_insumos")
   const supabase = await createClient()
@@ -1673,7 +1847,12 @@ export async function listarSolicitudesInsumoParaPrecio(): Promise<{
     }
   })
 
-  return { solicitudes, listas: { tipos: Array.from(TIPOS_MAESTRO), agrupaciones } }
+  // Las que ya están en el maestro con el mismo nombre no van: no se pueden
+  // aprobar como nuevas (se resuelven en la pantalla con "Usar el del maestro").
+  const existentes = await insumosExistentesPorNombre(solicitudes.map((s) => s.descripcion))
+  const nuevas = solicitudes.filter((s) => !existentes[s.descripcion.trim()])
+
+  return { solicitudes: nuevas, listas: { tipos: Array.from(TIPOS_MAESTRO), agrupaciones } }
 }
 
 /**

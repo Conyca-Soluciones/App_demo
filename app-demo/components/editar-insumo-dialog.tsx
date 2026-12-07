@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { AlertTriangle, Loader2 } from "lucide-react"
+import { AlertTriangle, Loader2, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -17,7 +17,7 @@ import {
   vrNetoInsumo,
   type FormularioInsumo,
 } from "@/lib/editar-insumo"
-import { editarInsumoMaestra, type InsumoMaestra } from "@/app/(app)/presupuestos/insumos/actions"
+import { editarInsumoMaestra, eliminarInsumoMaestra, type InsumoMaestra } from "@/app/(app)/presupuestos/insumos/actions"
 
 // Ventana para editar un insumo de la Maestra (lib/editar-insumo.ts). El código
 // no se edita. El precio es el valor unitario SIN IVA del maestro; cambiarlo no
@@ -34,18 +34,28 @@ export function EditarInsumoDialog({
   agrupaciones,
   onCerrar,
   onGuardado,
+  onBorrado,
 }: {
   insumo: InsumoMaestra | null
   agrupaciones: string[]
   onCerrar: () => void
   onGuardado: (i: InsumoMaestra) => void
+  // Sin él no sale el botón Borrar.
+  onBorrado?: (id: string) => void
 }) {
   return (
     <Dialog open={insumo !== null} onOpenChange={(v) => !v && onCerrar()}>
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
         {/* key: al abrir otro insumo el formulario arranca con sus datos. */}
         {insumo && (
-          <Formulario key={insumo.id} insumo={insumo} agrupaciones={agrupaciones} onCerrar={onCerrar} onGuardado={onGuardado} />
+          <Formulario
+            key={insumo.id}
+            insumo={insumo}
+            agrupaciones={agrupaciones}
+            onCerrar={onCerrar}
+            onGuardado={onGuardado}
+            onBorrado={onBorrado}
+          />
         )}
       </DialogContent>
     </Dialog>
@@ -57,12 +67,15 @@ function Formulario({
   agrupaciones,
   onCerrar,
   onGuardado,
+  onBorrado,
 }: {
   insumo: InsumoMaestra
   agrupaciones: string[]
   onCerrar: () => void
   onGuardado: (i: InsumoMaestra) => void
+  onBorrado?: (id: string) => void
 }) {
+  const [confirmandoBorrar, setConfirmandoBorrar] = useState(false)
   const [f, setF] = useState<FormularioInsumo>(() => formularioDesdeInsumo(insumo))
   const [intento, setIntento] = useState(false)
   const [guardando, setGuardando] = useState(false)
@@ -100,6 +113,19 @@ function Formulario({
       return
     }
     onGuardado(r.valor)
+  }
+
+  async function borrar() {
+    setError(null)
+    setGuardando(true)
+    const r = await eliminarInsumoMaestra(insumo.id)
+    setGuardando(false)
+    setConfirmandoBorrar(false)
+    if (!r.ok) {
+      setError(r.error)
+      return
+    }
+    onBorrado?.(insumo.id)
   }
 
   const mensaje = (campo: keyof FormularioInsumo) =>
@@ -286,14 +312,49 @@ function Formulario({
       {error && <p className="rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
       {intento && sinCambios && <p className="text-sm text-muted-foreground">No cambiaste nada.</p>}
 
-      <DialogFooter>
-        <Button variant="outline" onClick={onCerrar} disabled={guardando}>
-          Cancelar
-        </Button>
-        <Button onClick={guardar} disabled={guardando}>
-          {guardando && <Loader2 className="size-4 animate-spin" />}
-          Guardar
-        </Button>
+      {confirmandoBorrar && (
+        <div className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 px-3 py-2 text-sm">
+          <p>
+            ¿Borrar <span className="font-medium">{insumo.codigo} · {insumo.descripcion}</span> de la Maestra? No se puede
+            deshacer. Si el insumo se usa en un APU, una requisición, una salida o una compra, no se borra y te dice dónde.
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setConfirmandoBorrar(false)} disabled={guardando}>
+              No borrar
+            </Button>
+            <Button variant="destructive" size="sm" onClick={borrar} disabled={guardando}>
+              {guardando && <Loader2 className="size-4 animate-spin" />}
+              Sí, borrar
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <DialogFooter className="sm:justify-between">
+        {onBorrado ? (
+          <Button
+            variant="outline"
+            className="text-destructive hover:bg-destructive/10"
+            onClick={() => {
+              setError(null)
+              setConfirmandoBorrar(true)
+            }}
+            disabled={guardando || confirmandoBorrar}
+          >
+            <Trash2 className="size-4" /> Borrar insumo
+          </Button>
+        ) : (
+          <span />
+        )}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row">
+          <Button variant="outline" onClick={onCerrar} disabled={guardando}>
+            Cancelar
+          </Button>
+          <Button onClick={guardar} disabled={guardando || confirmandoBorrar}>
+            {guardando && !confirmandoBorrar && <Loader2 className="size-4 animate-spin" />}
+            Guardar
+          </Button>
+        </div>
       </DialogFooter>
     </>
   )
