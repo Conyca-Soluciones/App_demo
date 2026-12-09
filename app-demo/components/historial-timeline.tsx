@@ -54,6 +54,8 @@ const EVENTOS_REQUISICION: Record<string, { etiqueta: string; tono: "ok" | "malo
   // Dotación SST (20270101009500).
   sst_revisada: { etiqueta: "Revisada por SST: pasó a Subgerencia", tono: "ok" },
   sst_devuelta: { etiqueta: "Devuelta por SST", tono: "aviso" },
+  // Extraordinaria devuelta por Gerencia para corregir (20270101010500).
+  devuelta: { etiqueta: "Devuelta por Gerencia para corregir", tono: "aviso" },
 }
 
 // Eventos de una SOLICITUD DE CONTRATO (pre-aprobación y minuta).
@@ -631,7 +633,8 @@ export function detalleEvento(e: EventoHistorial, tipo: TipoHistorial): string[]
     if (e.evento === "modificada") {
       const lineas: string[] = []
       // Rechazada, corregida y enviada otra vez (20270101008200).
-      if (d.reenviada) lineas.push("Corregida después del rechazo y enviada otra vez a aprobación")
+      if (d.reenviada && d.extraordinaria) lineas.push("Corregida después de la devolución de Gerencia y enviada otra vez")
+      else if (d.reenviada) lineas.push("Corregida después del rechazo y enviada otra vez a aprobación")
       if (d.corregida_sst) lineas.push("Corregida después de la devolución de SST")
       if (d.antes && d.despues && Boolean(d.antes.dotacion_sst) !== Boolean(d.despues.dotacion_sst))
         lineas.push(d.despues.dotacion_sst ? "Marcada como dotación SST" : "Ya no es dotación SST")

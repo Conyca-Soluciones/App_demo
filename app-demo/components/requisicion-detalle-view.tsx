@@ -26,6 +26,7 @@ import { BadgeCompraRequisicion, BadgeEstadoRequisicion, BadgeExtraordinaria } f
 import { HistorialTimeline } from "@/components/historial-timeline"
 import { AnexosRequisicion } from "@/components/anexos-requisicion"
 import { SolicitudInsumoDialog } from "@/components/dialogue-nuevo-pedido"
+import { SolicitudExtraordinariaDialog } from "@/components/solicitud-extraordinaria-dialog"
 import { createClient } from "@/lib/supabase/client"
 import { formatearFechaHora, formatearFechaSinHora } from "@/lib/fechas"
 import { useProyectoActual } from "@/components/proyecto-provider"
@@ -35,7 +36,9 @@ import {
   obtenerRequisicion,
   cancelarRequisicion,
   cargarRequisicionParaEditar,
+  cargarExtraordinariaParaCorregir,
   type EdicionRequisicion,
+  type ExtraordinariaParaCorregir,
   type RequisicionDetalle,
 } from "@/app/(app)/almacen/actions"
 
@@ -63,6 +66,8 @@ export function RequisicionDetalleView({
   const [motivo, setMotivo] = useState("")
   const [edicion, setEdicion] = useState<EdicionRequisicion | null>(null)
   const [editando, setEditando] = useState(false)
+  // Extraordinaria devuelta por Gerencia: se corrige y se reenvía (20270101010500).
+  const [correccion, setCorreccion] = useState<ExtraordinariaParaCorregir | null>(null)
   const { proyecto } = useProyectoActual()
   const [verPresupuesto, setVerPresupuesto] = useState(false)
 
@@ -145,6 +150,18 @@ export function RequisicionDetalleView({
     }
   }
 
+  async function abrirCorreccion() {
+    setProcesando(true)
+    setError(null)
+    try {
+      setCorreccion(await cargarExtraordinariaParaCorregir(requisicionId))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo abrir la corrección.")
+    } finally {
+      setProcesando(false)
+    }
+  }
+
   if (!req) {
     return (
       <div className="flex h-full items-center justify-center text-muted-foreground">
@@ -183,6 +200,11 @@ export function RequisicionDetalleView({
             <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
               Compra: <BadgeCompraRequisicion estadoCompra={req.estadoCompra} />
             </span>
+          )}
+          {esDueno && req.devuelta && (
+            <Button disabled={procesando} onClick={abrirCorreccion}>
+              Corregir y reenviar
+            </Button>
           )}
           {puedeCancelar && (
             <>
@@ -229,11 +251,17 @@ export function RequisicionDetalleView({
         </div>
       )}
 
-      {req.estado === "rechazada" && (
-        <div className="rounded-md border border-destructive/50 bg-destructive/10 px-4 py-2 text-sm text-destructive">
-          <strong>Motivo del rechazo:</strong> {req.motivoRechazo ?? "(sin motivo)"}
-        </div>
-      )}
+      {req.estado === "rechazada" &&
+        (req.devuelta ? (
+          <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+            <strong>Devuelta por Gerencia para corregir:</strong> {req.motivoRechazo ?? "(sin motivo)"}
+            {esDueno && " Usa «Corregir y reenviar»: no hay que volver a montarla."}
+          </div>
+        ) : (
+          <div className="rounded-md border border-destructive/50 bg-destructive/10 px-4 py-2 text-sm text-destructive">
+            <strong>Motivo del rechazo:</strong> {req.motivoRechazo ?? "(sin motivo)"}
+          </div>
+        ))}
       {req.estado === "cancelada" && req.motivoCancelacion && (
         <div className="rounded-md border border-destructive/50 bg-destructive/10 px-4 py-2 text-sm text-destructive">
           <strong>Motivo de la cancelación:</strong> {req.motivoCancelacion}
@@ -425,6 +453,19 @@ export function RequisicionDetalleView({
           versionId={edicion.versionId}
           edicion={edicion}
           onPedidoCreado={cargar}
+        />
+      )}
+
+      {correccion && (
+        <SolicitudExtraordinariaDialog
+          open
+          onOpenChange={(v) => !v && setCorreccion(null)}
+          versionId={correccion.versionId}
+          edicion={correccion}
+          onCreada={() => {
+            setCorreccion(null)
+            cargar()
+          }}
         />
       )}
     </div>

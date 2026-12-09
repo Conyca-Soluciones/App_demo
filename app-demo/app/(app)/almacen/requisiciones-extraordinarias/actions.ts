@@ -14,6 +14,7 @@ import { createClient } from "@/lib/supabase/server"
 import { requerirAccion, requerirPestana, obtenerPermisosRol } from "@/lib/permisos"
 import { cortarPagina, TAMANO_PAGINA } from "@/lib/paginacion"
 import type { EstadoRequisicion } from "@/lib/requisiciones-lineas"
+import type { ResultadoAccion } from "@/lib/caja-menor"
 
 // Una línea: un insumo en un ítem, con lo que Gerencia necesita para decidir.
 export type LineaExtraordinaria = {
@@ -130,6 +131,22 @@ export async function resolverRequisicionExtraordinaria(
     p_comentario: motivo,
   })
   if (error) throw new Error(error.message)
+}
+
+// Devuelve la requisición para que quien la pidió la corrija y la reenvíe con el
+// mismo número (20270101010500). Rechazar sigue siendo definitivo.
+export async function devolverRequisicionExtraordinaria(id: string, motivo: string): Promise<ResultadoAccion<null>> {
+  try {
+    await requerirAccion("aprobar_requisiciones_extraordinarias")
+    const texto = motivo.trim()
+    if (!texto) return { ok: false, error: "Escribe qué hay que corregir." }
+    const supabase = await createClient()
+    const { error } = await supabase.rpc("devolver_requisicion_extraordinaria", { p_id: id, p_motivo: texto })
+    if (error) return { ok: false, error: error.message }
+    return { ok: true, valor: null }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo devolver la requisición." }
+  }
 }
 
 export async function puedeAprobarExtraordinarias(): Promise<boolean> {

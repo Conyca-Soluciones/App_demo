@@ -3456,6 +3456,18 @@ general, o el enlace en un ítem sin cupo o con una cantidad que lo supera):
   (`FiltrosRequisiciones.tipo`) y columna Tipo en el Excel.
 - Aviso `requisicion_extraordinaria` a quienes tienen la acción y ven el
   proyecto; Mis pendientes `req_extra_por_aprobar` (parche sobre `_pendientes_de`).
+- **Devolver para corregir** (`20270101010500`, reversa en `supabase/reversa/`, decisión de la usuaria
+  2026-12-09): en Aprobación de requisiciones extraordinarias, Gerencia tiene Aprobar, **Devolver** y Rechazar.
+  `devolver_requisicion_extraordinaria(id, motivo)` (acción `aprobar_requisiciones_extraordinarias` + ve el
+  proyecto): sus líneas pendientes quedan rechazadas (liberan el cupo), `requisiciones.devuelta_at/_por` (sin
+  llave foránea) y aviso a quien la pidió (tipo `pedido_rechazado`). En el detalle de la requisición, quien la
+  pidió ve "Devuelta por Gerencia para corregir" y **Corregir y reenviar**: abre la misma ventana de la
+  extraordinaria con lo que tenía (`cargarExtraordinariaParaCorregir`; sin insumos nuevos, solo del maestro) y
+  `corregir_requisicion_extraordinaria` reemplaza sus líneas (las devueltas no están en ninguna OC), la deja por
+  aprobar con el MISMO número, anota `modificada` con `reenviada`, `extraordinaria` y lo agregado, quitado y
+  cambiado (en unidad de compra), y avisa a Gerencia. Rechazar sigue siendo definitivo. En la lista de Gerencia
+  las devueltas salen en "Rechazadas"; el detalle las distingue por el evento `devuelta` del historial
+  (`RequisicionDetalle.devuelta`).
 
 ## Precios: sin compras de proyectos de prueba (2026-11-12)
 
@@ -5575,6 +5587,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101010200` la conversión del insumo queda en la Maestra para todos los proyectos.
 `20270101010300` borrar insumos de la Maestra e insumos pedidos que ya existen (`insumos_por_nombre`).
 `20270101010400` borrador de la solicitud de contrato (`contratos_borradores`).
+`20270101010500` Gerencia devuelve una requisición extraordinaria y quien la pidió la corrige y la reenvía.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).
