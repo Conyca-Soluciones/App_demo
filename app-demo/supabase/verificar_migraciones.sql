@@ -864,5 +864,10 @@ select * from (
   select '20270101010500_devolver_extraordinaria',
          exists (select 1 from pg_proc where proname = 'devolver_requisicion_extraordinaria')
          and exists (select 1 from pg_proc where proname = 'corregir_requisicion_extraordinaria')
+  union all
+  select '20270101010600_revision_requisiciones',
+         exists (select 1 from pg_proc where proname = 'revisar_requisicion')
+         and exists (select 1 from information_schema.columns
+                      where table_name = 'perfiles' and column_name = 'revisor_requisiciones_id')
 ) t
 order by 1;

@@ -54,6 +54,9 @@ export const GRUPOS_PENDIENTES: Record<string, DefGrupo> = {
   caja_menor_revisar_responsable: { titulo: "Mi caja menor por revisar", accion: "Revisar", orden: 40.1 },
   caja_menor_por_revisar: { titulo: "Cajas menores por revisar (soportes)", accion: "Revisar", orden: 40.2 },
   caja_menor_por_aprobar: { titulo: "Cajas menores por aprobar", accion: "Aprobar", orden: 40.3 },
+  // Revisión de requisiciones antes de Compras o Gerencia (20270101010600).
+  requisicion_por_revisar: { titulo: "Requisiciones por revisar", accion: "Revisar", orden: 9.8 },
+  mi_requisicion_devuelta: { titulo: "Mis requisiciones devueltas para corregir", accion: "Corregir", orden: 9.6 },
   req_por_aprobar: { titulo: "Requisiciones por aprobar", accion: "Aprobar", orden: 10 },
   req_extra_por_aprobar: { titulo: "Requisiciones extraordinarias por aprobar", accion: "Aprobar", orden: 10.5 },
   req_administrativa_por_aprobar: { titulo: "Requisiciones administrativas por aprobar", accion: "Aprobar", orden: 10.6 },

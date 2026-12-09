@@ -1,6 +1,7 @@
 // Seguimiento del proyecto (20270101009400): tipos y etiquetas de los pagos
 // administrativos del proyecto y de las requisiciones en espera. Sin servidor.
 import { etapaSst, mapReqAdministrativaEspera, type ReqAdministrativaEspera } from "@/lib/requisiciones-administrativas"
+import { etapaRevision } from "@/lib/revision-requisiciones"
 import { ETIQUETA_TIPO_CUADRO_REQ_ADMIN, type EstadoReqAdmin, type SaldoModoReqAdmin, type TipoCuadroReqAdmin } from "@/lib/requisiciones-admin"
 import type { RequisicionResumen } from "@/lib/requisiciones-lineas"
 
@@ -25,8 +26,10 @@ const AZUL = "border-sky-300 bg-sky-50 text-sky-700"
 const VERDE = "border-emerald-300 bg-emerald-50 text-emerald-800"
 
 /** En qué va la requisición: junta la aprobación y la compra ("Pendiente" a secas servía para las dos). */
-export function etapaRequisicion(r: Pick<RequisicionResumen, "estado" | "estadoCompra" | "sstEstado">): { etiqueta: string; clase: string } {
-  const sst = etapaSst(r)
+export function etapaRequisicion(
+  r: Pick<RequisicionResumen, "estado" | "estadoCompra" | "sstEstado"> & Partial<Pick<RequisicionResumen, "revisionEstado">>
+): { etiqueta: string; clase: string } {
+  const sst = etapaSst(r) ?? etapaRevision(r)
   if (sst) return sst
   if (r.estado === "pendiente") return { etiqueta: "Por aprobar", clase: AMARILLO }
   if (r.estado === "rechazada") return { etiqueta: "Rechazada", clase: ROJO }

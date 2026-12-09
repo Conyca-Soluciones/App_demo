@@ -1,5 +1,6 @@
 import type { EstadoCompra, EstadoRequisicion } from "@/lib/requisiciones-lineas"
 import { etapaSst, type SstEstado } from "@/lib/requisiciones-administrativas"
+import { etapaRevision, type RevisionEstado } from "@/lib/revision-requisiciones"
 
 const ESTADO: Record<EstadoRequisicion, { etiqueta: string; clase: string }> = {
   pendiente: { etiqueta: "Pendiente", clase: "bg-amber-100 text-amber-800" },
@@ -19,8 +20,17 @@ const base = "inline-flex h-6 items-center whitespace-nowrap rounded-full px-3 a
 
 // Estado de APROBACIÓN de la requisición.
 // `sstEstado`: dotación que todavía está en SST (20270101009500).
-export function BadgeEstadoRequisicion({ estado, sstEstado = null }: { estado: EstadoRequisicion; sstEstado?: SstEstado }) {
-  const sst = etapaSst({ estado, sstEstado })
+// `revisionEstado`: en manos de quien revisa sus requisiciones (20270101010600).
+export function BadgeEstadoRequisicion({
+  estado,
+  sstEstado = null,
+  revisionEstado = null,
+}: {
+  estado: EstadoRequisicion
+  sstEstado?: SstEstado
+  revisionEstado?: RevisionEstado
+}) {
+  const sst = etapaSst({ estado, sstEstado }) ?? etapaRevision({ estado, revisionEstado })
   if (sst) return <span className={`${base} border ${sst.clase}`}>{sst.etiqueta}</span>
   const e = ESTADO[estado]
   return <span className={`${base} ${e.clase}`}>{e.etiqueta}</span>
@@ -36,6 +46,13 @@ export function BadgeExtraordinaria() {
 }
 
 // Requisición administrativa de dotación: la revisa SST antes de Subgerencia.
+// Requisición que está con quien la revisa (o devuelta por él), antes de Compras o Gerencia.
+export function BadgeRevision({ estado, revisionEstado }: { estado: string; revisionEstado: RevisionEstado }) {
+  const e = etapaRevision({ estado, revisionEstado })
+  if (!e) return null
+  return <span className={`${base} border ${e.clase}`}>{e.etiqueta}</span>
+}
+
 export function BadgeDotacionSst() {
   return (
     <span className={`${base} bg-teal-100 text-teal-800`} title="Dotación: la revisa SST antes de Subgerencia">

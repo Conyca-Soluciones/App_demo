@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { RequisicionDetalleView } from "@/components/requisicion-detalle-view"
-import { BadgeCompraRequisicion, BadgeExtraordinaria } from "@/components/badge-requisicion"
+import { BadgeCompraRequisicion, BadgeExtraordinaria, BadgeRevision } from "@/components/badge-requisicion"
 import { Badge } from "@/components/ui/badge"
 import { FiltrosRequisicionesPanel } from "@/components/filtros-requisiciones"
 import { PaginacionSimple } from "@/components/paginacion-simple"
@@ -51,6 +51,7 @@ export default function RegistroRequisiciones() {
           <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
             <span className="font-medium tabular-nums">{r.codigo}</span>
             {r.extraordinaria && <BadgeExtraordinaria />}
+            <BadgeRevision estado={r.estado} revisionEstado={r.revisionEstado} />
             {r.urgente && <Badge variant="destructive">Urgente</Badge>}
           </span>
         ),

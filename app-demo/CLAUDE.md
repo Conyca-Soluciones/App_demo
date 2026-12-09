@@ -3400,6 +3400,35 @@ esté en una OC vigente (`cancelar_requisicion`). Modificar sigue solo para
 pendientes, o sea que ya no aplica: se cancela y se pide otra. Las
 extraordinarias no cambiaron (las aprueba Gerencia).
 
+## Revisión de requisiciones antes de Compras o Gerencia (2026-12-09)
+
+`20270101010600_revision_requisiciones.sql` (reversa en `supabase/reversa/`; va ANTES del código: el registro lee
+`revision_estado`). Decisión de la usuaria: la misma capa de la revisión de pagos administrativos (20270101008900), para
+requisiciones normales y extraordinarias (caso: las de Ricardo las revisa el director o supervisor).
+- **Por persona**: `perfiles.revisor_requisiciones_id`, en Admin › Usuarios y accesos (columna "Revisa sus
+  requisiciones", `fijar_revisor_requisiciones`, historial del usuario). Sin revisor, todo igual que antes. Las
+  administrativas no cambian (Subgerencia y SST).
+- Con revisor, la NORMAL nace con sus líneas pendientes (no aprobadas: Compras no la ve) y la EXTRAORDINARIA no le avisa a
+  Gerencia. Las dos quedan `requisiciones.revision_estado = 'por_revisar'` con `revisor_id` (sin llave foránea: la tabla ya
+  tiene una hacia perfiles). Lo hacen los envoltorios `crear_requisicion_con_direccion` /
+  `crear_requisicion_extraordinaria_con_direccion` (`_enviar_requisicion_a_revision`), así también las que salen de una
+  espera de insumos nuevos. El cupo no cambia: las líneas en revisión son pendientes y ya cuentan.
+- **Quien revisa**: Elaboración de requisiciones › pestaña **Por revisar** (solo si revisa a alguien,
+  `info_revision_requisiciones`; `components/requisiciones-por-revisar.tsx`), Mis pendientes `requisicion_por_revisar`
+  (`/almacen?revisar=<id>` abre la ventana) y aviso `requisicion_por_revisar` (también por correo). En la ventana puede
+  **cambiar cantidades** (en la unidad de compra; las normales sin pasar lo disponible del presupuesto) y las
+  **observaciones** (las ve Compras), y la **pasa** (`revisar_requisicion(id, true, comentario, cantidades, observaciones)`:
+  la normal queda aprobada y va a Compras; la extraordinaria pasa a Gerencia con su aviso) o la **devuelve** con el motivo
+  (sus cambios no se guardan). Historial `por_revisar`, `modificada_revision` (de → a), `revisada`, `devuelta_revision`;
+  `listar_requisiciones_por_revisar` es SECURITY DEFINER (el revisor puede no ver el proyecto).
+- **Devuelta**: sigue pendiente; quien la pidió la corrige sin montarla otra vez (la normal con Modificar, la
+  extraordinaria con Corregir y reenviar, `corregir_requisicion_extraordinaria` también la acepta) y vuelve al revisor
+  (Mis pendientes `mi_requisicion_devuelta`, aviso `requisicion_devuelta_revision`). Si Gerencia devuelve una
+  extraordinaria ya revisada, al corregirla vuelve a pasar por el revisor.
+- Mientras está en revisión, Gerencia no la ve (`listar_requisiciones_extraordinarias`, `_pendientes_de`) ni la puede
+  resolver o devolver (`_resolver_requisicion_sin_proyecto`, `devolver_requisicion_extraordinaria`). Etiqueta "En
+  revisión" / "Devuelta para corregir" en el registro, el detalle y Seguimiento (`lib/revision-requisiciones.ts`).
+
 ## Requisiciones extraordinarias (2026-11-05)
 
 `20261226000000_requisiciones_extraordinarias.sql` (decisión del usuario). Lo que
@@ -5588,6 +5617,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101010300` borrar insumos de la Maestra e insumos pedidos que ya existen (`insumos_por_nombre`).
 `20270101010400` borrador de la solicitud de contrato (`contratos_borradores`).
 `20270101010500` Gerencia devuelve una requisición extraordinaria y quien la pidió la corrige y la reenvía.
+`20270101010600` revisión de requisiciones (normales y extraordinarias) antes de Compras o Gerencia.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

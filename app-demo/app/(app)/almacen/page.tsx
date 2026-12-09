@@ -18,12 +18,42 @@ import { SinProyecto } from "@/components/sin-proyecto"
 import { TarjetaEspera } from "@/components/requisiciones-administrativas-pagina"
 import type { ReqAdministrativaEspera } from "@/lib/requisiciones-administrativas"
 
-import { buscarPresupuestoActivo, listarMisExtraordinariasEnEspera } from "./actions"
+import { RequisicionesPorRevisar } from "@/components/requisiciones-por-revisar"
+import {
+  buscarPresupuestoActivo,
+  infoRevisionRequisiciones,
+  listarMisExtraordinariasEnEspera,
+  type InfoRevisionRequisiciones,
+} from "./actions"
 import type { PresupuestoActivo } from "./types"
 
 export default function Almacen() {
   // El proyecto se elige en /inicio (landing); acá solo se lee.
   const { proyecto: proyectoActual } = useProyectoActual()
+  // Revisión antes de Compras o Gerencia (20270101010600): quién revisa lo mío y si
+  // yo reviso a alguien (pestaña Por revisar, como en Pagos administrativos).
+  const [revision, setRevision] = useState<InfoRevisionRequisiciones>({ miRevisor: null, reviso: false, porRevisar: 0 })
+  const [pestana, setPestana] = useState<"nueva" | "revisar">("nueva")
+  // ?revisar=<id> (Mis pendientes y la campanita) abre esa requisición en Por revisar.
+  const [abrirId, setAbrirId] = useState<string | null>(null)
+
+  function cargarRevision(abrirDelEnlace = false) {
+    infoRevisionRequisiciones()
+      .then((i: InfoRevisionRequisiciones) => {
+        setRevision(i)
+        if (!abrirDelEnlace) return
+        const id = new URLSearchParams(window.location.search).get("revisar")
+        if (id && i.reviso) {
+          setAbrirId(id)
+          setPestana("revisar")
+        }
+      })
+      .catch((e: unknown) => console.error("No se pudo leer la revisión de requisiciones", e))
+  }
+
+  useEffect(() => {
+    cargarRevision(true)
+  }, [])
 
   return (
     <>
@@ -32,19 +62,68 @@ export default function Almacen() {
         subtitulo="Haz requisiciones de insumos de almacén para el proyecto en el que estás trabajando."
       />
 
-      {!proyectoActual && <SinProyecto />}
+      {revision.reviso && (
+        <div className="flex gap-1 border-b px-4 sm:px-6">
+          {(
+            [
+              { valor: "nueva", etiqueta: "Nueva requisición" },
+              { valor: "revisar", etiqueta: `Por revisar${revision.porRevisar > 0 ? ` (${revision.porRevisar})` : ""}` },
+            ] as const
+          ).map((p) => (
+            <button
+              key={p.valor}
+              type="button"
+              onClick={() => setPestana(p.valor)}
+              className={`border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+                pestana === p.valor ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {p.etiqueta}
+            </button>
+          ))}
+        </div>
+      )}
 
-      {/* key: al cambiar de proyecto se empieza de cero (aviso, error y presupuesto). */}
-      {proyectoActual && (
-        <Requisiciones key={proyectoActual.id} proyectoId={proyectoActual.id} proyectoNombre={proyectoActual.nombre} />
+      {pestana === "revisar" && revision.reviso ? (
+        <main className="mx-auto w-full max-w-[1400px] flex-1 p-6">
+          <RequisicionesPorRevisar abrirId={abrirId} onCambio={() => cargarRevision()} />
+        </main>
+      ) : (
+        <>
+          {!proyectoActual && <SinProyecto />}
+
+          {/* key: al cambiar de proyecto se empieza de cero (aviso, error y presupuesto). */}
+          {proyectoActual && (
+            <Requisiciones
+              key={proyectoActual.id}
+              proyectoId={proyectoActual.id}
+              proyectoNombre={proyectoActual.nombre}
+              miRevisor={revision.miRevisor}
+            />
+          )}
+        </>
       )}
     </>
   )
 }
 
-function Requisiciones({ proyectoId, proyectoNombre }: { proyectoId: string; proyectoNombre: string }) {
+function Requisiciones({
+  proyectoId,
+  proyectoNombre,
+  miRevisor,
+}: {
+  proyectoId: string
+  proyectoNombre: string
+  miRevisor: string | null
+}) {
   // Aviso tras crear: "Requisición N creada" con enlace a su detalle.
-  const [creada, setCreada] = useState<{ requisicionId: string; numero: number; codigo: string; extraordinaria?: boolean } | null>(null)
+  const [creada, setCreada] = useState<{
+    requisicionId: string
+    numero: number
+    codigo: string
+    extraordinaria?: boolean
+    revisa?: string | null
+  } | null>(null)
   // "Solicitar requisición extraordinaria a Gerencia" (requisición extraordinaria): null = cerrado.
   const [extraordinaria, setExtraordinaria] = useState<{ inicial: InicialExtraordinaria | null } | null>(null)
   // Extraordinaria guardada en espera de insumos nuevos (cuántos) y recarga de la lista.
@@ -84,9 +163,11 @@ function Requisiciones({ proyectoId, proyectoNombre }: { proyectoId: string; pro
           )}
           {creada && (
             <p className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-              {creada.extraordinaria
-                ? `Requisición extraordinaria ${creada.codigo} enviada a Gerencia.`
-                : `Requisición ${creada.codigo} creada y enviada a Compras.`}{" "}
+              {creada.revisa
+                ? `Requisición ${creada.extraordinaria ? "extraordinaria " : ""}${creada.codigo} enviada a revisión de ${creada.revisa}: cuando la pase, va a ${creada.extraordinaria ? "Gerencia" : "Compras"}.`
+                : creada.extraordinaria
+                  ? `Requisición extraordinaria ${creada.codigo} enviada a Gerencia.`
+                  : `Requisición ${creada.codigo} creada y enviada a Compras.`}{" "}
               <Link
                 href={`/almacen/registro-requisiciones/${creada.requisicionId}`}
                 className="font-medium underline underline-offset-2"
@@ -102,6 +183,12 @@ function Requisiciones({ proyectoId, proyectoNombre }: { proyectoId: string; pro
             </p>
           )}
           {error && <p className="text-sm text-destructive">{error}</p>}
+          {miRevisor && (
+            <p className="rounded-md border border-violet-300 bg-violet-50 px-3 py-2 text-sm text-violet-900">
+              Tus requisiciones pasan primero por revisión de <strong>{miRevisor}</strong>: puede cambiar cantidades y
+              observaciones, y la pasa a Compras (o a Gerencia si es extraordinaria) o te la devuelve para corregir.
+            </p>
+          )}
         </div>
 
         <ExtraordinariasEnEspera key={recargaEspera} />
