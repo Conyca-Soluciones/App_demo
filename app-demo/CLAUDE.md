@@ -1638,6 +1638,12 @@ tercer tipo del selector "Tipo de pago" de `/ayf/pagos-administrativos` (Cuadro 
 - **Tercero sin RUT desde la nómina** (`20270101008600`): "Crear tercero" en un ítem de nómina deja el RUT
   opcional si el tercero NO es NIT (`NuevoTerceroDialogo rutOpcional`, `rutObligatorio` en `lib/terceros.ts`;
   `crear_tercero` con `p_datos.rut_opcional`). Un NIT lo sigue exigiendo y fuera de la nómina todo sigue igual.
+- **Tercero sin RUT, solo Financiera** (`20270101010700`, reversa en `supabase/reversa/`, decisión de la usuaria
+  2026-12-09): al crear un tercero desde Pagos administrativos (cuadro o nómina, botón "Crear tercero" del ítem), SOLO
+  los roles Financiera, Líder Financiera y Administrador (por la clave del rol) ven la casilla "Crear sin RUT"
+  (`NuevoTerceroDialogo permitirSinRut`, `puedeCrearTerceroSinRut`). Sirve también para un NIT. `crear_tercero` acepta
+  `p_datos.sin_rut` solo para esas personas y anota en `terceros.observaciones` quién lo creó sin RUT; el RUT se sube
+  después en la ficha. Fuera de Pagos administrativos no sale la casilla.
 - **Registro pagos administrativos** (`20270101008600`, A&F › Administrativo, pestaña
   `ayf.registro_pagos_administrativos`, `/ayf/registro-pagos-administrativos`, `components/registro-pagos-admin.tsx`):
   los cuadros, nóminas y reembolsos de caja menor de TODOS y de todos los proyectos, solo consulta (filtros tipo,
@@ -5618,6 +5624,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101010400` borrador de la solicitud de contrato (`contratos_borradores`).
 `20270101010500` Gerencia devuelve una requisición extraordinaria y quien la pidió la corrige y la reenvía.
 `20270101010600` revisión de requisiciones (normales y extraordinarias) antes de Compras o Gerencia.
+`20270101010700` Financiera crea terceros sin RUT desde Pagos administrativos.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

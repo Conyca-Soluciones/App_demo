@@ -869,5 +869,8 @@ select * from (
          exists (select 1 from pg_proc where proname = 'revisar_requisicion')
          and exists (select 1 from information_schema.columns
                       where table_name = 'perfiles' and column_name = 'revisor_requisiciones_id')
+  union all
+  select '20270101010700_tercero_sin_rut_financiera',
+         position('sin_rut' in pg_get_functiondef('public.crear_tercero(jsonb,jsonb)'::regprocedure)) > 0
 ) t
 order by 1;
