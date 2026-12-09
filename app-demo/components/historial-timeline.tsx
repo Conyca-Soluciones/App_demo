@@ -425,7 +425,8 @@ const pesosTexto = (v: unknown) =>
 // "Campo: antes → después" por cada campo de `cambios` ({campo: {de, a}}).
 function lineasCambios(cambios: Record<string, { de: unknown; a: unknown }> | undefined): string[] {
   if (!cambios) return []
-  return Object.entries(cambios).map(
+  // "__base" es interno (cómo llenaba la solicitud la minuta, lib/minuta-base.ts).
+  return Object.entries(cambios).filter(([campo]) => campo !== "__base").map(
     ([campo, c]) => `${NOMBRE_CAMPO[campo] ?? campo}: ${formatoValor(c?.de)} → ${formatoValor(c?.a)}`
   )
 }

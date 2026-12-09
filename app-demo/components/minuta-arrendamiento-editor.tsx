@@ -6,8 +6,7 @@ import { Download, Loader2, RotateCcw, Save } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   CampoMinuta,
-  ChipOrigen,
-  ClausulasAdicionalesEditor,
+  AvisoCambiosSolicitud,
   LeyendaOrigen,
   ListaEditable,
   PanelVistaPrevia,
@@ -23,12 +22,10 @@ import { leerNumero, pesos, type SolicitudContratoDetalle } from "@/lib/contrato
 import { origenRenglon, valorEnLetras, type OrigenDato } from "@/lib/minuta-mano-obra"
 import {
   CAUSALES_TERMINACION,
-  CLAUSULAS_ARRENDAMIENTO,
   OBLIGACIONES_ARRENDADOR,
   OBLIGACIONES_ARRENDATARIO,
   OPCIONES_IVA,
   OPCIONES_SERVICIOS,
-  PRIMERA_CLAUSULA_ADICIONAL_ARRENDAMIENTO,
   TIPOS_DOCUMENTO_ARRENDADOR,
   nombreArchivoMinutaArrendamiento,
   origenCampoArrendamiento,
@@ -40,6 +37,7 @@ import {
   type MinutaContratoArrendamiento,
 } from "@/app/(app)/contratos/pre-aprobacion/actions"
 import { SelectorRepresentante } from "@/components/selector-representante"
+import { ClausulasMinutaEditor } from "@/components/minuta-clausulas-editor"
 
 // ---------------------------------------------------------------------------
 // Editor de la minuta de arrendamiento (plantilla GJ-F-014) dentro del detalle
@@ -149,7 +147,7 @@ export function MinutaArrendamientoEditor({ detalle, puedeEditar }: { detalle: S
     setAviso(null)
     try {
       const r = await guardarMinutaArrendamiento(detalle.id, m)
-      setDatos((d) => (d ? { ...d, guardadaAt: r.guardadaAt, guardadaPorNombre: null } : d))
+      setDatos((d) => (d ? { ...d, guardadaAt: r.guardadaAt, guardadaPorNombre: null, cambiosSolicitud: [] } : d))
       setCambios(false)
       setAviso({ ok: true, texto: "Minuta guardada." })
     } catch (e) {
@@ -221,6 +219,7 @@ export function MinutaArrendamientoEditor({ detalle, puedeEditar }: { detalle: S
           )}
         </div>
         {aviso && <p className={`text-sm ${aviso.ok ? "text-emerald-700" : "text-destructive"}`}>{aviso.texto}</p>}
+        <AvisoCambiosSolicitud claves={datos.cambiosSolicitud} />
         <LeyendaOrigen />
 
         <Seccion titulo="Arrendador" ayuda="El contratista: propietario del inmueble.">
@@ -341,24 +340,11 @@ export function MinutaArrendamientoEditor({ detalle, puedeEditar }: { detalle: S
 
         <Seccion titulo="Décima tercera · Causales de terminación">{lista("causalesTerminacion", "Agregar causal")}</Seccion>
 
-        <Seccion titulo="Cláusulas" ayuda="Las de la plantilla van con su texto fijo; aquí se agregan otras.">
-          <details className="rounded-md border">
-            <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
-              Cláusulas de la plantilla ({CLAUSULAS_ARRENDAMIENTO.length}) — texto fijo
-            </summary>
-            <ol className="space-y-1 border-t px-3 py-2 text-xs">
-              {CLAUSULAS_ARRENDAMIENTO.map((t) => (
-                <li key={t} className="flex items-center gap-2">
-                  <ChipOrigen origen="plantilla" />
-                  <span>{t}</span>
-                </li>
-              ))}
-            </ol>
-          </details>
-          <ClausulasAdicionalesEditor
-            clausulas={m.clausulasAdicionales}
-            onChange={(clausulasAdicionales) => actualizar({ clausulasAdicionales })}
-            desde={PRIMERA_CLAUSULA_ADICIONAL_ARRENDAMIENTO}
+        <Seccion titulo="Cláusulas" ayuda="Haz clic en «Cláusulas» para verlas todas: cada una se puede borrar o modificar, y se pueden añadir otras.">
+          <ClausulasMinutaEditor
+            contratoId={detalle.id}
+            minuta={m}
+            onChange={(clausulas) => actualizar({ clausulas })}
             editable={editable}
             guardando={guardando}
           />

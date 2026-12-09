@@ -5,6 +5,9 @@ import { traerTodo } from "@/lib/supabase/traer-todo"
 import { requerirAccion, requerirAlgunaPestana, requerirPestana } from "@/lib/permisos"
 import { SELECT_FILA_CONTRATO, cargarDetalleContrato, mapFilaContrato, type SolicitudContratoFila } from "@/lib/contratos-db"
 import { hoyColombia } from "@/lib/fechas"
+import { conBaseSolicitud, seguirSolicitud } from "@/lib/minuta-base"
+import type { ClausulasParaEditor } from "@/lib/minuta-clausulas"
+import { clausulasMinutaContrato } from "@/lib/pdf-minuta-contrato"
 import { limpiarMinuta, mezclarMinuta, minutaPorDefecto, type DatosExtraMinuta, type MinutaManoObra } from "@/lib/minuta-mano-obra"
 import { mapRepresentante, principalActivo, type RepresentanteLegal } from "@/lib/representantes"
 import {
@@ -120,6 +123,9 @@ export type MinutaContrato = {
   guardadaAt: string | null
   guardadaPorNombre: string | null
   representantes: RepresentanteLegal[] // de la empresa del proyecto (selector de la minuta)
+  // Datos que la solicitud cambió después de guardar la minuta pero Jurídica
+  // había editado a mano (lib/minuta-base.ts): no se actualizaron solos.
+  cambiosSolicitud: string[]
 }
 
 export type MinutaContratoArrendamiento = {
@@ -128,6 +134,9 @@ export type MinutaContratoArrendamiento = {
   guardadaAt: string | null
   guardadaPorNombre: string | null
   representantes: RepresentanteLegal[] // de la empresa del proyecto (selector de la minuta)
+  // Datos que la solicitud cambió después de guardar la minuta pero Jurídica
+  // había editado a mano (lib/minuta-base.ts): no se actualizaron solos.
+  cambiosSolicitud: string[]
 }
 
 export type MinutaContratoSuministro = {
@@ -136,6 +145,9 @@ export type MinutaContratoSuministro = {
   guardadaAt: string | null
   guardadaPorNombre: string | null
   representantes: RepresentanteLegal[] // de la empresa del proyecto (selector de la minuta)
+  // Datos que la solicitud cambió después de guardar la minuta pero Jurídica
+  // había editado a mano (lib/minuta-base.ts): no se actualizaron solos.
+  cambiosSolicitud: string[]
 }
 
 export type MinutaContratoVehiculo = {
@@ -144,6 +156,9 @@ export type MinutaContratoVehiculo = {
   guardadaAt: string | null
   guardadaPorNombre: string | null
   representantes: RepresentanteLegal[] // de la empresa del proyecto (selector de la minuta)
+  // Datos que la solicitud cambió después de guardar la minuta pero Jurídica
+  // había editado a mano (lib/minuta-base.ts): no se actualizaron solos.
+  cambiosSolicitud: string[]
 }
 
 export type MinutaContratoServicios = {
@@ -152,6 +167,9 @@ export type MinutaContratoServicios = {
   guardadaAt: string | null
   guardadaPorNombre: string | null
   representantes: RepresentanteLegal[] // de la empresa del proyecto (selector de la minuta)
+  // Datos que la solicitud cambió después de guardar la minuta pero Jurídica
+  // había editado a mano (lib/minuta-base.ts): no se actualizaron solos.
+  cambiosSolicitud: string[]
 }
 
 export type MinutaContratoObra = {
@@ -160,6 +178,9 @@ export type MinutaContratoObra = {
   guardadaAt: string | null
   guardadaPorNombre: string | null
   representantes: RepresentanteLegal[] // de la empresa del proyecto (selector de la minuta)
+  // Datos que la solicitud cambió después de guardar la minuta pero Jurídica
+  // había editado a mano (lib/minuta-base.ts): no se actualizaron solos.
+  cambiosSolicitud: string[]
 }
 
 // El principal activo de la empresa, para prellenar la minuta.
@@ -227,22 +248,32 @@ async function cargarBaseMinuta(id: string) {
   }
 }
 
+// Cómo llenaba la solicitud la minuta al guardarla: se guarda aparte para que,
+// si después cambia la solicitud, los datos que Jurídica no tocó se
+// actualicen solos (lib/minuta-base.ts).
+async function baseSolicitud<T>(id: string, armar: (b: Awaited<ReturnType<typeof cargarBaseMinuta>>) => T): Promise<T> {
+  return armar(await cargarBaseMinuta(id))
+}
+
 export async function obtenerMinutaContrato(id: string): Promise<MinutaContrato> {
   const base = await cargarBaseMinuta(id)
   const defecto = minutaPorDefecto(base.detalle, base.datosExtra, hoyColombia())
+  const sigue = seguirSolicitud(base.guardadaDatos, defecto)
   return {
-    minuta: mezclarMinuta(defecto, base.guardadaDatos),
+    minuta: mezclarMinuta(defecto, sigue.guardada),
     porDefecto: defecto,
     guardadaAt: base.guardadaAt,
     guardadaPorNombre: base.guardadaPorNombre,
     representantes: base.representantes,
+    cambiosSolicitud: sigue.conflictos,
   }
 }
 
 export async function guardarMinutaContrato(id: string, minuta: MinutaManoObra): Promise<{ guardadaAt: string }> {
   await requerirAccion("aprobar_contratos")
   const supabase = await createClient()
-  const { error } = await supabase.rpc("guardar_minuta_contrato", { p_id: id, p_datos: limpiarMinuta(minuta) })
+  const base = await baseSolicitud(id, (b) => limpiarMinuta(minutaPorDefecto(b.detalle, b.datosExtra, hoyColombia())))
+  const { error } = await supabase.rpc("guardar_minuta_contrato", { p_id: id, p_datos: conBaseSolicitud(limpiarMinuta(minuta), base) })
   if (error) throw new Error(error.message)
   return { guardadaAt: new Date().toISOString() }
 }
@@ -254,12 +285,14 @@ export async function guardarMinutaContrato(id: string, minuta: MinutaManoObra):
 export async function obtenerMinutaArrendamiento(id: string): Promise<MinutaContratoArrendamiento> {
   const base = await cargarBaseMinuta(id)
   const defecto = minutaArrendamientoPorDefecto(base.detalle, base.datosExtra, hoyColombia())
+  const sigue = seguirSolicitud(base.guardadaDatos, defecto)
   return {
-    minuta: mezclarMinutaArrendamiento(defecto, base.guardadaDatos),
+    minuta: mezclarMinutaArrendamiento(defecto, sigue.guardada),
     porDefecto: defecto,
     guardadaAt: base.guardadaAt,
     guardadaPorNombre: base.guardadaPorNombre,
     representantes: base.representantes,
+    cambiosSolicitud: sigue.conflictos,
   }
 }
 
@@ -267,7 +300,8 @@ export async function guardarMinutaArrendamiento(id: string, minuta: MinutaArren
   await requerirAccion("aprobar_contratos")
   const supabase = await createClient()
   const datos = limpiarMinutaArrendamiento(mezclarMinutaArrendamiento(minutaArrendamientoVacia(), minuta))
-  const { error } = await supabase.rpc("guardar_minuta_contrato", { p_id: id, p_datos: datos })
+  const base = await baseSolicitud(id, (b) => limpiarMinutaArrendamiento(minutaArrendamientoPorDefecto(b.detalle, b.datosExtra, hoyColombia())))
+  const { error } = await supabase.rpc("guardar_minuta_contrato", { p_id: id, p_datos: conBaseSolicitud(datos, base) })
   if (error) throw new Error(error.message)
   return { guardadaAt: new Date().toISOString() }
 }
@@ -278,12 +312,14 @@ export async function guardarMinutaArrendamiento(id: string, minuta: MinutaArren
 export async function obtenerMinutaSuministro(id: string): Promise<MinutaContratoSuministro> {
   const base = await cargarBaseMinuta(id)
   const defecto = minutaSuministroPorDefecto(base.detalle, base.datosExtra, hoyColombia())
+  const sigue = seguirSolicitud(base.guardadaDatos, defecto)
   return {
-    minuta: mezclarMinutaSuministro(defecto, base.guardadaDatos),
+    minuta: mezclarMinutaSuministro(defecto, sigue.guardada),
     porDefecto: defecto,
     guardadaAt: base.guardadaAt,
     guardadaPorNombre: base.guardadaPorNombre,
     representantes: base.representantes,
+    cambiosSolicitud: sigue.conflictos,
   }
 }
 
@@ -291,7 +327,8 @@ export async function guardarMinutaSuministro(id: string, minuta: MinutaSuminist
   await requerirAccion("aprobar_contratos")
   const supabase = await createClient()
   const datos = limpiarMinutaSuministro(mezclarMinutaSuministro(minutaSuministroVacia(), minuta))
-  const { error } = await supabase.rpc("guardar_minuta_contrato", { p_id: id, p_datos: datos })
+  const base = await baseSolicitud(id, (b) => limpiarMinutaSuministro(minutaSuministroPorDefecto(b.detalle, b.datosExtra, hoyColombia())))
+  const { error } = await supabase.rpc("guardar_minuta_contrato", { p_id: id, p_datos: conBaseSolicitud(datos, base) })
   if (error) throw new Error(error.message)
   return { guardadaAt: new Date().toISOString() }
 }
@@ -302,12 +339,14 @@ export async function guardarMinutaSuministro(id: string, minuta: MinutaSuminist
 export async function obtenerMinutaVehiculo(id: string): Promise<MinutaContratoVehiculo> {
   const base = await cargarBaseMinuta(id)
   const defecto = minutaVehiculoPorDefecto(base.detalle, base.datosExtra, hoyColombia())
+  const sigue = seguirSolicitud(base.guardadaDatos, defecto)
   return {
-    minuta: mezclarMinutaVehiculo(defecto, base.guardadaDatos),
+    minuta: mezclarMinutaVehiculo(defecto, sigue.guardada),
     porDefecto: defecto,
     guardadaAt: base.guardadaAt,
     guardadaPorNombre: base.guardadaPorNombre,
     representantes: base.representantes,
+    cambiosSolicitud: sigue.conflictos,
   }
 }
 
@@ -315,7 +354,8 @@ export async function guardarMinutaVehiculo(id: string, minuta: MinutaVehiculo):
   await requerirAccion("aprobar_contratos")
   const supabase = await createClient()
   const datos = limpiarMinutaVehiculo(mezclarMinutaVehiculo(minutaVehiculoVacia(), minuta))
-  const { error } = await supabase.rpc("guardar_minuta_contrato", { p_id: id, p_datos: datos })
+  const base = await baseSolicitud(id, (b) => limpiarMinutaVehiculo(minutaVehiculoPorDefecto(b.detalle, b.datosExtra, hoyColombia())))
+  const { error } = await supabase.rpc("guardar_minuta_contrato", { p_id: id, p_datos: conBaseSolicitud(datos, base) })
   if (error) throw new Error(error.message)
   return { guardadaAt: new Date().toISOString() }
 }
@@ -326,12 +366,14 @@ export async function guardarMinutaVehiculo(id: string, minuta: MinutaVehiculo):
 export async function obtenerMinutaServicios(id: string): Promise<MinutaContratoServicios> {
   const base = await cargarBaseMinuta(id)
   const defecto = minutaServiciosPorDefecto(base.detalle, base.datosExtra, hoyColombia())
+  const sigue = seguirSolicitud(base.guardadaDatos, defecto)
   return {
-    minuta: mezclarMinutaServicios(defecto, base.guardadaDatos),
+    minuta: mezclarMinutaServicios(defecto, sigue.guardada),
     porDefecto: defecto,
     guardadaAt: base.guardadaAt,
     guardadaPorNombre: base.guardadaPorNombre,
     representantes: base.representantes,
+    cambiosSolicitud: sigue.conflictos,
   }
 }
 
@@ -339,7 +381,8 @@ export async function guardarMinutaServicios(id: string, minuta: MinutaServicios
   await requerirAccion("aprobar_contratos")
   const supabase = await createClient()
   const datos = limpiarMinutaServicios(mezclarMinutaServicios(minutaServiciosVacia(), minuta))
-  const { error } = await supabase.rpc("guardar_minuta_contrato", { p_id: id, p_datos: datos })
+  const base = await baseSolicitud(id, (b) => limpiarMinutaServicios(minutaServiciosPorDefecto(b.detalle, b.datosExtra, hoyColombia())))
+  const { error } = await supabase.rpc("guardar_minuta_contrato", { p_id: id, p_datos: conBaseSolicitud(datos, base) })
   if (error) throw new Error(error.message)
   return { guardadaAt: new Date().toISOString() }
 }
@@ -354,12 +397,14 @@ export async function obtenerMinutaObra(id: string): Promise<MinutaContratoObra>
   // Mano de obra con algo guardado en la plantilla vieja: no sirve para la
   // nueva (otros campos, otro texto), se arranca de la solicitud.
   const guardada = base.detalle.tipo === "mano_obra" && !esMinutaManoObra04(base.guardadaDatos) ? null : base.guardadaDatos
+  const sigue = seguirSolicitud(guardada, defecto)
   return {
-    minuta: mezclarMinutaObra(defecto, guardada),
+    minuta: mezclarMinutaObra(defecto, sigue.guardada),
     porDefecto: defecto,
     guardadaAt: base.guardadaAt,
     guardadaPorNombre: base.guardadaPorNombre,
     representantes: base.representantes,
+    cambiosSolicitud: sigue.conflictos,
   }
 }
 
@@ -367,9 +412,26 @@ export async function guardarMinutaObra(id: string, minuta: MinutaObra): Promise
   await requerirAccion("aprobar_contratos")
   const supabase = await createClient()
   const datos = limpiarMinutaObra(mezclarMinutaObra(minutaObraVacia(), minuta))
-  const { error } = await supabase.rpc("guardar_minuta_contrato", { p_id: id, p_datos: datos })
+  const base = await baseSolicitud(id, (b) => limpiarMinutaObra(minutaObraPorDefecto(b.detalle, b.datosExtra, hoyColombia())))
+  const { error } = await supabase.rpc("guardar_minuta_contrato", { p_id: id, p_datos: conBaseSolicitud(datos, base) })
   if (error) throw new Error(error.message)
   return { guardadaAt: new Date().toISOString() }
+}
+
+// ---------------------------------------------------------------- cláusulas
+// Las cláusulas de la plantilla con su texto, para que Jurídica las vea y las
+// edite (lib/minuta-clausulas.ts). Salen del PDF de la minuta que está en
+// pantalla (`minuta`): algunas cambian según los datos (con o sin anticipo...).
+// El tipo de contrato sale de la base.
+export async function obtenerClausulasMinuta(id: string, minuta: unknown): Promise<ClausulasParaEditor> {
+  await requerirAlgunaPestana(["contratos.preaprobacion", "contratos.aprobar_minutas"])
+  const supabase = await createClient()
+  const { data, error } = await supabase.from("contratos").select("tipo, clase").eq("id", id).maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) throw new Error("La solicitud no existe o no tienes acceso.")
+  const r = data.clase === "general" ? null : clausulasMinutaContrato(data.tipo, minuta)
+  if (!r) throw new Error("Este contrato no tiene cláusulas para editar.")
+  return r
 }
 
 // Mano de obra: ¿plantilla nueva (versión 04) o la anterior? La anterior solo
@@ -394,6 +456,11 @@ export async function plantillaMinutaManoObra(id: string): Promise<"04" | "anter
 // pasa a revisión en una transacción (enviar_minuta_contrato,
 // 20261111000000_aprobacion_minutas.sql).
 // Minuta completa de la solicitud, lista para enviar (según su tipo).
+// La minuta limpia y, aparte, la base de la solicitud (lib/minuta-base.ts).
+function paraEnviar<T extends object>(r: { minuta: T; porDefecto: T }, limpiar: (m: T) => T) {
+  return conBaseSolicitud(limpiar(r.minuta), limpiar(r.porDefecto))
+}
+
 async function minutaParaEnviar(id: string): Promise<unknown> {
   const supabase = await createClient()
   const { data: contrato, error } = await supabase.from("contratos").select("tipo, clase").eq("id", id).maybeSingle()
@@ -405,19 +472,19 @@ async function minutaParaEnviar(id: string): Promise<unknown> {
   switch (contrato.tipo) {
     case "mano_obra":
       if (await plantillaManoObra04(id)) {
-        return limpiarMinutaObra(mezclarMinutaObra(minutaObraVacia(), (await obtenerMinutaObra(id)).minuta))
+        return paraEnviar(await obtenerMinutaObra(id), (x) => limpiarMinutaObra(mezclarMinutaObra(minutaObraVacia(), x)))
       }
-      return limpiarMinuta((await obtenerMinutaContrato(id)).minuta)
+      return paraEnviar(await obtenerMinutaContrato(id), limpiarMinuta)
     case "arrendamiento":
-      return limpiarMinutaArrendamiento(mezclarMinutaArrendamiento(minutaArrendamientoVacia(), (await obtenerMinutaArrendamiento(id)).minuta))
+      return paraEnviar(await obtenerMinutaArrendamiento(id), (x) => limpiarMinutaArrendamiento(mezclarMinutaArrendamiento(minutaArrendamientoVacia(), x)))
     case "suministro_instalacion":
-      return limpiarMinutaSuministro(mezclarMinutaSuministro(minutaSuministroVacia(), (await obtenerMinutaSuministro(id)).minuta))
+      return paraEnviar(await obtenerMinutaSuministro(id), (x) => limpiarMinutaSuministro(mezclarMinutaSuministro(minutaSuministroVacia(), x)))
     case "alquiler_vehiculo":
-      return limpiarMinutaVehiculo(mezclarMinutaVehiculo(minutaVehiculoVacia(), (await obtenerMinutaVehiculo(id)).minuta))
+      return paraEnviar(await obtenerMinutaVehiculo(id), (x) => limpiarMinutaVehiculo(mezclarMinutaVehiculo(minutaVehiculoVacia(), x)))
     case "prestacion_servicios":
-      return limpiarMinutaServicios(mezclarMinutaServicios(minutaServiciosVacia(), (await obtenerMinutaServicios(id)).minuta))
+      return paraEnviar(await obtenerMinutaServicios(id), (x) => limpiarMinutaServicios(mezclarMinutaServicios(minutaServiciosVacia(), x)))
     case "obra":
-      return limpiarMinutaObra(mezclarMinutaObra(minutaObraVacia(), (await obtenerMinutaObra(id)).minuta))
+      return paraEnviar(await obtenerMinutaObra(id), (x) => limpiarMinutaObra(mezclarMinutaObra(minutaObraVacia(), x)))
     default:
       throw new Error("Este tipo de contrato todavía no tiene plantilla de minuta.")
   }

@@ -17,10 +17,10 @@ import {
   CONTRATANTE_POR_DEFECTO,
   cantidadEnLetras,
   valorEnLetras,
-  type ClausulaAdicional,
   type DatosExtraMinuta,
   type OrigenDato,
 } from "@/lib/minuta-mano-obra"
+import { leerAjustesClausulas, limpiarAjustesClausulas, sinAjustes, type AjustesClausulas } from "@/lib/minuta-clausulas"
 
 export const VERSION_MINUTA_ARRENDAMIENTO = 1
 
@@ -80,8 +80,8 @@ export type MinutaArrendamiento = {
   obligacionesArrendatario: string[]
   // Décima tercera: causales de terminación
   causalesTerminacion: string[]
-  // Cláusulas agregadas después de la décima novena
-  clausulasAdicionales: ClausulaAdicional[]
+  // Cláusulas: lo que Jurídica borró, reescribió o añadió (lib/minuta-clausulas.ts)
+  clausulas: AjustesClausulas
 }
 
 // ---------------------------------------------------------------- texto de la plantilla
@@ -133,29 +133,7 @@ export const OPCIONES_SERVICIOS: { valor: Exclude<ServiciosPublicos, "">; titulo
   { valor: "incluidos", titulo: "Incluidos en el canon", texto: "Los servicios públicos se encuentran incluidos en el valor del canon." },
 ]
 
-// Títulos de las cláusulas, en el orden y con la numeración de la plantilla
-// (la plantilla salta de la décima cuarta a la décima séptima).
-export const CLAUSULAS_ARRENDAMIENTO = [
-  "PRIMERA. - OBJETO",
-  "SEGUNDA. - DESTINACIÓN",
-  "TERCERA. - CANON DE ARRENDAMIENTO",
-  "CUARTA. - TÉRMINO DE DURACIÓN DEL ARRENDAMIENTO",
-  "QUINTA. - OBLIGACIONES DE LAS PARTES",
-  "SEXTA. REAJUSTE DEL CANON DE ARRENDAMIENTO",
-  "SÉPTIMA. - ENTREGA DEL INMUEBLE",
-  "OCTAVA. - REPARACIONES Y MEJORAS",
-  "NOVENA. - INSPECCIÓN",
-  "DÉCIMA. - SERVICIOS PÚBLICOS",
-  "DÉCIMA PRIMERA. - CESIÓN DEL CONTRATO",
-  "DÉCIMA SEGUNDA. - DEVOLUCIÓN SATISFACTORIA DEL INMUEBLE",
-  "DÉCIMA TERCERA. CAUSALES DE TERMINACIÓN DEL CONTRATO",
-  "DÉCIMA CUARTA. - SOLUCIÓN DE CONFLICTOS",
-  "DÉCIMA SÉPTIMA. INDEMNIDAD",
-  "DÉCIMA OCTAVA. PERFECCIONAMIENTO Y EJECUCIÓN",
-  "DÉCIMA NOVENA. NOTIFICACIONES",
-]
 // Las adicionales siguen después de la décima novena.
-export const PRIMERA_CLAUSULA_ADICIONAL_ARRENDAMIENTO = 20
 
 // ---------------------------------------------------------------- valores por defecto
 const numeroTexto = (n: number) => new Intl.NumberFormat("es-CO", { maximumFractionDigits: 4 }).format(n)
@@ -240,7 +218,7 @@ export function minutaArrendamientoPorDefecto(d: SolicitudContratoDetalle, extra
     obligacionesArrendador: [...OBLIGACIONES_ARRENDADOR, ...d.obligaciones.filter((o) => !esNoAplica(o))],
     obligacionesArrendatario: [...OBLIGACIONES_ARRENDATARIO],
     causalesTerminacion: [...CAUSALES_TERMINACION],
-    clausulasAdicionales: [],
+    clausulas: sinAjustes(),
   }
 }
 
@@ -277,7 +255,7 @@ export function minutaArrendamientoVacia(): MinutaArrendamiento {
     obligacionesArrendador: [],
     obligacionesArrendatario: [],
     causalesTerminacion: [],
-    clausulasAdicionales: [],
+    clausulas: sinAjustes(),
   }
 }
 
@@ -287,17 +265,12 @@ export function mezclarMinutaArrendamiento(defecto: MinutaArrendamiento, guardad
   if (!guardada || typeof guardada !== "object" || Array.isArray(guardada)) return defecto
   const g = guardada as Record<string, unknown>
   const r: Record<string, unknown> = { ...defecto }
+  r.clausulas = leerAjustesClausulas(g.clausulas, g.clausulasAdicionales)
   for (const clave of Object.keys(defecto) as (keyof MinutaArrendamiento)[]) {
-    if (clave === "v" || !(clave in g)) continue
+    if (clave === "v" || clave === "clausulas" || !(clave in g)) continue
     const base = defecto[clave]
     const valor = g[clave]
-    if (clave === "clausulasAdicionales") {
-      if (Array.isArray(valor)) {
-        r.clausulasAdicionales = valor
-          .filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === "object")
-          .map((x) => ({ titulo: String(x.titulo ?? ""), texto: String(x.texto ?? "") }))
-      }
-    } else if (Array.isArray(base)) {
+    if (Array.isArray(base)) {
       if (Array.isArray(valor)) r[clave] = valor.map((x) => String(x ?? ""))
     } else if (clave === "arrendadorTipoPersona") {
       if (valor === "natural" || valor === "juridica") r[clave] = valor
@@ -322,9 +295,7 @@ export function limpiarMinutaArrendamiento(m: MinutaArrendamiento): MinutaArrend
     obligacionesArrendador: lista(m.obligacionesArrendador),
     obligacionesArrendatario: lista(m.obligacionesArrendatario),
     causalesTerminacion: lista(m.causalesTerminacion),
-    clausulasAdicionales: m.clausulasAdicionales
-      .map((c) => ({ titulo: c.titulo.trim(), texto: c.texto.trim() }))
-      .filter((c) => c.titulo || c.texto),
+    clausulas: limpiarAjustesClausulas(m.clausulas),
   }
 }
 

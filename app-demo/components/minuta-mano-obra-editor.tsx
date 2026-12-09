@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import {
   CampoMinuta,
   ChipOrigen,
-  ClausulasAdicionalesEditor,
+  AvisoCambiosSolicitud,
   LeyendaOrigen,
   ListaEditable,
   PanelVistaPrevia,
@@ -21,12 +21,10 @@ import {
 import { leerNumero, pesos } from "@/lib/contratos"
 import { fechaContrato } from "@/components/detalle-solicitud-contrato"
 import {
-  CLAUSULAS_PLANTILLA,
   OBLIGACIONES_CONTRATANTE,
   OBLIGACIONES_CONTRATISTA,
   POSICION_OBLIGACION_CORRECCION,
   REQUISITOS_PAGO,
-  ordinalClausula,
   origenCampo,
   origenRenglon,
   nombreArchivoMinuta,
@@ -38,6 +36,7 @@ import {
 import type { SolicitudContratoDetalle } from "@/lib/contratos"
 import { guardarMinutaContrato, obtenerMinutaContrato, type MinutaContrato } from "@/app/(app)/contratos/pre-aprobacion/actions"
 import { SelectorRepresentante } from "@/components/selector-representante"
+import { ClausulasMinutaEditor } from "@/components/minuta-clausulas-editor"
 
 // ---------------------------------------------------------------------------
 // Editor de la minuta de mano de obra (plantilla GJ-F-003) dentro del detalle
@@ -157,7 +156,7 @@ export function MinutaManoObraEditor({ detalle, puedeEditar }: { detalle: Solici
     setAviso(null)
     try {
       const r = await guardarMinutaContrato(detalle.id, m)
-      setDatos((d) => (d ? { ...d, guardadaAt: r.guardadaAt, guardadaPorNombre: null } : d))
+      setDatos((d) => (d ? { ...d, guardadaAt: r.guardadaAt, guardadaPorNombre: null, cambiosSolicitud: [] } : d))
       setCambios(false)
       setAviso({ ok: true, texto: "Minuta guardada." })
     } catch (e) {
@@ -230,6 +229,7 @@ export function MinutaManoObraEditor({ detalle, puedeEditar }: { detalle: Solici
           )}
         </div>
         {aviso && <p className={`text-sm ${aviso.ok ? "text-emerald-700" : "text-destructive"}`}>{aviso.texto}</p>}
+        <AvisoCambiosSolicitud claves={datos.cambiosSolicitud} />
         <LeyendaOrigen />
 
         <Seccion titulo="Lugar y fecha de firma">
@@ -353,7 +353,7 @@ export function MinutaManoObraEditor({ detalle, puedeEditar }: { detalle: Solici
           </div>
         </Seccion>
 
-        <Seccion titulo="Cláusulas" ayuda="Vencimiento, porcentajes y cláusulas que se agregan a las de la plantilla.">
+        <Seccion titulo="Cláusulas" ayuda="Vencimiento y porcentajes. Haz clic en «Cláusulas» para verlas todas: cada una se puede borrar o modificar, y se pueden añadir otras.">
           <div className="grid gap-3 sm:grid-cols-2">
             {campo("vencimiento", "Vencimiento del contrato (tercera)", { tipo: "date", ayuda: "En el PDF: «El presente contrato vence el …»." })}
             <div />
@@ -362,26 +362,10 @@ export function MinutaManoObraEditor({ detalle, puedeEditar }: { detalle: Solici
             {campo("anexos", "Anexos que forman parte del contrato (décima tercera)", { ancho: true })}
           </div>
 
-          <details className="rounded-md border">
-            <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
-              Cláusulas de la plantilla ({CLAUSULAS_PLANTILLA.length}) — texto fijo
-            </summary>
-            <ol className="space-y-1 border-t px-3 py-2 text-xs">
-              {CLAUSULAS_PLANTILLA.map((t, i) => (
-                <li key={t} className="flex items-center gap-2">
-                  <ChipOrigen origen="plantilla" />
-                  <span>
-                    <span className="font-medium">{ordinalClausula(i + 1)}.</span> {t}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </details>
-
-          <ClausulasAdicionalesEditor
-            clausulas={m.clausulasAdicionales}
-            onChange={(clausulasAdicionales) => actualizar({ clausulasAdicionales })}
-            desde={CLAUSULAS_PLANTILLA.length + 1}
+          <ClausulasMinutaEditor
+            contratoId={detalle.id}
+            minuta={m}
+            onChange={(clausulas) => actualizar({ clausulas })}
             editable={editable}
             guardando={guardando}
           />

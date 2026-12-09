@@ -11,13 +11,11 @@
 
 import { numeroALetrasCOP, numeroATexto } from "@/lib/numero-a-letras"
 import { anticipoEnLetras, esNoAplica, leerNumero, pesosEnLetras, type SolicitudContratoDetalle } from "@/lib/contratos"
+import { leerAjustesClausulas, limpiarAjustesClausulas, sinAjustes, type AjustesClausulas } from "@/lib/minuta-clausulas"
 
 export const VERSION_MINUTA = 1
 
 export type ItemAnexoMinuta = { actividad: string; unidad: string; cantidad: string; valorUnitario: string }
-// Cláusula que Jurídica agrega a las 18 de la plantilla (sigue la numeración:
-// décima novena, vigésima...).
-export type ClausulaAdicional = { titulo: string; texto: string }
 
 export type MinutaManoObra = {
   v: number
@@ -70,8 +68,8 @@ export type MinutaManoObra = {
   anexos: string
   // Décima quinta: arbitramento
   ciudadArbitramento: string
-  // Cláusulas agregadas después de la décima octava
-  clausulasAdicionales: ClausulaAdicional[]
+  // Cláusulas: lo que Jurídica borró, reescribió o añadió (lib/minuta-clausulas.ts)
+  clausulas: AjustesClausulas
   // Anexo N° 1
   items: ItemAnexoMinuta[]
 }
@@ -263,7 +261,7 @@ export function minutaPorDefecto(d: SolicitudContratoDetalle, extra: DatosExtraM
     domicilioDepartamento: d.domicilioDepartamento ?? "",
     anexos: "N° 1 (actividades, cantidades y valores)",
     ciudadArbitramento: ciudadProyecto,
-    clausulasAdicionales: [],
+    clausulas: sinAjustes(),
     items,
   }
 }
@@ -309,7 +307,7 @@ export function minutaVacia(): MinutaManoObra {
     domicilioDepartamento: "",
     anexos: "",
     ciudadArbitramento: "",
-    clausulasAdicionales: [],
+    clausulas: sinAjustes(),
     items: [],
   }
 }
@@ -321,8 +319,9 @@ export function mezclarMinuta(defecto: MinutaManoObra, guardada: unknown): Minut
   if (!guardada || typeof guardada !== "object" || Array.isArray(guardada)) return defecto
   const g = guardada as Record<string, unknown>
   const r: Record<string, unknown> = { ...defecto }
+  r.clausulas = leerAjustesClausulas(g.clausulas, g.clausulasAdicionales)
   for (const clave of Object.keys(defecto) as (keyof MinutaManoObra)[]) {
-    if (clave === "v" || !(clave in g)) continue
+    if (clave === "v" || clave === "clausulas" || !(clave in g)) continue
     const base = defecto[clave]
     const valor = g[clave]
     if (clave === "items") {
@@ -335,12 +334,6 @@ export function mezclarMinuta(defecto: MinutaManoObra, guardada: unknown): Minut
             cantidad: String(x.cantidad ?? ""),
             valorUnitario: String(x.valorUnitario ?? ""),
           }))
-      }
-    } else if (clave === "clausulasAdicionales") {
-      if (Array.isArray(valor)) {
-        r.clausulasAdicionales = valor
-          .filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === "object")
-          .map((x) => ({ titulo: String(x.titulo ?? ""), texto: String(x.texto ?? "") }))
       }
     } else if (Array.isArray(base)) {
       if (Array.isArray(valor)) r[clave] = valor.map((x) => String(x ?? ""))
@@ -363,9 +356,7 @@ export function limpiarMinuta(m: MinutaManoObra): MinutaManoObra {
     obligacionesContratante: lista(m.obligacionesContratante),
     obligacionesContratista: lista(m.obligacionesContratista),
     requisitosPago: lista(m.requisitosPago),
-    clausulasAdicionales: m.clausulasAdicionales
-      .map((c) => ({ titulo: c.titulo.trim(), texto: c.texto.trim() }))
-      .filter((c) => c.titulo || c.texto),
+    clausulas: limpiarAjustesClausulas(m.clausulas),
     items: m.items
       .map((it) => ({
         actividad: it.actividad.trim(),
@@ -386,29 +377,7 @@ export const nombreArchivoMinuta = (numero: string | number, contratista: string
     .toLowerCase()
     .slice(0, 40)}.pdf`
 
-// ---------------------------------------------------------------- cláusulas
-// Las 18 cláusulas de la plantilla, en orden (texto fijo en el PDF).
-export const CLAUSULAS_PLANTILLA = [
-  "Objeto",
-  "Obligaciones de las partes",
-  "Duración y entrega de la obra",
-  "Precio y forma de pago",
-  "Lugar de ejecución",
-  "Independencia del contratista",
-  "Cesión o subcontratación de las actividades de obra objeto del contrato",
-  "Cláusula penal",
-  "Modificaciones",
-  "Causales de terminación",
-  "Cláusula penal pecuniaria",
-  "Domicilio",
-  "Documentos del contrato",
-  "Confidencialidad",
-  "Solución de controversias",
-  "Garantía general de cumplimiento",
-  "Perfeccionamiento",
-  "Notificaciones",
-]
-
+// ---------------------------------------------------------------- número de cláusula
 const ORDINAL_UNIDAD = ["", "PRIMERA", "SEGUNDA", "TERCERA", "CUARTA", "QUINTA", "SEXTA", "SÉPTIMA", "OCTAVA", "NOVENA"]
 const ORDINAL_DECENA = ["", "DÉCIMA", "VIGÉSIMA", "TRIGÉSIMA", "CUADRAGÉSIMA"]
 

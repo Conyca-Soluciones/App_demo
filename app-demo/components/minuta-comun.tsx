@@ -5,12 +5,13 @@ import { useEffect, useRef, useState } from "react"
 import { ArrowDown, ArrowUp, ExternalLink, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { leerNumero, pesos } from "@/lib/contratos"
-import { ordinalClausula, totalItemsMinuta, type ClausulaAdicional, type ItemAnexoMinuta, type OrigenDato } from "@/lib/minuta-mano-obra"
+import { totalItemsMinuta, type ItemAnexoMinuta, type OrigenDato } from "@/lib/minuta-mano-obra"
 import type { AmparoGarantia } from "@/lib/minuta-suministro"
+import { nombreDatoMinuta } from "@/lib/minuta-base"
 
 // ---------------------------------------------------------------------------
 // Piezas comunes de los editores de minuta (mano de obra, arrendamiento...):
-// origen de cada dato, campos, listas editables, cláusulas adicionales y la
+// origen de cada dato, campos, listas editables y la
 // vista previa del PDF. Cada editor arma sus secciones con esto.
 // ---------------------------------------------------------------------------
 
@@ -68,6 +69,21 @@ export function LeyendaOrigen() {
           <ChipOrigen origen={o} /> {ORIGEN[o].ayuda}
         </span>
       ))}
+    </div>
+  )
+}
+
+// La solicitud cambió después de guardar la minuta y estos datos Jurídica los
+// había editado a mano: no se actualizaron solos (lib/minuta-base.ts).
+export function AvisoCambiosSolicitud({ claves }: { claves?: string[] }) {
+  if (!claves || claves.length === 0) return null
+  return (
+    <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+      <p className="font-medium">La solicitud cambió después de guardar la minuta.</p>
+      <p>
+        Los datos que no se habían editado ya se actualizaron. Estos los editaste a mano y se dejaron como estaban: revísalos (o usa
+        Restablecer): {claves.map(nombreDatoMinuta).join(", ")}.
+      </p>
     </div>
   )
 }
@@ -242,71 +258,6 @@ export function ListaEditable(props: {
       {editable && (
         <Button type="button" size="sm" variant="outline" disabled={guardando} onClick={() => onChange([...items, ""])}>
           <Plus className="size-4" /> {textoAgregar}
-        </Button>
-      )}
-    </div>
-  )
-}
-
-// Cláusulas que Jurídica agrega después de la última de la plantilla
-// (`desde` = número de la primera adicional).
-export function ClausulasAdicionalesEditor(props: {
-  clausulas: ClausulaAdicional[]
-  onChange: (clausulas: ClausulaAdicional[]) => void
-  desde: number
-  editable: boolean
-  guardando: boolean
-}) {
-  const { clausulas, onChange, desde, editable, guardando } = props
-  const deshabilitado = !editable || guardando
-  return (
-    <div className="space-y-3">
-      <p className="text-xs font-medium text-muted-foreground">Cláusulas adicionales (van después de la {ordinalClausula(desde - 1).toLowerCase()})</p>
-      {clausulas.length === 0 && <p className="text-xs text-muted-foreground">No hay cláusulas adicionales.</p>}
-      {clausulas.map((c, i) => {
-        const cambiar = (cambio: Partial<ClausulaAdicional>) => onChange(clausulas.map((x, j) => (j === i ? { ...x, ...cambio } : x)))
-        const vacia = !c.titulo.trim() || !c.texto.trim()
-        return (
-          <div key={i} data-foco={`clausulasAdicionales:${i}`} className={`space-y-2 rounded-md border p-3 ${ORIGEN[vacia ? "vacio" : "editado"].borde}`}>
-            <div className="flex items-center gap-2">
-              <span className="shrink-0 text-xs font-semibold">{ordinalClausula(desde + i)}.</span>
-              <input
-                aria-label={`Título de la cláusula adicional ${i + 1}`}
-                value={c.titulo}
-                onChange={(e) => cambiar({ titulo: e.target.value })}
-                placeholder="Título de la cláusula"
-                disabled={deshabilitado}
-                className={claseCampo}
-              />
-              <ChipOrigen origen={vacia ? "vacio" : "editado"} />
-              {editable && (
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="Quitar cláusula"
-                  disabled={guardando}
-                  onClick={() => onChange(clausulas.filter((_, j) => j !== i))}
-                >
-                  <Trash2 className="size-3.5 text-destructive" />
-                </Button>
-              )}
-            </div>
-            <textarea
-              rows={3}
-              aria-label={`Texto de la cláusula adicional ${i + 1}`}
-              value={c.texto}
-              onChange={(e) => cambiar({ texto: e.target.value })}
-              placeholder="Texto de la cláusula"
-              disabled={deshabilitado}
-              className={claseArea}
-            />
-          </div>
-        )
-      })}
-      {editable && (
-        <Button type="button" size="sm" variant="outline" disabled={guardando} onClick={() => onChange([...clausulas, { titulo: "", texto: "" }])}>
-          <Plus className="size-4" /> Agregar cláusula
         </Button>
       )}
     </div>

@@ -17,11 +17,11 @@ import {
   cantidadEnLetras,
   pesosSinSimbolo,
   valorEnLetras,
-  type ClausulaAdicional,
   type DatosExtraMinuta,
   type OrigenDato,
 } from "@/lib/minuta-mano-obra"
 import { TIPOS_DOCUMENTO_ARRENDADOR, type TipoDocumentoArrendador } from "@/lib/minuta-arrendamiento"
+import { leerAjustesClausulas, limpiarAjustesClausulas, sinAjustes, type AjustesClausulas } from "@/lib/minuta-clausulas"
 
 export const VERSION_MINUTA_SERVICIOS = 1
 
@@ -67,8 +67,8 @@ export type MinutaServicios = {
   departamentoEjecucion: string
   // Décima octava: domicilio
   domicilioCiudad: string
-  // Cláusulas agregadas después de la décima novena
-  clausulasAdicionales: ClausulaAdicional[]
+  // Cláusulas: lo que Jurídica borró, reescribió o añadió (lib/minuta-clausulas.ts)
+  clausulas: AjustesClausulas
 }
 
 // ---------------------------------------------------------------- texto de la plantilla
@@ -93,29 +93,6 @@ export const OBLIGACIONES_CONTRATANTE_SERVICIOS = [
   "reconocer a el contratista los honorarios como remuneración pactada dentro del plazo establecido.",
 ]
 
-// Títulos de las cláusulas, en el orden y con la numeración de la plantilla.
-export const CLAUSULAS_SERVICIOS = [
-  "PRIMERA- OBJETO",
-  "SEGUNDA. – OBLIGACIONES GENERALES DEL CONTRATISTA",
-  "TERCERA- OBLIGACIONES ESPECÍFICAS DEL CONTRATISTA",
-  "CUARTA-OBLIGACIONES GENERALES DEL CONTRATANTE",
-  "QUINTA-DURACIÓN O PLAZO",
-  "SEXTA-VALOR",
-  "SÉPTIMA-SUPERVISIÓN",
-  "OCTAVA- CLÁUSULA PENAL PECUNIARIA",
-  "NOVENA- LUGAR DE EJECUCIÓN",
-  "DÉCIMA- SUSPENSIÓN, TERMINACIÓN ANTICIPADA O PRÓRROGA",
-  "DÉCIMA PRIMERA- CAUSALES DE TERMINACIÓN",
-  "DÉCIMA SEGUNDA- CESIÓN",
-  "DÉCIMA TERCERA- SOLUCIÓN DE CONTROVERSIAS",
-  "DÉCIMA CUARTA- MODIFICACIONES",
-  "DÉCIMA QUINTA- INDEPENDENCIA",
-  "DÉCIMA SEXTA-CONFIDENCIALIDAD",
-  "DÉCIMA SÉPTIMA- LIQUIDACIÓN",
-  "DÉCIMA OCTAVA - DOMICILIO CONTRACTUAL",
-  "DÉCIMA NOVENA: NOTIFICACIONES",
-]
-export const PRIMERA_CLAUSULA_ADICIONAL_SERVICIOS = CLAUSULAS_SERVICIOS.length + 1
 
 // ---------------------------------------------------------------- valores por defecto
 const conUnidad = (n: number, singular: string, plural: string) => `${cantidadEnLetras(n)} ${n === 1 ? singular : plural}`
@@ -213,7 +190,7 @@ export function minutaServiciosPorDefecto(d: SolicitudContratoDetalle, extra: Da
     municipioEjecucion: ciudadProyecto,
     departamentoEjecucion: d.domicilioDepartamento ?? "",
     domicilioCiudad: ciudadProyecto,
-    clausulasAdicionales: [],
+    clausulas: sinAjustes(),
   }
 }
 
@@ -249,7 +226,7 @@ export function minutaServiciosVacia(): MinutaServicios {
     municipioEjecucion: "",
     departamentoEjecucion: "",
     domicilioCiudad: "",
-    clausulasAdicionales: [],
+    clausulas: sinAjustes(),
   }
 }
 
@@ -259,17 +236,12 @@ export function mezclarMinutaServicios(defecto: MinutaServicios, guardada: unkno
   if (!guardada || typeof guardada !== "object" || Array.isArray(guardada)) return defecto
   const g = guardada as Record<string, unknown>
   const r: Record<string, unknown> = { ...defecto }
+  r.clausulas = leerAjustesClausulas(g.clausulas, g.clausulasAdicionales)
   for (const clave of Object.keys(defecto) as (keyof MinutaServicios)[]) {
-    if (clave === "v" || !(clave in g)) continue
+    if (clave === "v" || clave === "clausulas" || !(clave in g)) continue
     const base = defecto[clave]
     const valor = g[clave]
-    if (clave === "clausulasAdicionales") {
-      if (Array.isArray(valor)) {
-        r.clausulasAdicionales = valor
-          .filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === "object")
-          .map((x) => ({ titulo: String(x.titulo ?? ""), texto: String(x.texto ?? "") }))
-      }
-    } else if (Array.isArray(base)) {
+    if (Array.isArray(base)) {
       if (Array.isArray(valor)) r[clave] = valor.map((x) => String(x ?? ""))
     } else if (clave === "contratistaTipoPersona") {
       if (valor === "natural" || valor === "juridica") r[clave] = valor
@@ -290,9 +262,7 @@ export function limpiarMinutaServicios(m: MinutaServicios): MinutaServicios {
     obligacionesGenerales: lista(m.obligacionesGenerales),
     obligacionesEspecificas: lista(m.obligacionesEspecificas),
     obligacionesContratante: lista(m.obligacionesContratante),
-    clausulasAdicionales: m.clausulasAdicionales
-      .map((c) => ({ titulo: c.titulo.trim(), texto: c.texto.trim() }))
-      .filter((c) => c.titulo || c.texto),
+    clausulas: limpiarAjustesClausulas(m.clausulas),
   }
 }
 

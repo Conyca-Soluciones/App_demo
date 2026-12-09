@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import {
   CampoMinuta,
   ChipOrigen,
-  ClausulasAdicionalesEditor,
+  AvisoCambiosSolicitud,
   LeyendaOrigen,
   ListaEditable,
   PanelVistaPrevia,
@@ -24,12 +24,10 @@ import { leerNumero, pesos, type SolicitudContratoDetalle } from "@/lib/contrato
 import { origenRenglon, valorEnLetras, type OrigenDato } from "@/lib/minuta-mano-obra"
 import { TIPOS_DOCUMENTO_ARRENDADOR } from "@/lib/minuta-arrendamiento"
 import {
-  CLAUSULAS_VEHICULO,
   OBLIGACIONES_CONTRATANTE_VEHICULO,
   OBLIGACIONES_ESPECIFICAS_VEHICULO,
   OBLIGACIONES_GENERALES_VEHICULO,
   OPCIONES_GARANTIA_VEHICULO,
-  PRIMERA_CLAUSULA_ADICIONAL_VEHICULO,
   nombreArchivoMinutaVehiculo,
   obligacionOferta,
   origenCampoVehiculo,
@@ -37,6 +35,7 @@ import {
 } from "@/lib/minuta-vehiculo"
 import { guardarMinutaVehiculo, obtenerMinutaVehiculo, type MinutaContratoVehiculo } from "@/app/(app)/contratos/pre-aprobacion/actions"
 import { SelectorRepresentante } from "@/components/selector-representante"
+import { ClausulasMinutaEditor } from "@/components/minuta-clausulas-editor"
 
 // ---------------------------------------------------------------------------
 // Editor de la minuta de alquiler de vehículo o maquinaria dentro del detalle
@@ -154,7 +153,7 @@ export function MinutaVehiculoEditor({ detalle, puedeEditar }: { detalle: Solici
     setAviso(null)
     try {
       const r = await guardarMinutaVehiculo(detalle.id, m)
-      setDatos((d) => (d ? { ...d, guardadaAt: r.guardadaAt, guardadaPorNombre: null } : d))
+      setDatos((d) => (d ? { ...d, guardadaAt: r.guardadaAt, guardadaPorNombre: null, cambiosSolicitud: [] } : d))
       setCambios(false)
       setAviso({ ok: true, texto: "Minuta guardada." })
     } catch (e) {
@@ -229,6 +228,7 @@ export function MinutaVehiculoEditor({ detalle, puedeEditar }: { detalle: Solici
           )}
         </div>
         {aviso && <p className={`text-sm ${aviso.ok ? "text-emerald-700" : "text-destructive"}`}>{aviso.texto}</p>}
+        <AvisoCambiosSolicitud claves={datos.cambiosSolicitud} />
         <LeyendaOrigen />
 
         <Seccion titulo="Contratante" ayuda="La empresa del proyecto.">
@@ -370,22 +370,11 @@ export function MinutaVehiculoEditor({ detalle, puedeEditar }: { detalle: Solici
           </div>
         </Seccion>
 
-        <Seccion titulo="Cláusulas" ayuda="Las de la plantilla van con su texto fijo; aquí se agregan otras.">
-          <details className="rounded-md border">
-            <summary className="cursor-pointer px-3 py-2 text-xs font-medium">Cláusulas de la plantilla ({CLAUSULAS_VEHICULO.length}) — texto fijo</summary>
-            <ol className="space-y-1 border-t px-3 py-2 text-xs">
-              {CLAUSULAS_VEHICULO.map((t) => (
-                <li key={t} className="flex items-center gap-2">
-                  <ChipOrigen origen="plantilla" />
-                  <span>{t}</span>
-                </li>
-              ))}
-            </ol>
-          </details>
-          <ClausulasAdicionalesEditor
-            clausulas={m.clausulasAdicionales}
-            onChange={(clausulasAdicionales) => actualizar({ clausulasAdicionales })}
-            desde={PRIMERA_CLAUSULA_ADICIONAL_VEHICULO}
+        <Seccion titulo="Cláusulas" ayuda="Haz clic en «Cláusulas» para verlas todas: cada una se puede borrar o modificar, y se pueden añadir otras.">
+          <ClausulasMinutaEditor
+            contratoId={detalle.id}
+            minuta={m}
+            onChange={(clausulas) => actualizar({ clausulas })}
             editable={editable}
             guardando={guardando}
           />

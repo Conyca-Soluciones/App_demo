@@ -4362,6 +4362,34 @@ proyecto actual; filtro por estado y proyecto) y las **pre-aprueba**,
   contratos).
 
 
+## Cláusulas editables y la minuta sigue a la solicitud (2026-12-09)
+
+Pedidos de la usuaria (Jurídica). Sin migración.
+- **Cláusulas** (`lib/minuta-clausulas.ts`, `components/minuta-clausulas-pdf.tsx`,
+  `components/minuta-clausulas-editor.tsx`): en el editor de cualquier minuta (las 6 plantillas), la sección
+  "Cláusulas" se abre con un clic y muestra TODAS las cláusulas con su texto; cada una se borra (se puede
+  restaurar), se modifica (título y texto) o se añade otra en cualquier punto. Se guarda en
+  `minuta_datos.clausulas` como AJUSTES sobre la plantilla (`cambios[id] = {borrada, titulo, texto}`,
+  `nuevas[] = {id, despuesDe, titulo, texto}`; id = "c<número de la plantilla>"); lo que nadie tocó sale
+  con el texto de siempre. El texto de la plantilla sigue en los PDF: cada cláusula va en
+  `<Cl titulo="…">{(t) => …}</Cl>` dentro de `<ClausulasMinuta>`, y las tablas y listas en
+  `<Fijo etiqueta="…">`. **Una cláusula nueva en una plantilla: envolverla igual** (si no, no sale en el
+  editor). Numeración: mientras no se borre ni añada nada antes, cada cláusula conserva su título (algunas
+  plantillas saltan números); desde el primer cambio, corrida (`ordenarClausulas`). Texto reescrito: un
+  párrafo por línea, `{dato}` = el dato de la minuta tal como sale en el PDF (así sigue a la solicitud;
+  `campoResaltable` marca cada dato con un fragmento de key "campo:<clave>"), `**negrita**`, y `[[…]]` =
+  la tabla o lista de la cláusula (se edita en su sección; si se borra la línea, no sale). El editor pide
+  los textos al servidor (`obtenerClausulasMinuta`: lee el árbol del PDF sin dibujarlo). Las "cláusulas
+  adicionales" guardadas antes pasan a nuevas al final (`leerAjustesClausulas`). Otrosí y hoja del contrato
+  general: sin cambios (el otrosí ya se redacta cláusula por cláusula).
+- **La minuta sigue a la solicitud** (`lib/minuta-base.ts`; caso CJ-001-0002, combustible: la solicitud
+  pasó de $18.000.000 a $8.000.000 y la minuta guardada seguía en 18). Al guardar o enviar la minuta se
+  guarda también `minuta_datos.__base` = cómo la llenaba la solicitud en ese momento. Al abrirla, cada dato
+  igual a esa base toma el valor de la solicitud de hoy (`seguirSolicitud`); lo que Jurídica cambió a mano
+  se conserva y, si la solicitud también lo cambió, el editor lo avisa en ámbar (`cambiosSolicitud`). No
+  siguen: fecha de firma y cláusulas. Minutas guardadas antes (sin base): lo guardado gana, como antes.
+  `mezclar…` ignora `__base` y el historial no lo muestra.
+
 ## Aprobación de contratos por Subgerencia `/contratos/aprobacion-minutas` (2026-10-13)
 
 En el menú: **Pre aprobación de contratos** (`contratos.preaprobacion`, Jurídica)
