@@ -4395,6 +4395,12 @@ proyecto actual; filtro por estado y proyecto) y las **pre-aprueba**,
   Plantilla actualizada (2026-10-20): el parágrafo tercero de la quinta dice
   "Se le hará retención en garantía del (X) de cada factura o cuenta de cobro
   de acta parcial… acta de liquidación del contrato".
+- **Obligaciones de la plantilla en la solicitud** (2026-12-09, decisión del usuario): en "Obligaciones
+  específicas" de la solicitud, una tabla de solo lectura con las que ya trae la plantilla del tipo elegido
+  (`obligacionesPlantilla`, `lib/obligaciones-plantilla.ts`: mano de obra y obra = `OBLIGACIONES_ESPECIFICAS_*`,
+  vehículo = `OBLIGACIONES_ESPECIFICAS_VEHICULO`, suministro = las del contratista, arrendamiento = las del
+  arrendador, servicios = ninguna). Debajo, "Obligaciones adicionales" (las de la solicitud, como antes; la
+  minuta las suma después de las de la plantilla). Si se cambia una lista en `lib/minuta-*`, la tabla cambia sola.
 - **Minuta de mano de obra, plantilla GJ-F-003 versión 04** (2026-10-20):
   mismas 27 cláusulas que obra TC, así que usa el MISMO lib/editor/PDF
   (`lib/minuta-obra.ts`, `components/minuta-obra-{editor,pdf}.tsx`) con

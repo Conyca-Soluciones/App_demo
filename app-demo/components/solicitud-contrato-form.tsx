@@ -65,6 +65,7 @@ import {
 import { CampoFecha } from "@/components/ui/campo-fecha"
 import { MetodoPagoContrato } from "@/components/metodo-pago-contrato"
 import { CuentasTercero } from "@/components/cuentas-tercero"
+import { obligacionesPlantilla } from "@/lib/obligaciones-plantilla"
 
 // ---------------------------------------------------------------------------
 // Formulario de solicitud de contrato. El director elige el tipo (eso define
@@ -248,6 +249,48 @@ function Seccion({ titulo, ayuda, children }: { titulo: string; ayuda?: string; 
       </div>
       {children}
     </section>
+  )
+}
+
+// Obligaciones que ya trae la plantilla de la minuta del tipo elegido (solo lectura).
+function TablaObligacionesPlantilla({ tipo }: { tipo: string }) {
+  const plantilla = obligacionesPlantilla(tipo as Parameters<typeof obligacionesPlantilla>[0])
+  if (!tipo || !plantilla) {
+    return <p className="text-xs text-muted-foreground">Elige el tipo de contrato para ver las obligaciones de su plantilla.</p>
+  }
+  if (plantilla.obligaciones.length === 0) {
+    return (
+      <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+        La plantilla de este tipo de contrato no trae obligaciones específicas: escríbelas abajo.
+      </p>
+    )
+  }
+  return (
+    <div className="overflow-hidden rounded-md border">
+      <table className="w-full table-fixed text-sm">
+        <caption className="border-b bg-muted/40 px-3 py-2 text-left text-xs font-medium">
+          {plantilla.titulo} · {plantilla.obligaciones.length}
+        </caption>
+        <thead className="bg-primary text-primary-foreground">
+          <tr>
+            <th scope="col" className="w-12 px-3 py-1.5 text-right text-xs font-medium">
+              N°
+            </th>
+            <th scope="col" className="px-3 py-1.5 text-left text-xs font-medium">
+              Obligación
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {plantilla.obligaciones.map((o, i) => (
+            <tr key={i} className="border-t align-top even:bg-muted/30">
+              <td className="px-3 py-1.5 text-right text-xs text-muted-foreground tabular-nums">{i + 1}</td>
+              <td className="px-3 py-1.5 break-words">{o}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
@@ -1554,13 +1597,15 @@ export function SolicitudContratoForm({
           [
             "obligaciones",
             "Obligaciones específicas *",
-            "Adicionales a las propias del tipo de contrato. Obligatorio: si de verdad no hay, escribe «N/A» o «No aplica».",
+            "La tabla trae las que ya están en la plantilla del tipo de contrato (van solas en la minuta). Abajo escribe solo las adicionales; si no hay, escribe «N/A» o «No aplica».",
             "Agregar obligación",
           ],
           ["entregables", "Entregables *", "Obligatorio: si de verdad no hay, escribe «N/A» o «No aplica».", "Agregar entregable"],
         ] as const
       ).map(([campo, titulo, ayuda, boton]) => (
         <Seccion key={campo} titulo={titulo} ayuda={ayuda}>
+          {campo === "obligaciones" && <TablaObligacionesPlantilla tipo={f.tipo} />}
+          {campo === "obligaciones" && f.tipo && <p className="text-sm font-medium">Obligaciones adicionales</p>}
           {f[campo].length > 0 && (
             <ol className="space-y-2">
               {f[campo].map((texto, i) => (
