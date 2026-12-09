@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { BuscadorAsync, type OpcionBuscador } from "@/components/buscador-async"
 import { CampoSoporte } from "@/components/campo-soporte"
 import { NuevoTerceroDialogo } from "@/components/tercero-dialogo"
-import { listarBancos } from "@/app/(app)/ayf/terceros/actions"
+import { listarBancos, puedeCrearTerceroSinRut } from "@/app/(app)/ayf/terceros/actions"
 import type { Banco, TerceroBasico } from "@/lib/terceros"
 import { CampoFecha } from "@/components/ui/campo-fecha"
 import { formatoMoneda } from "@/lib/pagos"
@@ -131,13 +131,17 @@ export function ItemRequisicionAdminDialog({
   // "Crear tercero" (el formulario normal de Terceros): para quien factura o para el titular.
   const [crearPara, setCrearPara] = useState<"factura" | "titular" | null>(null)
   const [bancos, setBancos] = useState<Banco[] | null>(null)
+  // Financiera puede crearlo sin RUT (20270101010700).
+  const [sinRutPermitido, setSinRutPermitido] = useState(false)
   const [cargandoBancos, setCargandoBancos] = useState(false)
   async function abrirCrearTercero(para: "factura" | "titular") {
     setError(null)
     if (!bancos) {
       setCargandoBancos(true)
       try {
-        setBancos(await listarBancos())
+        const [b, sinRut] = await Promise.all([listarBancos(), puedeCrearTerceroSinRut().catch(() => false)])
+        setBancos(b)
+        setSinRutPermitido(sinRut)
       } catch (e) {
         setError(e instanceof Error ? e.message : "No se pudieron cargar los bancos.")
         return
@@ -566,6 +570,7 @@ export function ItemRequisicionAdminDialog({
             onExistente={usarTercero}
             textoExistente="Usar este tercero"
             rutOpcional={nomina}
+            permitirSinRut={sinRutPermitido}
           />
         )}
       </DialogContent>

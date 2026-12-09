@@ -229,7 +229,8 @@ export async function crearTercero(
   certificacion: ArchivoSubido | null,
   // null solo desde la nómina para una persona natural (rutOpcional, 20270101008600).
   rut: ArchivoSubido | null,
-  { rutOpcional = false }: { rutOpcional?: boolean } = {}
+  // sinRut: "Sin RUT", solo Financiera, Líder Financiera y Administrador (lo revisa la base, 20270101010700).
+  { rutOpcional = false, sinRut = false }: { rutOpcional?: boolean; sinRut?: boolean } = {}
 ): Promise<TerceroBasico> {
   const r = validarTercero(crudo)
   if (!r.ok) throw new Error(Object.values(r.errores)[0] ?? "Revisa los datos del tercero.")
@@ -242,7 +243,7 @@ export async function crearTercero(
     cuenta = rc.datos
     if (!certificacion?.ruta) throw new Error("Adjunta la certificación bancaria.")
   }
-  if (!rut?.ruta && rutObligatorio(d.tipoDocumento, rutOpcional)) throw new Error("Adjunta el RUT.")
+  if (!sinRut && !rut?.ruta && rutObligatorio(d.tipoDocumento, rutOpcional)) throw new Error("Adjunta el RUT.")
 
   const supabase = await createClient()
   const { data, error } = await supabase.rpc("crear_tercero", {
@@ -260,8 +261,9 @@ export async function crearTercero(
       direccion: d.contacto.direccion,
       ciudad: d.contacto.ciudad,
       observaciones: d.observaciones ?? "",
-      rut: rut?.ruta ? rut : null,
+      rut: !sinRut && rut?.ruta ? rut : null,
       rut_opcional: rutOpcional,
+      sin_rut: sinRut,
       sin_cuenta: cuenta === null,
     },
     p_cuenta: cuenta
@@ -604,4 +606,13 @@ export async function verificarCuentas(ids: string[]): Promise<number> {
     n += data?.length ?? 0
   }
   return n
+}
+
+// Si quien consulta puede crear terceros sin RUT: solo los roles Financiera, Líder
+// Financiera y Administrador. La casilla sale al crear el tercero desde Pagos
+// administrativos; la base lo revisa otra vez (20270101010700).
+const ROLES_SIN_RUT = ["financiera", "lider_financiera", "administrador"]
+export async function puedeCrearTerceroSinRut(): Promise<boolean> {
+  const permisos = await obtenerPermisosRol()
+  return ROLES_SIN_RUT.includes(permisos?.rolClave ?? "")
 }

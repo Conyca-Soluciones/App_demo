@@ -835,6 +835,7 @@ export function NuevoTerceroDialogo({
   textoExistente = "Usar este tercero",
   documentoInicial,
   rutOpcional = false,
+  permitirSinRut = false,
 }: {
   abierto: boolean
   bancos: Banco[]
@@ -846,6 +847,9 @@ export function NuevoTerceroDialogo({
   documentoInicial?: string
   // Desde la nómina (20270101008600): una persona natural se crea sin RUT.
   rutOpcional?: boolean
+  // Casilla "Sin RUT" (20270101010700): desde Pagos administrativos y solo para
+  // Financiera; quien abre el diálogo decide si la muestra (la base lo revisa otra vez).
+  permitirSinRut?: boolean
 }) {
   const [datos, setDatos] = useState(() => ({
     ...TERCERO_VACIO,
@@ -880,6 +884,7 @@ export function NuevoTerceroDialogo({
   // (20270101000300).
   const [certificacion, setCertificacion] = useState<File | null>(null)
   const [rut, setRut] = useState<File | null>(null)
+  const [sinRut, setSinRut] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Errores por campo (todos a la vez); cada uno se borra al corregir su campo.
@@ -888,7 +893,8 @@ export function NuevoTerceroDialogo({
   const uid = useId()
 
   const esNit = datos.tipoDocumento === "NIT"
-  const pideRut = rutObligatorio(datos.tipoDocumento, rutOpcional)
+  const conSinRut = permitirSinRut && sinRut
+  const pideRut = !conSinRut && rutObligatorio(datos.tipoDocumento, rutOpcional)
 
   // Cambia los datos y quita el error de los campos tocados.
   function ponerDatos(cambio: Partial<typeof datos>) {
@@ -974,13 +980,14 @@ export function NuevoTerceroDialogo({
       }
       if ((!rut && pideRut) || (!sinCuenta && !certificacion)) throw new Error("Adjunta los archivos que faltan.")
       const cert = !sinCuenta && certificacion ? await subir(certificacion, "la certificación") : null
-      const archivoRut = rut ? await subir(rut, "el RUT") : null
-      const creado = await crearTercero(datos, sinCuenta ? null : cuenta, cert, archivoRut, { rutOpcional })
+      const archivoRut = rut && !conSinRut ? await subir(rut, "el RUT") : null
+      const creado = await crearTercero(datos, sinCuenta ? null : cuenta, cert, archivoRut, { rutOpcional, sinRut: conSinRut })
       setDatos(TERCERO_VACIO)
       setCuenta(CUENTA_VACIA)
       setSinCuenta(false)
       setCertificacion(null)
       setRut(null)
+      setSinRut(false)
       onCreado(creado)
     } catch (e) {
       if (subidas.length > 0) await supabase.storage.from("terceros").remove(subidas.map((x) => x.ruta))
@@ -1124,20 +1131,40 @@ export function NuevoTerceroDialogo({
                 }}
               />
             )}
-            <CampoArchivoTercero
-              etiqueta="RUT"
-              opcional={!pideRut}
-              archivo={rut}
-              ocupado={ocupado}
-              error={errores.rut}
-              onCambiar={(f, problema) => {
-                setError(problema)
-                if (problema) return
-                setRut(f)
-                quitarError("rut")
-              }}
-            />
+            {!conSinRut && (
+              <CampoArchivoTercero
+                etiqueta="RUT"
+                opcional={!pideRut}
+                archivo={rut}
+                ocupado={ocupado}
+                error={errores.rut}
+                onCambiar={(f, problema) => {
+                  setError(problema)
+                  if (problema) return
+                  setRut(f)
+                  quitarError("rut")
+                }}
+              />
+            )}
           </div>
+          {permitirSinRut && (
+            <label className="flex cursor-pointer items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={sinRut}
+                onChange={(e) => {
+                  setSinRut(e.target.checked)
+                  if (e.target.checked) setRut(null)
+                  quitarError("rut")
+                  setError(null)
+                }}
+              />
+              <span>
+                Crear sin RUT <span className="text-muted-foreground">(solo Financiera y Administrador; el RUT se puede subir después en su ficha)</span>
+              </span>
+            </label>
+          )}
           <p className="text-xs text-muted-foreground">
             {sinCuenta
               ? "Sin cuenta no se le puede pagar por transferencia; se le puede agregar después en su ficha (Terceros › Agregar cuenta)."
