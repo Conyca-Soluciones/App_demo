@@ -7,6 +7,7 @@ import { esCantidadEnteraPositiva } from "@/lib/numeros"
 import { createClient } from "@/lib/supabase/server"
 import { obtenerPermisosRol, obtenerPermisosUsuario, obtenerUsuarioId } from "@/lib/permisos"
 import { hoyColombia } from "@/lib/fechas"
+import type { ResultadoAccion } from "@/lib/caja-menor"
 import { normalizarDireccion, validarDireccion } from "@/lib/direccion-entrega"
 import { cortarPagina, rangoPagina } from "@/lib/paginacion"
 import { limiteBusqueda, puedeBuscar } from "@/lib/busqueda"
@@ -508,7 +509,9 @@ export type NuevaRequisicionExtraordinaria = {
   direccionEntrega: string
 }
 
-export async function crearRequisicionExtraordinaria(input: NuevaRequisicionExtraordinaria) {
+// Revisa una extraordinaria (crear o corregir) y pasa las cantidades de unidades
+// de compra a la unidad del APU (la que guarda la base).
+async function lineasExtraordinariaEnUso(supabase: Supa, input: NuevaRequisicionExtraordinaria) {
   if (!input.justificacion.trim()) throw new Error("Escribe por qué se necesita más de lo presupuestado.")
   const errorDireccion = validarDireccion(input.direccionEntrega)
   if (errorDireccion) throw new Error(errorDireccion)
@@ -526,7 +529,6 @@ export async function crearRequisicionExtraordinaria(input: NuevaRequisicionExtr
     throw new Error("La fecha requerida no puede ser anterior a hoy.")
   }
 
-  const supabase = await createClient()
   // Unidades de compra -> unidad del APU (si el insumo está en el APU del ítem).
   const conv = await conversionesItemInsumo(supabase, input.lineas)
   const lineasUso = input.lineas.map((l) => {
@@ -536,6 +538,12 @@ export async function crearRequisicionExtraordinaria(input: NuevaRequisicionExtr
     }
     return { ...l, cantidad: cantidadEnUso(l.cantidad, c?.factor ?? 1) }
   })
+  return lineasUso
+}
+
+export async function crearRequisicionExtraordinaria(input: NuevaRequisicionExtraordinaria) {
+  const supabase = await createClient()
+  const lineasUso = await lineasExtraordinariaEnUso(supabase, input)
   const { data, error } = await supabase.rpc("crear_requisicion_extraordinaria_con_direccion", {
     p_lineas: lineasUso.map((l) => ({
       presupuesto_item_id: l.presupuestoItemId,
@@ -550,6 +558,93 @@ export async function crearRequisicionExtraordinaria(input: NuevaRequisicionExtr
   if (error) throw new Error(error.message)
   const r = data as { id: string; numero: number; codigo?: string }
   return { requisicionId: r.id, numero: Number(r.numero), codigo: r.codigo ?? `N° ${r.numero}` }
+}
+
+// Extraordinaria DEVUELTA por Gerencia (20270101010500): lo que necesita el
+// formulario para corregirla sin volver a montarla. Solo quien la pidió.
+export type ExtraordinariaParaCorregir = {
+  id: string
+  codigo: string
+  versionId: string
+  motivo: string | null
+  fechaRequerida: string
+  urgente: boolean
+  justificacion: string
+  direccionEntrega: string
+  lineas: { insumo: InsumoMaestro; item: ItemParaExtraordinaria; info: InsumoEnItem; cantidad: number }[]
+}
+
+export async function cargarExtraordinariaParaCorregir(id: string): Promise<ExtraordinariaParaCorregir> {
+  const userId = await obtenerUsuarioId()
+  if (!userId) throw new Error("No autenticado.")
+  const detalle = await obtenerRequisicion(id)
+  if (!detalle.extraordinaria || detalle.solicitanteId !== userId || !detalle.devuelta) {
+    throw new Error("Solo quien la pidió corrige una requisición extraordinaria devuelta por Gerencia.")
+  }
+  const supabase = await createClient()
+  const { data: pres, error } = await supabase
+    .from("presupuestos")
+    .select("version_actual_id")
+    .eq("proyecto_id", detalle.proyectoId!)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!pres?.version_actual_id) throw new Error("El proyecto no tiene presupuesto vigente.")
+  const versionId = pres.version_actual_id as string
+  const { data: items, error: errItems } = await supabase
+    .from("presupuesto_items")
+    .select("id, unidad, version_id")
+    .in("id", [...new Set(detalle.lineas.map((l) => l.presupuestoItemId))])
+  if (errItems) throw new Error(errItems.message)
+  const itemPorId = new Map((items ?? []).map((i) => [i.id as string, i]))
+  // Un ítem que ya no es de la versión vigente no se puede volver a pedir: se quita.
+  const vigentes = detalle.lineas.filter((l) => itemPorId.get(l.presupuestoItemId)?.version_id === versionId)
+  // Lo que dice el APU de cada línea (como al agregarla en el formulario).
+  const infos = await Promise.all(vigentes.map((l) => insumoEnItem(l.presupuestoItemId, l.insumoId)))
+  return {
+    id,
+    codigo: detalle.codigo,
+    versionId,
+    motivo: detalle.motivoRechazo,
+    fechaRequerida: detalle.fechaRequerida && detalle.fechaRequerida >= hoyColombia() ? detalle.fechaRequerida : "",
+    urgente: detalle.urgente,
+    justificacion: detalle.justificacion ?? "",
+    direccionEntrega: detalle.direccionEntrega ?? "",
+    lineas: vigentes.map((l, i) => ({
+      insumo: { id: l.insumoId, codigo: l.insumoCodigo, descripcion: l.insumoDescripcion, um: l.insumoUm },
+      item: {
+        id: l.presupuestoItemId,
+        codigo: l.itemCodigo,
+        descripcion: l.itemDescripcion,
+        unidad: (itemPorId.get(l.presupuestoItemId)?.unidad as string | null) ?? null,
+      },
+      info: infos[i],
+      cantidad: l.cantidad,
+    })),
+  }
+}
+
+// Corrige y reenvía a Gerencia una extraordinaria devuelta: mismo número, líneas nuevas.
+export async function corregirRequisicionExtraordinaria(
+  id: string,
+  input: NuevaRequisicionExtraordinaria
+): Promise<ResultadoAccion<{ requisicionId: string; numero: number; codigo: string }>> {
+  try {
+    const supabase = await createClient()
+    const lineasUso = await lineasExtraordinariaEnUso(supabase, input)
+    const { data, error } = await supabase.rpc("corregir_requisicion_extraordinaria", {
+      p_id: id,
+      p_lineas: lineasUso.map((l) => ({ presupuesto_item_id: l.presupuestoItemId, insumo_id: l.insumoId, cantidad: l.cantidad })),
+      p_fecha_requerida: input.fechaRequerida,
+      p_urgente: input.urgente,
+      p_justificacion: input.justificacion.trim(),
+      p_direccion_entrega: normalizarDireccion(input.direccionEntrega),
+    })
+    if (error) return { ok: false, error: error.message }
+    const r = data as { id: string; numero: number; codigo?: string }
+    return { ok: true, valor: { requisicionId: r.id, numero: Number(r.numero), codigo: r.codigo ?? `N° ${r.numero}` } }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo reenviar la requisición." }
+  }
 }
 
 // Con insumos que no están en el maestro (20270101005500): la extraordinaria
@@ -631,6 +726,9 @@ export type RequisicionDetalle = RequisicionResumen & {
   // historial); null si nunca se modificó. La fecha de la requisición
   // (createdAt) no cambia al modificarla.
   modificadaAt: string | null
+  // Extraordinaria devuelta por Gerencia para corregir (20270101010500): el
+  // último evento "devuelta" sin una corrección después. motivoRechazo trae el motivo.
+  devuelta: boolean
 }
 
 export type FiltrosRequisiciones = {
@@ -788,8 +886,10 @@ export async function obtenerRequisicion(id: string): Promise<RequisicionDetalle
   const resumen = mapResumen(data)
   // El historial ya viene validado por la base (solo quien ve la requisición).
   let modificadaAt: string | null = null
+  let devueltaAt: string | null = null
   for (const e of ((historial.data ?? []) as { evento: string; created_at: string }[])) {
     if (e.evento === "modificada" && (!modificadaAt || e.created_at > modificadaAt)) modificadaAt = e.created_at
+    if (e.evento === "devuelta" && (!devueltaAt || e.created_at > devueltaAt)) devueltaAt = e.created_at
   }
   const resuelta = lineas.find((l) => l._resueltoAt)
   return {
@@ -802,6 +902,8 @@ export async function obtenerRequisicion(id: string): Promise<RequisicionDetalle
     resueltoPorNombre: resuelta?._resolutor ?? null,
     resueltoAt: resuelta?._resueltoAt ?? null,
     modificadaAt,
+    devuelta:
+      resumen.extraordinaria && resumen.estado === "rechazada" && devueltaAt !== null && (!modificadaAt || devueltaAt > modificadaAt),
   }
 }
 

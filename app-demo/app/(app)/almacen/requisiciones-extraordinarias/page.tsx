@@ -9,7 +9,7 @@
 // cuánto contempla el presupuesto y cuánto se ha pedido ya. Ve todos los proyectos que el usuario tiene (no el proyecto actual).
 
 import { useEffect, useState } from "react"
-import { Check, ClipboardCheck, Loader2, TriangleAlert, X } from "lucide-react"
+import { Check, ClipboardCheck, Loader2, TriangleAlert, Undo2, X } from "lucide-react"
 import { EncabezadoPagina } from "@/components/encabezado-pagina"
 import { ConfirmarAprobacion } from "@/components/confirmar-aprobacion"
 import { BadgeEstadoRequisicion } from "@/components/badge-requisicion"
@@ -23,7 +23,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { formatearFechaHora, formatearFechaSinHora } from "@/lib/fechas"
 import type { EstadoRequisicion } from "@/lib/requisiciones-lineas"
+import { valorDe } from "@/lib/caja-menor"
 import {
+  devolverRequisicionExtraordinaria,
   listarRequisicionesExtraordinarias,
   puedeAprobarExtraordinarias,
   resolverRequisicionExtraordinaria,
@@ -78,6 +80,8 @@ export default function RequisicionesExtraordinarias() {
   const [abierta, setAbierta] = useState<RequisicionExtraordinaria | null>(null)
   const [porAprobar, setPorAprobar] = useState<RequisicionExtraordinaria | null>(null)
   const [porRechazar, setPorRechazar] = useState<RequisicionExtraordinaria | null>(null)
+  // Rechazar es definitivo; devolver deja que quien la pidió la corrija y la reenvíe (20270101010500).
+  const [modoRechazo, setModoRechazo] = useState<"rechazar" | "devolver">("rechazar")
   const [motivo, setMotivo] = useState("")
   const [procesando, setProcesando] = useState(false)
 
@@ -117,7 +121,8 @@ export default function RequisicionesExtraordinarias() {
     setProcesando(true)
     setError(null)
     try {
-      await resolverRequisicionExtraordinaria(r.id, accion, accion === "rechazado" ? motivo : undefined)
+      if (accion === "rechazado" && modoRechazo === "devolver") valorDe(await devolverRequisicionExtraordinaria(r.id, motivo))
+      else await resolverRequisicionExtraordinaria(r.id, accion, accion === "rechazado" ? motivo : undefined)
       setPorAprobar(null)
       setPorRechazar(null)
       setAbierta(null)
@@ -148,9 +153,24 @@ export default function RequisicionesExtraordinarias() {
         <Button
           size="sm"
           variant="outline"
+          className="h-8 border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800"
+          disabled={procesando}
+          title="Quien la pidió la corrige (cantidades, quitar o agregar insumos) y la vuelve a enviar"
+          onClick={() => {
+            setModoRechazo("devolver")
+            setPorRechazar(r)
+            setMotivo("")
+          }}
+        >
+          <Undo2 className="mr-1 h-4 w-4" /> Devolver
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
           className="h-8 border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700"
           disabled={procesando}
           onClick={() => {
+            setModoRechazo("rechazar")
             setPorRechazar(r)
             setMotivo("")
           }}
@@ -328,22 +348,31 @@ export default function RequisicionesExtraordinarias() {
       <Dialog open={porRechazar !== null} onOpenChange={(v) => !v && !procesando && setPorRechazar(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Rechazar requisición extraordinaria {porRechazar?.codigo}</DialogTitle>
+            <DialogTitle>
+              {modoRechazo === "devolver" ? "Devolver para corregir" : "Rechazar"} la requisición extraordinaria {porRechazar?.codigo}
+            </DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Quien la pidió recibe una notificación con este motivo.
+            {modoRechazo === "devolver"
+              ? "Quien la pidió recibe el aviso con lo que hay que corregir. La corrige (cambia cantidades, quita o agrega insumos) sin volver a montarla y vuelve aquí con el mismo número."
+              : "Es definitivo: quien la pidió recibe una notificación con este motivo y, si la necesita, tiene que pedir otra. Para que la corrija, usa «Devolver»."}
           </p>
-          <Textarea placeholder="Motivo (obligatorio)" value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} />
+          <Textarea
+            placeholder={modoRechazo === "devolver" ? "Qué hay que corregir (obligatorio)" : "Motivo (obligatorio)"}
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+            rows={3}
+          />
           <DialogFooter>
             <Button variant="outline" onClick={() => setPorRechazar(null)} disabled={procesando}>
               Cancelar
             </Button>
             <Button
-              variant="destructive"
+              variant={modoRechazo === "devolver" ? "default" : "destructive"}
               disabled={!motivo.trim() || procesando}
               onClick={() => porRechazar && resolver(porRechazar, "rechazado")}
             >
-              {procesando ? "Procesando..." : "Rechazar"}
+              {procesando ? "Procesando..." : modoRechazo === "devolver" ? "Devolver" : "Rechazar"}
             </Button>
           </DialogFooter>
         </DialogContent>

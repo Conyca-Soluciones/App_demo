@@ -28,13 +28,16 @@ import { CampoDireccionEntrega } from "@/components/campo-direccion-entrega"
 import { validarDireccion } from "@/lib/direccion-entrega"
 import { puedeBuscar } from "@/lib/busqueda"
 import { formatearFechaSinHora, hoyColombia } from "@/lib/fechas"
+import { valorDe } from "@/lib/caja-menor"
 import {
   buscarInsumos,
   buscarInsumosMaestro,
   buscarItemsPresupuesto,
+  corregirRequisicionExtraordinaria,
   crearRequisicionExtraordinaria,
   crearRequisicionExtraordinariaEnEspera,
   insumoEnItem,
+  type ExtraordinariaParaCorregir,
   type InsumoEnItem,
   type InsumoMaestro,
   type ItemParaExtraordinaria,
@@ -155,6 +158,7 @@ export function SolicitudExtraordinariaDialog({
   onOpenChange,
   versionId,
   inicial = null,
+  edicion = null,
   onCreada,
   onEnEspera,
 }: {
@@ -162,6 +166,9 @@ export function SolicitudExtraordinariaDialog({
   onOpenChange: (open: boolean) => void
   versionId: string
   inicial?: InicialExtraordinaria | null
+  // Devuelta por Gerencia (20270101010500): se corrige con lo que ya tenía y se
+  // reenvía con el mismo número. Sin insumos nuevos (solo del maestro).
+  edicion?: ExtraordinariaParaCorregir | null
   onCreada?: (creada: { requisicionId: string; numero: number; codigo: string }) => void
   // Con insumos nuevos: quedó en espera (cuántos insumos nuevos).
   onEnEspera?: (nuevos: number) => void
@@ -201,19 +208,29 @@ export function SolicitudExtraordinariaDialog({
     setCantidadNueva("")
   }
 
-  const [aperturaPrevia, setAperturaPrevia] = useState<{ open: boolean; inicial: InicialExtraordinaria | null } | null>(null)
-  if (aperturaPrevia === null || aperturaPrevia.open !== open || aperturaPrevia.inicial !== inicial) {
-    setAperturaPrevia({ open, inicial })
+  const [aperturaPrevia, setAperturaPrevia] = useState<{
+    open: boolean
+    inicial: InicialExtraordinaria | null
+    edicion: ExtraordinariaParaCorregir | null
+  } | null>(null)
+  if (aperturaPrevia === null || aperturaPrevia.open !== open || aperturaPrevia.inicial !== inicial || aperturaPrevia.edicion !== edicion) {
+    setAperturaPrevia({ open, inicial, edicion })
     if (open) {
       const primera = inicial ? lineaDesdeInicial(inicial) : null
-      setLineas(primera ? [primera] : [])
+      setLineas(
+        edicion
+          ? edicion.lineas.map((l) => ({ insumo: l.insumo, item: l.item, info: l.info, cantidad: String(l.cantidad) }))
+          : primera
+            ? [primera]
+            : []
+      )
       setNuevos([])
       setModo("presupuesto")
       limpiarNueva()
-      setFechaRequerida("")
-      setUrgente(false)
-      setJustificacion("")
-      setDireccion("")
+      setFechaRequerida(edicion?.fechaRequerida ?? "")
+      setUrgente(edicion?.urgente ?? false)
+      setJustificacion(edicion?.justificacion ?? "")
+      setDireccion(edicion?.direccionEntrega ?? "")
       setError(null)
     }
   }
@@ -296,7 +313,10 @@ export function SolicitudExtraordinariaDialog({
         justificacion,
         direccionEntrega: direccion,
       }
-      if (nuevos.length > 0) {
+      if (edicion) {
+        const corregida = valorDe(await corregirRequisicionExtraordinaria(edicion.id, datos))
+        onCreada?.(corregida)
+      } else if (nuevos.length > 0) {
         await crearRequisicionExtraordinariaEnEspera({
           ...datos,
           nuevos: nuevos.map((n) => ({
@@ -323,10 +343,23 @@ export function SolicitudExtraordinariaDialog({
     <Dialog open={open} onOpenChange={(v) => !guardando && onOpenChange(v)}>
       <DialogContent className="w-[95vw] max-w-[1200px] sm:max-w-[1200px] p-0">
         <DialogHeader className="border-b px-8 py-5">
-          <DialogTitle className="text-xl">{TITULO_EXTRAORDINARIA}</DialogTitle>
+          <DialogTitle className="text-xl">
+            {edicion ? `Corregir la requisición extraordinaria ${edicion.codigo}` : TITULO_EXTRAORDINARIA}
+          </DialogTitle>
         </DialogHeader>
 
         <div className="max-h-[82vh] space-y-5 overflow-y-auto px-8 py-6">
+          {edicion && (
+            <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <p>
+                <strong>Gerencia la devolvió para corregir.</strong>
+                {edicion.motivo ? ` Motivo: ${edicion.motivo}` : ""}
+              </p>
+              <p className="mt-1 text-xs">
+                Cambia cantidades, quita o agrega insumos y reenvíala: vuelve a Gerencia con el mismo número.
+              </p>
+            </div>
+          )}
           <p className="flex gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" />
             Requisición extraordinaria: pide más de lo que contempla el presupuesto, o un material que el ítem no tiene
@@ -463,7 +496,7 @@ export function SolicitudExtraordinariaDialog({
                         vacio="Ningún insumo del maestro coincide."
                       />
                     )}
-                    {!insumo && (
+                    {!insumo && !edicion && (
                       <Button variant="outline" size="sm" onClick={() => setAgregandoNuevos(true)} disabled={limite}>
                         <PackagePlus className="size-4" /> No está en el maestro: agregar insumos nuevos
                       </Button>
@@ -655,7 +688,9 @@ export function SolicitudExtraordinariaDialog({
             <Button onClick={handleEnviar} disabled={!!motivoNoGuardar || guardando}>
               {guardando
                 ? "Enviando…"
-                : nuevos.length > 0
+                : edicion
+                  ? "Reenviar a Gerencia"
+                  : nuevos.length > 0
                   ? `Guardar en espera (${nuevos.length} ${nuevos.length === 1 ? "insumo nuevo" : "insumos nuevos"})`
                   : lineas.length > 1
                     ? `Enviar a Gerencia (${lineas.length} insumos)`

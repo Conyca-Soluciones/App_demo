@@ -860,5 +860,9 @@ select * from (
   union all
   select '20270101010400_borrador_solicitud_contrato',
          exists (select 1 from information_schema.tables where table_name = 'contratos_borradores')
+  union all
+  select '20270101010500_devolver_extraordinaria',
+         exists (select 1 from pg_proc where proname = 'devolver_requisicion_extraordinaria')
+         and exists (select 1 from pg_proc where proname = 'corregir_requisicion_extraordinaria')
 ) t
 order by 1;
