@@ -169,7 +169,7 @@ export function SolicitudExtraordinariaDialog({
   // Devuelta por Gerencia (20270101010500): se corrige con lo que ya tenía y se
   // reenvía con el mismo número. Sin insumos nuevos (solo del maestro).
   edicion?: ExtraordinariaParaCorregir | null
-  onCreada?: (creada: { requisicionId: string; numero: number; codigo: string }) => void
+  onCreada?: (creada: { requisicionId: string; numero: number; codigo: string; revisa?: string | null }) => void
   // Con insumos nuevos: quedó en espera (cuántos insumos nuevos).
   onEnEspera?: (nuevos: number) => void
 }) {
@@ -352,11 +352,16 @@ export function SolicitudExtraordinariaDialog({
           {edicion && (
             <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
               <p>
-                <strong>Gerencia la devolvió para corregir.</strong>
+                <strong>
+                  {edicion.devueltaPor === "revision"
+                    ? "Quien revisa tus requisiciones la devolvió para corregir."
+                    : "Gerencia la devolvió para corregir."}
+                </strong>
                 {edicion.motivo ? ` Motivo: ${edicion.motivo}` : ""}
               </p>
               <p className="mt-1 text-xs">
-                Cambia cantidades, quita o agrega insumos y reenvíala: vuelve a Gerencia con el mismo número.
+                Cambia cantidades, quita o agrega insumos y reenvíala con el mismo número: si tienes quien revise tus
+                requisiciones, pasa primero por esa persona; si no, va a Gerencia.
               </p>
             </div>
           )}
@@ -689,7 +694,7 @@ export function SolicitudExtraordinariaDialog({
               {guardando
                 ? "Enviando…"
                 : edicion
-                  ? "Reenviar a Gerencia"
+                  ? "Reenviar"
                   : nuevos.length > 0
                   ? `Guardar en espera (${nuevos.length} ${nuevos.length === 1 ? "insumo nuevo" : "insumos nuevos"})`
                   : lineas.length > 1

@@ -25,6 +25,7 @@ import {
   asignarRolUsuario,
   establecerProyectosUsuario,
   fijarRevisorPagosAdmin,
+  fijarRevisorRequisiciones,
   listarUsuariosAcceso,
   type UsuarioAcceso,
 } from "@/app/(app)/admin/accesos/actions"
@@ -146,6 +147,20 @@ export function UsuariosAccesosView() {
       setUsuarios((prev) => (prev ?? []).map((u) => (u.id === usuario.id ? { ...u, revisorPagosAdminId: revisorId } : u)))
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo cambiar quién revisa sus pagos administrativos.")
+    } finally {
+      setGuardandoRol(null)
+    }
+  }
+
+  async function cambiarRevisorRequisiciones(usuario: UsuarioAcceso, valor: string) {
+    const revisorId = valor === SIN_ROL ? null : valor
+    setGuardandoRol(usuario.id)
+    setError(null)
+    try {
+      await fijarRevisorRequisiciones(usuario.id, revisorId)
+      setUsuarios((prev) => (prev ?? []).map((u) => (u.id === usuario.id ? { ...u, revisorRequisicionesId: revisorId } : u)))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo cambiar quién revisa sus requisiciones.")
     } finally {
       setGuardandoRol(null)
     }
@@ -318,6 +333,33 @@ export function UsuariosAccesosView() {
           onChange={(e) => cambiarRevisor(u, e.target.value)}
         >
           <option value={SIN_ROL}>Nadie (directo a Gerencia)</option>
+          {(usuarios ?? [])
+            .filter((o) => o.id !== u.id)
+            .map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.nombre}
+              </option>
+            ))}
+        </select>
+      ),
+    },
+    {
+      // Revisión antes de Compras o Gerencia (20270101010600): sus requisiciones
+      // (normales y extraordinarias) pasan primero por esta persona.
+      clave: "revisorRequisiciones",
+      titulo: "Revisa sus requisiciones",
+      ancho: 200,
+      texto: (u) => (u.revisorRequisicionesId ? (nombrePorId.get(u.revisorRequisicionesId) ?? "") : "Nadie (directo)"),
+      celda: (u) => (
+        <select
+          className="h-7 w-full rounded-md border bg-background px-2 text-sm disabled:opacity-60"
+          aria-label={`Quién revisa las requisiciones de ${u.nombre}`}
+          title="Sus requisiciones pasan primero por esta persona, que puede cambiar cantidades y observaciones, y las pasa a Compras (o a Gerencia si son extraordinarias) o las devuelve."
+          value={u.revisorRequisicionesId ?? SIN_ROL}
+          disabled={guardandoRol === u.id}
+          onChange={(e) => cambiarRevisorRequisiciones(u, e.target.value)}
+        >
+          <option value={SIN_ROL}>Nadie (directo)</option>
           {(usuarios ?? [])
             .filter((o) => o.id !== u.id)
             .map((o) => (
@@ -511,6 +553,10 @@ export function UsuariosAccesosView() {
                 {
                   etiqueta: "Revisa sus pagos administrativos",
                   valor: viendo.revisorPagosAdminId ? (nombrePorId.get(viendo.revisorPagosAdminId) ?? "") : "Nadie (directo a Gerencia)",
+                },
+                {
+                  etiqueta: "Revisa sus requisiciones",
+                  valor: viendo.revisorRequisicionesId ? (nombrePorId.get(viendo.revisorRequisicionesId) ?? "") : "Nadie (directo)",
                 },
                 ...(!viendo.rolId
                   ? [

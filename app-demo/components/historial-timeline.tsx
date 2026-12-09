@@ -56,6 +56,11 @@ const EVENTOS_REQUISICION: Record<string, { etiqueta: string; tono: "ok" | "malo
   sst_devuelta: { etiqueta: "Devuelta por SST", tono: "aviso" },
   // Extraordinaria devuelta por Gerencia para corregir (20270101010500).
   devuelta: { etiqueta: "Devuelta por Gerencia para corregir", tono: "aviso" },
+  // Revisión antes de Compras o Gerencia (20270101010600).
+  por_revisar: { etiqueta: "Enviada a revisión", tono: "neutro" },
+  devuelta_revision: { etiqueta: "Devuelta por quien la revisa para corregir", tono: "aviso" },
+  modificada_revision: { etiqueta: "Cambiada por quien la revisa", tono: "aviso" },
+  revisada: { etiqueta: "Revisada: pasó a Compras o Gerencia", tono: "ok" },
 }
 
 // Eventos de una SOLICITUD DE CONTRATO (pre-aprobación y minuta).
@@ -273,6 +278,7 @@ const EVENTOS_USUARIO: Record<string, DefEvento> = {
   proyecto_asignado: { etiqueta: "Proyecto asignado", tono: "ok" },
   proyecto_quitado: { etiqueta: "Proyecto quitado", tono: "malo" },
   revisor_pagos_admin: { etiqueta: "Cambió quién revisa sus pagos administrativos", tono: "aviso" },
+  revisor_requisiciones: { etiqueta: "Cambió quién revisa sus requisiciones", tono: "aviso" },
 }
 
 // Lo propio de las órdenes de compra (lo demás sale de EVENTOS).
@@ -583,6 +589,7 @@ export function detalleEvento(e: EventoHistorial, tipo: TipoHistorial): string[]
   if (tipo === "usuario") {
     if (e.evento === "rol_cambiado" || e.evento === "renombrado") return [`${formatoValor(d.de)} → ${formatoValor(d.a)}`]
     if (e.evento === "revisor_pagos_admin") return [`${d.de ?? "Nadie"} → ${d.a ?? "Nadie (directo a Gerencia)"}`]
+    if (e.evento === "revisor_requisiciones") return [`${d.de ?? "Nadie"} → ${d.a ?? "Nadie (directo)"}`]
     if (e.evento === "todos_proyectos") return [d.a ? "Ve todos los proyectos" : "Ya no ve todos los proyectos"]
     if (e.evento === "proyecto_asignado" || e.evento === "proyecto_quitado") return d.proyecto ? [String(d.proyecto)] : []
     if (e.evento === "creado") return [d.nombre, d.rol].filter(Boolean).map(String)
@@ -630,10 +637,19 @@ export function detalleEvento(e: EventoHistorial, tipo: TipoHistorial): string[]
   if (tipo === "requisicion") {
     if (e.evento === "creada" && d.insumos) return [`${d.insumos} ${d.insumos === 1 ? "insumo" : "insumos"}${d.dotacion_sst ? " · dotación SST" : ""}`]
     if (e.evento === "rechazado_por_compras" && d.insumo) return [String(d.insumo)]
+    if (e.evento === "por_revisar" && d.revisa) return [`La revisa ${d.revisa}`]
+    if (e.evento === "modificada_revision") {
+      const item = (x: { item?: string }) => (x.item ? ` · ítem ${x.item}` : "")
+      const lineas: string[] = (d.cambios ?? []).map(
+        (x: { insumo: string; item?: string; de: number; a: number }) => `${x.insumo}${item(x)}: cantidad ${x.de} → ${x.a}`
+      )
+      if (d.observaciones) lineas.push(`Observaciones: ${d.observaciones}`)
+      return lineas
+    }
     if (e.evento === "modificada") {
       const lineas: string[] = []
       // Rechazada, corregida y enviada otra vez (20270101008200).
-      if (d.reenviada && d.extraordinaria) lineas.push("Corregida después de la devolución de Gerencia y enviada otra vez")
+      if (d.reenviada && d.extraordinaria) lineas.push("Corregida después de la devolución y enviada otra vez")
       else if (d.reenviada) lineas.push("Corregida después del rechazo y enviada otra vez a aprobación")
       if (d.corregida_sst) lineas.push("Corregida después de la devolución de SST")
       if (d.antes && d.despues && Boolean(d.antes.dotacion_sst) !== Boolean(d.despues.dotacion_sst))

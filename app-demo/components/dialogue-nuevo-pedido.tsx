@@ -40,7 +40,7 @@ interface FormularioRequisicionProps {
   open?: boolean
   versionId: string
   // Al crear, recibe el número de la requisición nueva (al modificar, nada).
-  onPedidoCreado?: (creada?: { requisicionId: string; numero: number; codigo: string }) => void
+  onPedidoCreado?: (creada?: { requisicionId: string; numero: number; codigo: string; revisa?: string | null }) => void
   // Si se pasa, el formulario MODIFICA esa requisición pendiente (precargada con
   // sus insumos) en vez de crear una nueva.
   edicion?: EdicionRequisicion | null
@@ -58,7 +58,7 @@ interface SolicitudInsumoDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   versionId: string
-  onPedidoCreado?: (creada?: { requisicionId: string; numero: number; codigo: string }) => void
+  onPedidoCreado?: (creada?: { requisicionId: string; numero: number; codigo: string; revisa?: string | null }) => void
   edicion?: EdicionRequisicion | null
 }
 
@@ -312,7 +312,7 @@ export function FormularioRequisicion({
             )
           }
         }
-        onPedidoCreado?.({ requisicionId: creada.requisicionId, numero: creada.numero, codigo: creada.codigo })
+        onPedidoCreado?.({ requisicionId: creada.requisicionId, numero: creada.numero, codigo: creada.codigo, revisa: creada.revisa })
         setReinicio((r) => r + 1)
         onTerminar?.()
         return

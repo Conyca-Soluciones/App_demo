@@ -193,7 +193,7 @@ export function RequisicionDetalleView({
         <div className="flex flex-wrap items-center gap-3">
           <TituloPestana titulo={`Requisición ${req.codigo}`} />
           <h1 className="text-2xl font-semibold">Requisición {req.codigo}</h1>
-          <BadgeEstadoRequisicion estado={req.estado} sstEstado={req.sstEstado} />
+          <BadgeEstadoRequisicion estado={req.estado} sstEstado={req.sstEstado} revisionEstado={req.revisionEstado} />
           {req.extraordinaria && <BadgeExtraordinaria />}
           {req.urgente && <Badge variant="destructive">Urgente</Badge>}
           {mostrarCompra && (
@@ -201,7 +201,7 @@ export function RequisicionDetalleView({
               Compra: <BadgeCompraRequisicion estadoCompra={req.estadoCompra} />
             </span>
           )}
-          {esDueno && req.devuelta && (
+          {esDueno && (req.devuelta || (req.extraordinaria && req.devueltaRevision)) && (
             <Button disabled={procesando} onClick={abrirCorreccion}>
               Corregir y reenviar
             </Button>
@@ -262,6 +262,22 @@ export function RequisicionDetalleView({
             <strong>Motivo del rechazo:</strong> {req.motivoRechazo ?? "(sin motivo)"}
           </div>
         ))}
+      {/* Revisión antes de Compras o Gerencia (20270101010600). */}
+      {req.estado === "pendiente" && req.revisionEstado === "devuelta" && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+          <strong>Devuelta por quien la revisa para corregir:</strong> {req.revisionMotivo ?? "(sin motivo)"}
+          {esDueno &&
+            (req.extraordinaria
+              ? " Usa «Corregir y reenviar»: no hay que volver a montarla."
+              : " Usa «Modificar»: al guardar vuelve a revisión.")}
+        </div>
+      )}
+      {req.estado === "pendiente" && req.revisionEstado === "por_revisar" && (
+        <div className="rounded-md border border-violet-300 bg-violet-50 px-4 py-2 text-sm text-violet-900">
+          En revisión: cuando la pase quien revisa las requisiciones de {req.solicitanteNombre ?? "quien la pidió"}, va a{" "}
+          {req.extraordinaria ? "Gerencia" : "Compras"}.
+        </div>
+      )}
       {req.estado === "cancelada" && req.motivoCancelacion && (
         <div className="rounded-md border border-destructive/50 bg-destructive/10 px-4 py-2 text-sm text-destructive">
           <strong>Motivo de la cancelación:</strong> {req.motivoCancelacion}

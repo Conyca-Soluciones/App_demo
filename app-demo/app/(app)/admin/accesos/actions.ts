@@ -20,6 +20,8 @@ export type UsuarioAcceso = {
   proyectoIds: string[]
   // Quién revisa sus pagos administrativos antes de Gerencia (20270101008900).
   revisorPagosAdminId: string | null
+  // Quién revisa sus requisiciones antes de Compras o Gerencia (20270101010600).
+  revisorRequisicionesId: string | null
   // Con qué permisos seguía trabajando si NO tiene rol.
   banderasAnteriores: string[]
 }
@@ -48,6 +50,7 @@ export async function listarUsuariosAcceso(): Promise<UsuarioAcceso[]> {
     todosLosProyectos: u.todos_los_proyectos,
     proyectoIds: u.proyecto_ids ?? [],
     revisorPagosAdminId: u.revisor_pagos_admin_id ?? null,
+    revisorRequisicionesId: u.revisor_requisiciones_id ?? null,
     banderasAnteriores: Object.entries(u.banderas_anteriores ?? {})
       .filter(([, v]) => v === true)
       .map(([k]) => ETIQUETAS_BANDERAS[k] ?? k),
@@ -86,6 +89,18 @@ export async function fijarRevisorPagosAdmin(usuarioId: string, revisorId: strin
   await requerirAdmin()
   const supabase = await createClient()
   const { error } = await supabase.rpc("fijar_revisor_pagos_admin", {
+    p_usuario: usuarioId,
+    p_revisor: revisorId,
+  })
+  if (error) throw new Error(error.message)
+}
+
+// Quién revisa las requisiciones (normales y extraordinarias) de un usuario antes de
+// Compras o Gerencia (20270101010600). null = van directo como siempre.
+export async function fijarRevisorRequisiciones(usuarioId: string, revisorId: string | null) {
+  await requerirAdmin()
+  const supabase = await createClient()
+  const { error } = await supabase.rpc("fijar_revisor_requisiciones", {
     p_usuario: usuarioId,
     p_revisor: revisorId,
   })

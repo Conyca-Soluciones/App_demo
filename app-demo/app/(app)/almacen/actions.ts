@@ -26,6 +26,7 @@ import { cantidadEnCompra, cantidadEnUso, conversionPendiente, disponibleEnCompr
 import type { FilaExcelRequisicion } from "@/lib/exportar-requisiciones"
 import type { AnexoRequisicion } from "@/lib/anexos-requisicion"
 import { mapReqAdministrativaEspera, type ReqAdministrativaEspera } from "@/lib/requisiciones-administrativas"
+import { mapRequisicionPorRevisar, type RequisicionPorRevisar } from "@/lib/revision-requisiciones"
 
 // ---------------------------------------------------------------------------
 // Proyectos
@@ -412,8 +413,15 @@ export async function crearPedido(input: NuevoPedidoInput) {
   })
   if (error) throw new Error(error.message)
 
-  const r = creada as { id: string; numero: number; codigo?: string }
-  return { requisicionId: r.id, numero: r.numero, codigo: r.codigo ?? `N° ${r.numero}`, insumosCreados: input.insumos.length }
+  const r = creada as { id: string; numero: number; codigo?: string; revisa?: string }
+  return {
+    requisicionId: r.id,
+    numero: r.numero,
+    codigo: r.codigo ?? `N° ${r.numero}`,
+    insumosCreados: input.insumos.length,
+    // Quien revisa sus requisiciones antes de Compras (20270101010600); null = directo.
+    revisa: r.revisa ?? null,
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -556,8 +564,8 @@ export async function crearRequisicionExtraordinaria(input: NuevaRequisicionExtr
     p_direccion_entrega: normalizarDireccion(input.direccionEntrega),
   })
   if (error) throw new Error(error.message)
-  const r = data as { id: string; numero: number; codigo?: string }
-  return { requisicionId: r.id, numero: Number(r.numero), codigo: r.codigo ?? `N° ${r.numero}` }
+  const r = data as { id: string; numero: number; codigo?: string; revisa?: string }
+  return { requisicionId: r.id, numero: Number(r.numero), codigo: r.codigo ?? `N° ${r.numero}`, revisa: r.revisa ?? null }
 }
 
 // Extraordinaria DEVUELTA por Gerencia (20270101010500): lo que necesita el
@@ -567,6 +575,8 @@ export type ExtraordinariaParaCorregir = {
   codigo: string
   versionId: string
   motivo: string | null
+  // Quién la devolvió: Gerencia o quien revisa las requisiciones (20270101010600).
+  devueltaPor: "gerencia" | "revision"
   fechaRequerida: string
   urgente: boolean
   justificacion: string
@@ -578,8 +588,8 @@ export async function cargarExtraordinariaParaCorregir(id: string): Promise<Extr
   const userId = await obtenerUsuarioId()
   if (!userId) throw new Error("No autenticado.")
   const detalle = await obtenerRequisicion(id)
-  if (!detalle.extraordinaria || detalle.solicitanteId !== userId || !detalle.devuelta) {
-    throw new Error("Solo quien la pidió corrige una requisición extraordinaria devuelta por Gerencia.")
+  if (!detalle.extraordinaria || detalle.solicitanteId !== userId || !(detalle.devuelta || detalle.devueltaRevision)) {
+    throw new Error("Solo quien la pidió corrige una requisición extraordinaria devuelta.")
   }
   const supabase = await createClient()
   const { data: pres, error } = await supabase
@@ -604,7 +614,8 @@ export async function cargarExtraordinariaParaCorregir(id: string): Promise<Extr
     id,
     codigo: detalle.codigo,
     versionId,
-    motivo: detalle.motivoRechazo,
+    motivo: detalle.devueltaRevision ? detalle.revisionMotivo : detalle.motivoRechazo,
+    devueltaPor: detalle.devueltaRevision ? "revision" : "gerencia",
     fechaRequerida: detalle.fechaRequerida && detalle.fechaRequerida >= hoyColombia() ? detalle.fechaRequerida : "",
     urgente: detalle.urgente,
     justificacion: detalle.justificacion ?? "",
@@ -627,7 +638,7 @@ export async function cargarExtraordinariaParaCorregir(id: string): Promise<Extr
 export async function corregirRequisicionExtraordinaria(
   id: string,
   input: NuevaRequisicionExtraordinaria
-): Promise<ResultadoAccion<{ requisicionId: string; numero: number; codigo: string }>> {
+): Promise<ResultadoAccion<{ requisicionId: string; numero: number; codigo: string; revisa: string | null }>> {
   try {
     const supabase = await createClient()
     const lineasUso = await lineasExtraordinariaEnUso(supabase, input)
@@ -640,8 +651,11 @@ export async function corregirRequisicionExtraordinaria(
       p_direccion_entrega: normalizarDireccion(input.direccionEntrega),
     })
     if (error) return { ok: false, error: error.message }
-    const r = data as { id: string; numero: number; codigo?: string }
-    return { ok: true, valor: { requisicionId: r.id, numero: Number(r.numero), codigo: r.codigo ?? `N° ${r.numero}` } }
+    const r = data as { id: string; numero: number; codigo?: string; revisa?: string }
+    return {
+      ok: true,
+      valor: { requisicionId: r.id, numero: Number(r.numero), codigo: r.codigo ?? `N° ${r.numero}`, revisa: r.revisa ?? null },
+    }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "No se pudo reenviar la requisición." }
   }
@@ -729,6 +743,9 @@ export type RequisicionDetalle = RequisicionResumen & {
   // Extraordinaria devuelta por Gerencia para corregir (20270101010500): el
   // último evento "devuelta" sin una corrección después. motivoRechazo trae el motivo.
   devuelta: boolean
+  // Devuelta por quien revisa sus requisiciones (20270101010600): sigue pendiente;
+  // la normal se corrige con Modificar y la extraordinaria con Corregir y reenviar.
+  devueltaRevision: boolean
 }
 
 export type FiltrosRequisiciones = {
@@ -904,6 +921,7 @@ export async function obtenerRequisicion(id: string): Promise<RequisicionDetalle
     modificadaAt,
     devuelta:
       resumen.extraordinaria && resumen.estado === "rechazada" && devueltaAt !== null && (!modificadaAt || devueltaAt > modificadaAt),
+    devueltaRevision: resumen.estado === "pendiente" && resumen.revisionEstado === "devuelta",
   }
 }
 
@@ -1134,4 +1152,50 @@ export async function contarAnexosRequisiciones(requisicionIds: string[]): Promi
     for (const a of (data ?? []) as { requisicion_id: string }[]) cuenta[a.requisicion_id] = (cuenta[a.requisicion_id] ?? 0) + 1
   }
   return cuenta
+}
+
+// ---------------------------------------------------------------------------
+// Revisión de requisiciones antes de Compras o Gerencia (20270101010600). La base
+// decide quién revisa (Admin › Usuarios y accesos) y revisa que le toque.
+// ---------------------------------------------------------------------------
+
+export type InfoRevisionRequisiciones = { miRevisor: string | null; reviso: boolean; porRevisar: number }
+
+export async function infoRevisionRequisiciones(): Promise<InfoRevisionRequisiciones> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc("info_revision_requisiciones")
+  if (error) throw new Error(error.message)
+  const d = (data ?? {}) as { mi_revisor?: string | null; reviso?: boolean; por_revisar?: number }
+  return { miRevisor: d.mi_revisor ?? null, reviso: Boolean(d.reviso), porRevisar: Number(d.por_revisar ?? 0) }
+}
+
+export async function listarRequisicionesPorRevisar(): Promise<RequisicionPorRevisar[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc("listar_requisiciones_por_revisar")
+  if (error) throw new Error(error.message)
+  return ((data as unknown[]) ?? []).map(mapRequisicionPorRevisar)
+}
+
+// pasar: a Compras (normal) o a Gerencia (extraordinaria); si no, la devuelve con
+// el motivo. Antes, los cambios de quien revisa: cantidades (en la unidad de compra,
+// solo las que cambiaron) y observaciones (null = no las cambia).
+export async function revisarRequisicion(
+  id: string,
+  pasar: boolean,
+  motivo: string,
+  cantidades: { id: string; cantidad: number }[],
+  observaciones: string | null
+): Promise<ResultadoAccion<null>> {
+  if (!pasar && !motivo.trim()) return { ok: false, error: "Escribe qué hay que corregir." }
+  if (cantidades.some((c) => !esCantidadEnteraPositiva(c.cantidad)))
+    return { ok: false, error: "Las cantidades deben ser números enteros mayores que cero." }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc("revisar_requisicion", {
+    p_id: id,
+    p_pasar: pasar,
+    p_motivo: motivo.trim() || null,
+    p_cantidades: cantidades.length > 0 ? cantidades : null,
+    p_observaciones: observaciones?.trim() || null,
+  })
+  return error ? { ok: false, error: error.message } : { ok: true, valor: null }
 }
