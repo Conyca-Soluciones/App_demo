@@ -33,7 +33,8 @@ import {
   type PagoProyecto,
   type PagosProyecto,
 } from "@/lib/seguimiento"
-import { listarRequisiciones } from "@/app/(app)/almacen/actions"
+import { listarRequisiciones, type FiltrosRequisiciones } from "@/app/(app)/almacen/actions"
+import { FiltrosRequisicionesPanel } from "@/components/filtros-requisiciones"
 import { contratosDelProyecto, enlaceSoportePagoProyecto, pagosAdminProyecto, requisicionesEnEsperaProyecto } from "@/app/(app)/seguimiento/actions"
 
 // ---------------------------------------------------------------------------
@@ -200,9 +201,12 @@ function Requisiciones({ proyectoId }: { proyectoId: string }) {
   const [error, setError] = useState<string | null>(null)
   const [errorEsperas, setErrorEsperas] = useState<string | null>(null)
   const [abiertaId, setAbiertaId] = useState<string | null>(null)
+  // Los del panel (los mismos del Registro de requisiciones, sin Proyecto: es el actual).
+  const [filtros, setFiltros] = useState<FiltrosRequisiciones>({})
 
-  function pedir(pag: number, conCanceladas: boolean) {
-    return listarRequisiciones({ proyectoId, sinCanceladas: !conCanceladas }, pag)
+  function pedir(pag: number, conCanceladas: boolean, f: FiltrosRequisiciones = filtros) {
+    // "Mostrar canceladas" solo cuenta si no se eligió un estado en los filtros.
+    return listarRequisiciones({ ...f, proyectoId, sinCanceladas: !f.estado && !conCanceladas }, pag)
       .then((r: { filas: RequisicionResumen[]; hayMas: boolean }) => {
         setFilas(r.filas)
         setHayMas(r.hayMas)
@@ -211,10 +215,11 @@ function Requisiciones({ proyectoId }: { proyectoId: string }) {
       })
       .catch((e) => setError(mensajeError(e, "No se pudieron cargar las requisiciones.")))
   }
-  function consultar(pag: number, conCanceladas: boolean) {
+  function consultar(pag: number, conCanceladas: boolean, f: FiltrosRequisiciones = filtros) {
     setCargando(true)
-    pedir(pag, conCanceladas).finally(() => setCargando(false))
+    pedir(pag, conCanceladas, f).finally(() => setCargando(false))
   }
+  const conFiltros = Object.values(filtros).some((v) => v !== undefined)
   useEffect(() => {
     pedir(0, false)
     requisicionesEnEsperaProyecto(proyectoId)
@@ -260,43 +265,58 @@ function Requisiciones({ proyectoId }: { proyectoId: string }) {
         </section>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">{filas && filas.length > 0 ? "De la más reciente a la más antigua. Doble clic en una para ver su detalle." : ""}</p>
-        <Casilla
-          texto="Mostrar canceladas"
-          marcada={canceladas}
-          onCambiar={(v) => {
-            setCanceladas(v)
-            consultar(0, v)
+      {/* Los filtros del Registro de requisiciones, sin Proyecto (es el actual). */}
+      <div className="flex w-full gap-4 con-filtros">
+        <FiltrosRequisicionesPanel
+          conTipo
+          sinProyecto
+          cargando={cargando}
+          onError={setError}
+          onConsultar={(f) => {
+            setFiltros(f)
+            consultar(0, canceladas, f)
           }}
         />
+        <div className="min-w-0 flex-1 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">{filas && filas.length > 0 ? "De la más reciente a la más antigua. Doble clic en una para ver su detalle." : ""}</p>
+            <Casilla
+              texto="Mostrar canceladas"
+              marcada={canceladas}
+              onCambiar={(v) => {
+                setCanceladas(v)
+                consultar(0, v)
+              }}
+            />
+          </div>
+          {error && <Aviso texto={error} />}
+          {filas === null ? (
+            !error && <Cargando />
+          ) : filas.length === 0 ? (
+            <Vacio texto={conFiltros ? "Ninguna requisición del proyecto coincide con los filtros." : "Este proyecto no tiene requisiciones."} />
+          ) : (
+            <>
+              <TablaExcel
+                filas={ordenadas}
+                columnas={COLUMNAS_REQUISICIONES}
+                claveFila={(r) => r.id}
+                orden={orden}
+                onOrdenar={ordenar}
+                onDobleClickFila={(r) => setAbiertaId(r.id)}
+                tituloFila={AYUDA_DOBLE_CLIC}
+                ajustarAncho
+                tarjeta={{
+                  titulo: (r) => r.codigo,
+                  subtitulo: (r) => `${tipoRequisicion(r)} · ${r.solicitanteNombre ?? "—"}`,
+                  esquina: (r) => <EstadoRequisicionFila r={r} />,
+                  campos: ["creada", "requerida", "estimada", "insumos"],
+                }}
+              />
+              <PaginacionSimple pagina={pagina} hayMas={hayMas} cargando={cargando} onCambiar={(n) => consultar(n, canceladas)} />
+            </>
+          )}
+        </div>
       </div>
-      {error && <Aviso texto={error} />}
-      {filas === null ? (
-        !error && <Cargando />
-      ) : filas.length === 0 ? (
-        <Vacio texto="Este proyecto no tiene requisiciones." />
-      ) : (
-        <>
-          <TablaExcel
-            filas={ordenadas}
-            columnas={COLUMNAS_REQUISICIONES}
-            claveFila={(r) => r.id}
-            orden={orden}
-            onOrdenar={ordenar}
-            onDobleClickFila={(r) => setAbiertaId(r.id)}
-            tituloFila={AYUDA_DOBLE_CLIC}
-            ajustarAncho
-            tarjeta={{
-              titulo: (r) => r.codigo,
-              subtitulo: (r) => `${tipoRequisicion(r)} · ${r.solicitanteNombre ?? "—"}`,
-              esquina: (r) => <EstadoRequisicionFila r={r} />,
-              campos: ["creada", "requerida", "estimada", "insumos"],
-            }}
-          />
-          <PaginacionSimple pagina={pagina} hayMas={hayMas} cargando={cargando} onCambiar={(n) => consultar(n, canceladas)} />
-        </>
-      )}
 
       <Dialog open={abiertaId !== null} onOpenChange={(v) => !v && cerrar()}>
         <DialogContent className="top-[5vh] left-[5vw] flex h-[90vh] w-[90vw] max-w-none translate-x-0 translate-y-0 flex-col overflow-hidden sm:max-w-none">

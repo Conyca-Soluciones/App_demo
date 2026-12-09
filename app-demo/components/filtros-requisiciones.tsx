@@ -63,6 +63,9 @@ type Props = {
   consultarAlLimpiar?: boolean
   // Mensaje de validación (p. ej. número inválido) para mostrarlo arriba.
   onError?: (mensaje: string) => void
+  // Pantallas de UN proyecto (Seguimiento del proyecto): sin filtro Proyecto; la
+  // pantalla pone el proyecto en los filtros.
+  sinProyecto?: boolean
 }
 
 export function FiltrosRequisicionesPanel({
@@ -73,6 +76,7 @@ export function FiltrosRequisicionesPanel({
   conTipo = false,
   consultarAlLimpiar = false,
   onError,
+  sinProyecto = false,
 }: Props) {
   const [abierto, setAbierto] = useState(true)
   const [proyectos, setProyectos] = useState<{ id: string; codigo: string | null; nombre: string }[]>([])
@@ -89,6 +93,7 @@ export function FiltrosRequisicionesPanel({
   const [hasta, setHasta] = useState("")
 
   useEffect(() => {
+    if (sinProyecto) return
     verProyectos()
       .then(setProyectos)
       .catch((e) => onError?.(e instanceof Error ? e.message : "No se pudieron cargar los proyectos."))
@@ -168,22 +173,24 @@ export function FiltrosRequisicionesPanel({
           />
         </div>
 
-        <div className="space-y-1.5">
-          <Label>Proyecto</Label>
-          <Select value={proyectoId} onValueChange={(v) => setProyectoId(v ?? "todos")}>
-            <SelectTrigger className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todos">Todos mis proyectos</SelectItem>
-              {proyectos.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.codigo ? `${p.codigo} · ${p.nombre}` : p.nombre}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {!sinProyecto && (
+          <div className="space-y-1.5">
+            <Label>Proyecto</Label>
+            <Select value={proyectoId} onValueChange={(v) => setProyectoId(v ?? "todos")}>
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos mis proyectos</SelectItem>
+                {proyectos.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.codigo ? `${p.codigo} · ${p.nombre}` : p.nombre}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
 
         <div className="space-y-1.5">
           <Label>Insumo</Label>
