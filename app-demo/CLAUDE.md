@@ -2297,6 +2297,28 @@ requisición administrativa ya la tenía en su ítem. Requisiciones de obra no
   muestra debajo de la cuenta ("Titular: …"), Aprobación de pagos y el detalle
   dicen "cuenta de …".
 
+**"Otro": titular escrito a mano** (`20270101010800_titular_escrito_a_mano.sql`, reversa en
+`supabase/reversa/`; decisión del usuario 2026-12-09). Donde se elige un titular distinto de quien
+factura (Generar OC, Contratos y Otrosí con `CampoTitularCuenta`, "Pagar a alguien nuevo" del acta, y el
+ítem de Pagos administrativos con su botón "Otro"), además de buscarlo en Terceros se pueden escribir sus
+datos (`FormularioTitularManual`, `components/titular-manual.tsx`): tipo (CC, NIT, CE, PPT, PA) y número
+de documento, nombres o razón social, banco, tipo y número de cuenta y la certificación bancaria; sin RUT
+ni contacto. El navegador sube la certificación a `terceros/nuevo/<uid>/` y `crearTitularCuenta` llama
+`crear_titular_cuenta` (cualquier sesión): si el documento ya existe usa ese tercero; si no, lo crea con
+`terceros.solo_titular` = true. La cuenta (si no la tenía) queda PENDIENTE con
+`terceros_cuentas.escrita_a_mano` = true. Devuelve un `TitularCuenta` normal (`escritoAMano`), así que OC,
+actas, contratos, otrosí y pagos administrativos lo guardan como siempre (`_titular_valido`). Un tercero
+creado y no usado (se abandonó el formulario) queda en Terceros; se borra con "Eliminar tercero".
+- **Bloqueo** (decisión del usuario): un pago cuya cuenta es escrita a mano y no está ACTIVA no pasa a
+  liquidar (`enviar_pagos_a_liquidar`; el detalle devuelve `sin_verificar`; `puedeIrALiquidacion` mira
+  `Pago.titularManual`). Su novedad lo dice, y el Consolidado y la ventana del pago lo marcan
+  ("Titular a mano · verificar"). Al verificarla en Terceros › Cuentas por verificar (marcada "Escrita a
+  mano", `cuentas_por_verificar` trae `escrita_a_mano` / `solo_titular`) el pago sigue normal.
+- **"Solo titular"**: etiqueta en Terceros y aviso en su ficha. No puede ser proveedor, contratista ni quien
+  factura en un pago administrativo (`trg_*_tercero_completo` con `_exigir_tercero_completo`). Deja de serlo
+  solo (`trg_tercero_completa_solo_titular`) cuando Financiera le sube el RUT y llena correo, teléfono,
+  dirección y ciudad en su ficha: mismo tercero, mismas cuentas e historial.
+
 ## Órdenes de compra: Transferencia o PSE (2026-10-23)
 
 `20261219000000_oc_metodo_pago_pse.sql` (decisiones del usuario). En Generar OC,

@@ -10,6 +10,69 @@ export type TitularCuenta = {
   cuentaId: string | null
   cuentaTexto: string
   cuentaVerificada: boolean
+  // Escrito a mano con "Otro" (20270101010800): la cuenta espera verificación.
+  escritoAMano?: boolean
+}
+
+// ---------------------------------------------------------------------------
+// "Otro": titular escrito a mano (20270101010800). Sin RUT ni contacto: si el
+// documento no está en Terceros se crea como "Solo titular"; la cuenta queda
+// PENDIENTE y el pago no pasa a liquidar hasta que Financiera la verifique.
+// ---------------------------------------------------------------------------
+export const TIPOS_DOCUMENTO_TITULAR = ["CC", "NIT", "CE", "PPT", "PA"] as const
+
+export type TitularManual = {
+  tipoDocumento: string
+  numeroDocumento: string
+  razonSocial: string
+  primerNombre: string
+  segundoNombre: string
+  primerApellido: string
+  segundoApellido: string
+  bancoId: string
+  tipoCuenta: string
+  numeroCuenta: string
+}
+
+export const titularManualVacio = (): TitularManual => ({
+  tipoDocumento: "",
+  numeroDocumento: "",
+  razonSocial: "",
+  primerNombre: "",
+  segundoNombre: "",
+  primerApellido: "",
+  segundoApellido: "",
+  bancoId: "",
+  tipoCuenta: "",
+  numeroCuenta: "",
+})
+
+const digitos = (s: string) => s.replace(/\D/g, "")
+
+// Errores por campo. `existe` = el documento ya está en Terceros (no se piden tipo ni nombre).
+export function validarTitularManual(
+  t: TitularManual,
+  opciones: { existe: boolean; conCertificacion: boolean }
+): Partial<Record<keyof TitularManual | "certificacion", string>> {
+  const e: Partial<Record<keyof TitularManual | "certificacion", string>> = {}
+  const doc = digitos(t.numeroDocumento)
+  if (!doc) e.numeroDocumento = "Escribe el número de documento (solo números)."
+  else if (doc.length > 15) e.numeroDocumento = "Máximo 15 dígitos."
+  if (!opciones.existe) {
+    if (!(TIPOS_DOCUMENTO_TITULAR as readonly string[]).includes(t.tipoDocumento)) e.tipoDocumento = "Escoge el tipo de documento."
+    if (t.tipoDocumento === "NIT") {
+      if (!t.razonSocial.trim()) e.razonSocial = "Escribe la razón social."
+    } else if (t.tipoDocumento) {
+      if (!t.primerNombre.trim()) e.primerNombre = "Escribe el primer nombre."
+      if (!t.primerApellido.trim()) e.primerApellido = "Escribe el primer apellido."
+    }
+  }
+  if (!t.bancoId) e.bancoId = "Escoge el banco."
+  if (t.tipoCuenta !== "AHORROS" && t.tipoCuenta !== "CORRIENTE") e.tipoCuenta = "Escoge el tipo de cuenta."
+  const cuenta = digitos(t.numeroCuenta)
+  if (cuenta.length < 5 || cuenta.length > 17) e.numeroCuenta = "Entre 5 y 17 dígitos."
+  if (!opciones.conCertificacion) e.certificacion = "Adjunta la certificación bancaria."
+  return e
 }
 
 export const titularVacio = (): TitularCuenta => ({

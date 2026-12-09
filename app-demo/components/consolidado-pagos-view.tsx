@@ -347,7 +347,7 @@ export function ConsolidadoPagosView({
 
   const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
   // Los que no tienen cuenta bancaria (y no son PSE) se quedan en Preparación.
-  const textoEnvio = (r: { enviados: number; sinCuenta: number; sinSoporte: number; sinRut: number }) =>
+  const textoEnvio = (r: { enviados: number; sinCuenta: number; sinSoporte: number; sinRut: number; sinVerificar: number }) =>
     `${plural(r.enviados, "pago enviado", "pagos enviados")} a liquidar.` +
     (r.sinCuenta > 0
       ? ` ${plural(r.sinCuenta, "pago se quedó", "pagos se quedaron")} en Preparación porque no ${r.sinCuenta === 1 ? "tiene" : "tienen"} cuenta bancaria: asígnala con "Tercero y cuenta" en la ventana del pago.`
@@ -357,6 +357,9 @@ export function ConsolidadoPagosView({
       : "") +
     (r.sinRut > 0
       ? ` ${plural(r.sinRut, "pago de SINCO se quedó", "pagos de SINCO se quedaron")} en Preparación porque falta el RUT de quien factura (súbelo en la ventana del pago).`
+      : "") +
+    (r.sinVerificar > 0
+      ? ` ${plural(r.sinVerificar, "pago se quedó", "pagos se quedaron")} en Preparación porque el titular se escribió a mano y su cuenta no está verificada (Terceros › Cuentas por verificar).`
       : "")
 
   // ------------------------------------------------------------ acciones en lote
@@ -707,6 +710,11 @@ export function ConsolidadoPagosView({
           {p.cuentaTexto ?? <span className="text-muted-foreground/60">Sin cuenta</span>}
           {p.cuentaTexto && !p.cuentaVerificada && " (sin verificar)"}
         </div>
+        {p.titularManual && (
+          <span className="mt-0.5 inline-block rounded border border-amber-400 bg-amber-100 px-1.5 text-[11px] font-medium text-amber-900" title="Titular escrito a mano: verifica la cuenta contra la certificación bancaria antes de enviarlo a liquidar.">
+            Titular a mano · verificar
+          </span>
+        )}
       </div>
       ),
   }

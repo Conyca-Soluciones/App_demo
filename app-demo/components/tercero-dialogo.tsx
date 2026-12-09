@@ -497,6 +497,13 @@ function ContenidoTercero({
       </DialogHeader>
 
       <Banner error={error} />
+      {tercero.soloTitular && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <span className="font-medium">Solo titular:</span> se creó escribiendo sus datos como titular de una cuenta («Otro»).
+          Puede recibir pagos en su cuenta, pero no puede facturar (proveedor, contratista ni pagos administrativos) hasta que
+          tenga RUT, correo, teléfono, dirección y ciudad. Complétalos aquí y deja de ser «Solo titular».
+        </div>
+      )}
       {aviso && (
         <div className="rounded-md border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-800">{aviso}</div>
       )}
@@ -672,7 +679,14 @@ function ContenidoTercero({
                       </div>
                     )}
                   </div>
-                  <Etiqueta estado={c.estado} />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Etiqueta estado={c.estado} />
+                    {c.escritaAMano && (
+                      <Badge variant="outline" className="min-h-6 border-amber-400 bg-amber-50 px-2 text-xs text-amber-900" title="Cuenta escrita a mano como titular de un pago: compárala con la certificación antes de verificarla.">
+                        Escrita a mano
+                      </Badge>
+                    )}
+                  </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {puedeVerificar && c.estado === "PENDIENTE" && (
                       <Button

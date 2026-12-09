@@ -21,6 +21,7 @@ import {
   type TerceroBasico,
 } from "@/lib/terceros"
 import { calcularDvNit } from "@/lib/contratistas"
+import type { TitularCuenta, TitularManual } from "@/lib/titular-cuenta"
 
 const PESTANA = "ayf.terceros"
 
@@ -28,12 +29,12 @@ const PESTANA = "ayf.terceros"
 // máximo 50 terceros, así que es UNA consulta sin importar cuántas cuentas haya.
 const CAMPOS_CUENTA = `
   id, banco_id, tipo_cuenta, numero_cuenta, etiqueta, estado, verificada_en,
-  verificada_por, observaciones, certificacion_nombre, banco:bancos(nombre)
+  verificada_por, observaciones, certificacion_nombre, escrita_a_mano, banco:bancos(nombre)
 `
 const CAMPOS_TERCERO = `
   id, tipo_documento, numero_documento, dv, razon_social, nombres, apellidos,
   primer_nombre, segundo_nombre, primer_apellido, segundo_apellido,
-  correo, telefono, direccion, ciudad, observaciones, rut_nombre, rut_por_revisar
+  correo, telefono, direccion, ciudad, observaciones, rut_nombre, rut_por_revisar, solo_titular
 `
 
 function mapCuenta(c: any): CuentaTercero {
@@ -49,6 +50,7 @@ function mapCuenta(c: any): CuentaTercero {
     verificadaPor: c.verificada_por,
     observaciones: c.observaciones,
     certificacionNombre: c.certificacion_nombre ?? null,
+    escritaAMano: Boolean(c.escrita_a_mano),
   }
 }
 
@@ -77,6 +79,7 @@ function mapTercero(t: any, cuentasCompletas = true): Tercero {
     observaciones: t.observaciones,
     rutNombre: t.rut_nombre ?? null,
     rutPorRevisar: Boolean(t.rut_por_revisar),
+    soloTitular: Boolean(t.solo_titular),
     cuentasCompletas,
     cuentas,
   }
@@ -560,6 +563,8 @@ export async function listarCuentasPorVerificar(): Promise<CuentaPorVerificar[]>
     creadoPor: f.creado_por ?? null,
     certificacion: f.certificacion ?? null,
     pagos: Number(f.pagos ?? 0),
+    escritaAMano: Boolean(f.escrita_a_mano),
+    soloTitular: Boolean(f.solo_titular),
   }))
 }
 
@@ -615,4 +620,46 @@ const ROLES_SIN_RUT = ["financiera", "lider_financiera", "administrador"]
 export async function puedeCrearTerceroSinRut(): Promise<boolean> {
   const permisos = await obtenerPermisosRol()
   return ROLES_SIN_RUT.includes(permisos?.rolClave ?? "")
+}
+
+// "Otro" en el titular de la cuenta (20270101010800): cualquier sesión. La
+// certificación ya la subió el navegador a terceros/nuevo/<uid>/. Devuelve el
+// titular listo para guardarlo como cualquier otro (tercero + cuenta).
+export async function crearTitularCuenta(
+  t: TitularManual,
+  certificacion: { ruta: string; nombre: string; mime: string } | null
+): Promise<ResultadoAccion<TitularCuenta>> {
+  return resultado(async () => {
+    const supabase = await createClient()
+    const esNit = t.tipoDocumento === "NIT"
+    const { data, error } = await supabase.rpc("crear_titular_cuenta", {
+      p_datos: {
+        tipo_documento: t.tipoDocumento,
+        numero_documento: soloDigitos(t.numeroDocumento),
+        razon_social: esNit ? t.razonSocial : "",
+        primer_nombre: esNit ? "" : t.primerNombre,
+        segundo_nombre: esNit ? "" : t.segundoNombre,
+        primer_apellido: esNit ? "" : t.primerApellido,
+        segundo_apellido: esNit ? "" : t.segundoApellido,
+      },
+      p_cuenta: {
+        banco_id: t.bancoId,
+        tipo_cuenta: t.tipoCuenta,
+        numero_cuenta: soloDigitos(t.numeroCuenta),
+        certificacion,
+      },
+    })
+    if (error) throw new Error(error.message)
+    const r = data as any
+    const tipo = r.tipo_cuenta === "AHORROS" ? "Ahorros" : r.tipo_cuenta === "CORRIENTE" ? "Corriente" : String(r.tipo_cuenta ?? "")
+    return {
+      terceroId: String(r.tercero_id),
+      nombre: String(r.razon_social ?? ""),
+      documento: `${r.tipo_documento ?? ""} ${r.numero_documento ?? ""}${r.dv ? `-${r.dv}` : ""}`.trim(),
+      cuentaId: String(r.cuenta_id),
+      cuentaTexto: `${r.banco ?? ""} · ${tipo} · ${r.numero_enmascarado ?? ""}`,
+      cuentaVerificada: Boolean(r.verificada),
+      escritoAMano: !r.verificada,
+    }
+  })
 }

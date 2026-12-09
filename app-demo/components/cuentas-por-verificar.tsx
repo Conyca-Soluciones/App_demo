@@ -233,6 +233,11 @@ export function CuentasPorVerificar({ puedeEditar, puedeVerificar }: { puedeEdit
                       {c.banco} · {ETIQUETA_TIPO_CUENTA[c.tipoCuenta] ?? c.tipoCuenta} · {c.numeroCuenta}
                     </p>
                     <div className="mt-1 flex flex-wrap gap-1">
+                      {c.escritaAMano && (
+                        <span className="rounded border border-amber-400 bg-amber-50 px-1.5 text-[11px] font-medium text-amber-900">
+                          Escrita a mano
+                        </span>
+                      )}
                       {c.pagos > 0 && (
                         <Badge variant="outline" className="min-h-5 border-amber-300 bg-amber-50 px-1.5 text-xs text-amber-800">
                           {c.pagos} {c.pagos === 1 ? "pago espera" : "pagos esperan"}
@@ -366,6 +371,12 @@ function DetalleCuenta({
           <p className="text-sm text-muted-foreground">
             {c.tipoDocumento} {documentoFormateado(c)}
           </p>
+          {c.escritaAMano && (
+            <p className="mt-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900">
+              Titular escrito a mano{c.soloTitular ? " («Solo titular»: sin RUT ni contacto)" : ""}: compara documento, nombre,
+              banco, tipo y número con la certificación. Sus pagos no pasan a liquidar hasta que la verifiques.
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           {puedeEditar && (

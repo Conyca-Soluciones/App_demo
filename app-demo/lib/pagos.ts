@@ -132,6 +132,9 @@ export type Pago = {
   cuentaId: string | null
   cuentaTexto: string | null
   cuentaVerificada: boolean
+  // Titular escrito a mano con "Otro" y su cuenta sin verificar (20270101010800):
+  // no pasa a liquidar hasta que Financiera la verifique contra la certificación.
+  titularManual?: boolean
   // Dueño de la cuenta cuando no es el tercero que factura (20261214000000):
   // el pago es del tercero, se consigna en la cuenta de este titular.
   cuentaTitular: string | null
@@ -294,10 +297,13 @@ export const rutaComprobantePago = (pagoId: string) => `/ayf/soporte-dispersor/$
 
 // Un pago pasa a liquidación con cuenta bancaria, salvo PSE (20270101000300;
 // la base lo exige en enviar_pagos_a_liquidar).
-export const puedeIrALiquidacion = (p: Pick<Pago, "metodoPago" | "cuentaId">) => p.metodoPago === "pse" || p.cuentaId != null
+const tieneCuentaOPse = (p: Pick<Pago, "metodoPago" | "cuentaId">) => p.metodoPago === "pse" || p.cuentaId != null
+// Titular escrito a mano con la cuenta sin verificar: tampoco (20270101010800).
+export const puedeIrALiquidacion = (p: Pick<Pago, "metodoPago" | "cuentaId" | "titularManual">) =>
+  tieneCuentaOPse(p) && !p.titularManual
 
 // Fila en rojo del Consolidado: pago vivo (aprobado) sin cuenta y que no es PSE.
-export const pagoSinCuenta = (p: Pick<Pago, "metodoPago" | "cuentaId" | "estado">) => p.estado === "aprobado" && !puedeIrALiquidacion(p)
+export const pagoSinCuenta = (p: Pick<Pago, "metodoPago" | "cuentaId" | "estado">) => p.estado === "aprobado" && !tieneCuentaOPse(p)
 
 // Columna "Método de pago": PSE, o por transferencia el tipo de pago de la OC
 // (De contado, Crédito, Fiducia); actas y pagos administrativos, Transferencia.

@@ -21,10 +21,12 @@ import {
   buscarTercerosRequisicionAdmin,
   cuentasTerceroRequisicionAdmin,
 } from "@/app/(app)/ayf/pagos-administrativos/actions";
+import { AvisoTitularManual, FormularioTitularManual } from "@/components/titular-manual";
 
 // Casilla "El titular de la cuenta es otro tercero" (como en la requisición
 // administrativa): sin marcar, el pago va a la cuenta de quien factura; marcada,
-// se elige el titular (de Terceros) y una de sus cuentas.
+// se elige el titular (de Terceros) y una de sus cuentas, o con "Otro" se
+// escriben sus datos a mano (20270101010800, components/titular-manual.tsx).
 export function CampoTitularCuenta({
   valor,
   onCambiar,
@@ -46,6 +48,8 @@ export function CampoTitularCuenta({
     lista: CuentaReqAdmin[];
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // "Otro": el formulario para escribir el titular a mano.
+  const [otro, setOtro] = useState(false);
   const terceroId = valor?.terceroId ?? null;
   const lista =
     cuentas && cuentas.terceroId === terceroId ? cuentas.lista : null;
@@ -115,7 +119,16 @@ export function CampoTitularCuenta({
             Se paga en la cuenta de {quienFactura}.
           </p>
         ) : null
+      ) : otro && !valor.terceroId ? (
+        <FormularioTitularManual
+          onCreado={(t) => {
+            onCambiar(t);
+            setOtro(false);
+          }}
+          onCancelar={() => setOtro(false)}
+        />
       ) : (
+        <div className="space-y-3">
         <div className="grid gap-3 @xl:grid-cols-2">
           <div className="min-w-0 space-y-1.5">
             <Label>Titular de la cuenta</Label>
@@ -133,7 +146,18 @@ export function CampoTitularCuenta({
               buscar={buscarTercerosRequisicionAdmin}
             />
             <p className="text-xs text-muted-foreground">
-              Si no aparece, pídele a A&F que lo inscriba en Terceros.
+              ¿No está en Terceros?{" "}
+              <button
+                type="button"
+                className="font-medium text-primary underline disabled:opacity-50"
+                disabled={disabled}
+                onClick={() => {
+                  onCambiar(titularVacio());
+                  setOtro(true);
+                }}
+              >
+                Otro: escribir sus datos
+              </button>
             </p>
           </div>
           {valor.terceroId && (
@@ -161,6 +185,7 @@ export function CampoTitularCuenta({
                         cuentaId: c.id,
                         cuentaTexto: textoCuenta(c),
                         cuentaVerificada: c.verificada,
+                        escritoAMano: false,
                       });
                   }}
                 >
@@ -177,7 +202,7 @@ export function CampoTitularCuenta({
                   </SelectContent>
                 </Select>
               )}
-              {valor.cuentaId && !valor.cuentaVerificada && (
+              {valor.cuentaId && !valor.cuentaVerificada && !valor.escritoAMano && (
                 <p className="text-xs text-amber-700">
                   A&F todavía no ha verificado esta cuenta: lo revisará antes de
                   pagar.
@@ -185,6 +210,8 @@ export function CampoTitularCuenta({
               )}
             </div>
           )}
+        </div>
+        {valor.escritoAMano && <AvisoTitularManual />}
         </div>
       )}
     </div>
