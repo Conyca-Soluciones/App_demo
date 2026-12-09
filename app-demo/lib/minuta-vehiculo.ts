@@ -17,12 +17,12 @@ import {
   cantidadEnLetras,
   pesosSinSimbolo,
   valorEnLetras,
-  type ClausulaAdicional,
   type DatosExtraMinuta,
   type OrigenDato,
 } from "@/lib/minuta-mano-obra"
 import { TIPOS_DOCUMENTO_ARRENDADOR, type TipoDocumentoArrendador } from "@/lib/minuta-arrendamiento"
 import type { AmparoGarantia } from "@/lib/minuta-suministro"
+import { leerAjustesClausulas, limpiarAjustesClausulas, sinAjustes, type AjustesClausulas } from "@/lib/minuta-clausulas"
 
 export const VERSION_MINUTA_VEHICULO = 1
 
@@ -79,8 +79,8 @@ export type MinutaVehiculo = {
   // Vigésima segunda: lugar de ejecución
   ciudadEjecucion: string
   departamentoEjecucion: string
-  // Cláusulas agregadas después de la vigésima cuarta
-  clausulasAdicionales: ClausulaAdicional[]
+  // Cláusulas: lo que Jurídica borró, reescribió o añadió (lib/minuta-clausulas.ts)
+  clausulas: AjustesClausulas
 }
 
 // ---------------------------------------------------------------- texto de la plantilla
@@ -124,34 +124,6 @@ export const OPCIONES_GARANTIA_VEHICULO: { valor: Exclude<GarantiaVehiculo, "">;
 
 export const DOMICILIO_PLANTILLA = "Barranquilla – Atlántico"
 
-// Títulos de las cláusulas, en el orden y con la numeración de la plantilla.
-export const CLAUSULAS_VEHICULO = [
-  "PRIMERA. OBJETO",
-  "SEGUNDA. PLAZO DEL CONTRATO",
-  "TERCERA. VALOR DEL CONTRATO",
-  "CUARTA. ANTICIPO",
-  "QUINTA. FORMA DE PAGO",
-  "SEXTA. OBLIGACIONES DEL CONTRATANTE",
-  "SÉPTIMA. OBLIGACIONES GENERALES DEL CONTRATISTA",
-  "OCTAVA. OBLIGACIONES ESPECÍFICAS DEL CONTRATISTA",
-  "NOVENA. INDEPENDENCIA DEL CONTRATISTA",
-  "DÉCIMA. CESIÓN O SUBCONTRATACIÓN DEL OBJETO DEL CONTRATO",
-  "DÉCIMA PRIMERA. MANTENIMIENTO Y REPARACIONES",
-  "DÉCIMA SEGUNDA. RESPONSABILIDAD",
-  "DÉCIMA TERCERA. - MODIFICACIONES",
-  "DÉCIMA CUARTA. CAUSALES DE TERMINACIÓN",
-  "DÉCIMA QUINTA. GARANTÍAS",
-  "DÉCIMA SEXTA. PERÍODOS ADICIONALES Y PRÓRROGA",
-  "DÉCIMA SÉPTIMA. DOMICILIO",
-  "DÉCIMA OCTAVA. DOCUMENTOS DEL CONTRATO",
-  "DÉCIMA NOVENA. SOLUCIÓN DE CONTROVERSIAS",
-  "VIGÉSIMA. LIQUIDACIÓN DEL CONTRATO",
-  "VIGÉSIMA PRIMERA. SUPERVISIÓN",
-  "VIGÉSIMA SEGUNDA- LUGAR DE EJECUCIÓN",
-  "VIGÉSIMA TERCERA. – REQUISITOS DE PERFECCIONAMIENTO Y EJECUCIÓN",
-  "VIGÉSIMA CUARTA. – NOTIFICACIONES",
-]
-export const PRIMERA_CLAUSULA_ADICIONAL_VEHICULO = CLAUSULAS_VEHICULO.length + 1
 
 // ---------------------------------------------------------------- valores por defecto
 const numeroTexto = (n: number) => new Intl.NumberFormat("es-CO", { maximumFractionDigits: 4 }).format(n)
@@ -257,7 +229,7 @@ export function minutaVehiculoPorDefecto(d: SolicitudContratoDetalle, extra: Dat
     domicilio: d.domicilioDepartamento ? [ciudadProyecto, d.domicilioDepartamento].filter(Boolean).join(" – ") : DOMICILIO_PLANTILLA,
     ciudadEjecucion: ciudadProyecto,
     departamentoEjecucion: d.domicilioDepartamento ?? "",
-    clausulasAdicionales: [],
+    clausulas: sinAjustes(),
   }
 }
 
@@ -299,7 +271,7 @@ export function minutaVehiculoVacia(): MinutaVehiculo {
     domicilio: "",
     ciudadEjecucion: "",
     departamentoEjecucion: "",
-    clausulasAdicionales: [],
+    clausulas: sinAjustes(),
   }
 }
 
@@ -312,16 +284,14 @@ export function mezclarMinutaVehiculo(defecto: MinutaVehiculo, guardada: unknown
   if (!guardada || typeof guardada !== "object" || Array.isArray(guardada)) return defecto
   const g = guardada as Record<string, unknown>
   const r: Record<string, unknown> = { ...defecto }
+  r.clausulas = leerAjustesClausulas(g.clausulas, g.clausulasAdicionales)
   for (const clave of Object.keys(defecto) as (keyof MinutaVehiculo)[]) {
-    if (clave === "v" || !(clave in g)) continue
+    if (clave === "v" || clave === "clausulas" || !(clave in g)) continue
     const base = defecto[clave]
     const valor = g[clave]
     if (clave === "amparos") {
       const l = objetos(valor)
       if (l) r.amparos = l.map((x) => ({ amparo: String(x.amparo ?? ""), porcentaje: String(x.porcentaje ?? ""), vigencia: String(x.vigencia ?? "") }))
-    } else if (clave === "clausulasAdicionales") {
-      const l = objetos(valor)
-      if (l) r.clausulasAdicionales = l.map((x) => ({ titulo: String(x.titulo ?? ""), texto: String(x.texto ?? "") }))
     } else if (Array.isArray(base)) {
       if (Array.isArray(valor)) r[clave] = valor.map((x) => String(x ?? ""))
     } else if (clave === "contratistaTipoPersona") {
@@ -348,9 +318,7 @@ export function limpiarMinutaVehiculo(m: MinutaVehiculo): MinutaVehiculo {
     amparos: m.amparos
       .map((a) => ({ amparo: a.amparo.trim(), porcentaje: a.porcentaje.trim(), vigencia: a.vigencia.trim() }))
       .filter((a) => a.amparo || a.porcentaje || a.vigencia),
-    clausulasAdicionales: m.clausulasAdicionales
-      .map((c) => ({ titulo: c.titulo.trim(), texto: c.texto.trim() }))
-      .filter((c) => c.titulo || c.texto),
+    clausulas: limpiarAjustesClausulas(m.clausulas),
   }
 }
 

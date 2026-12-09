@@ -162,7 +162,8 @@ describe("mezclarMinuta", () => {
     expect(m.contratistaTipoPersona).toBe("juridica")
     expect("inventado" in m).toBe(false)
     expect(m.items).toEqual([{ actividad: "A", unidad: "", cantidad: "2", valorUnitario: "" }])
-    expect(m.clausulasAdicionales).toEqual([{ titulo: "T", texto: "" }])
+    // Las "cláusulas adicionales" de antes pasan a ser cláusulas nuevas al final.
+    expect(m.clausulas).toEqual({ cambios: {}, nuevas: [{ id: "n1", despuesDe: "fin", titulo: "T", texto: "" }] })
   })
 
   it.each([null, undefined, "texto", [1, 2]])("si lo guardado no es un objeto (%j), queda el defecto", (g) => {
@@ -176,11 +177,17 @@ describe("limpiarMinuta", () => {
       ...minutaVacia(),
       obligacionesContratante: [" a ", "", "  "],
       items: [{ actividad: " ", unidad: "m2", cantidad: "", valorUnitario: "" }, { actividad: "B", unidad: "", cantidad: "1", valorUnitario: "2" }],
-      clausulasAdicionales: [{ titulo: "", texto: " " }, { titulo: " Seguridad ", texto: "Texto" }],
+      clausulas: {
+        cambios: { c3: { titulo: " " }, c4: { borrada: true } },
+        nuevas: [
+          { id: "n1", despuesDe: "fin", titulo: "", texto: " " },
+          { id: "n2", despuesDe: "c2", titulo: " Seguridad ", texto: "Texto" },
+        ],
+      },
     })
     expect(m.obligacionesContratante).toEqual(["a"])
     expect(m.items).toHaveLength(1)
-    expect(m.clausulasAdicionales).toEqual([{ titulo: "Seguridad", texto: "Texto" }])
+    expect(m.clausulas).toEqual({ cambios: { c4: { borrada: true } }, nuevas: [{ id: "n2", despuesDe: "c2", titulo: "Seguridad", texto: "Texto" }] })
   })
 })
 

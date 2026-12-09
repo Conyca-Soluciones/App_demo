@@ -1,10 +1,11 @@
 import { Document, Page, View, Text } from "@react-pdf/renderer"
 import { leerNumero } from "@/lib/contratos"
-import { blanco, cantidadEnLetras, fechaLarga, ordinalClausula, partesFecha, pesosSinSimbolo } from "@/lib/minuta-mano-obra"
+import { blanco, cantidadEnLetras, fechaLarga, partesFecha, pesosSinSimbolo } from "@/lib/minuta-mano-obra"
 import { tipoDocumentoArrendador } from "@/lib/minuta-arrendamiento"
-import { PRIMERA_CLAUSULA_ADICIONAL_SERVICIOS, type MinutaServicios } from "@/lib/minuta-servicios"
+import { type MinutaServicios } from "@/lib/minuta-servicios"
 import { Clausula, Encabezado, Lista, P, s, campoResaltable, renglonConFoco, fechaEncabezadoHoy } from "@/components/minuta-mano-obra-pdf"
 import { LineaFirma } from "@/components/linea-firma-pdf"
+import { Cl, ClausulasMinuta, Fijo, TituloClausula } from "@/components/minuta-clausulas-pdf"
 import type { FirmaDocumento } from "@/lib/firmas"
 
 // ---------------------------------------------------------------------------
@@ -65,141 +66,251 @@ export function MinutaServiciosPDF({ minuta: m, numero: numeroContrato, logo, fo
         </P>
         <Text style={[s.p, s.b]}>CLÁUSULAS:</Text>
 
-        <Clausula titulo="PRIMERA- OBJETO:">
-          El contratista se compromete con el contratante a prestar de manera diligente y con plena autonomía, los servicios profesionales como{" "}
-          {res("servicio", blanco(m.servicio))}, para el proyecto {res("obra", blanco(m.obra))}.
-        </Clausula>
+        <ClausulasMinuta ajustes={m.clausulas} foco={foco} datos={m}>
+          <Cl titulo="PRIMERA- OBJETO:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                El contratista se compromete con el contratante a prestar de manera diligente y con plena autonomía, los servicios profesionales como{" "}
+                {res("servicio", blanco(m.servicio))}, para el proyecto {res("obra", blanco(m.obra))}.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Text style={[s.p, s.b]}>SEGUNDA. – OBLIGACIONES GENERALES DEL CONTRATISTA:</Text>
-        <Lista items={m.obligacionesGenerales} resaltado={r("obligacionesGenerales")} marcador={numero} />
-        <P>
-          <Text style={s.b}>PARÁGRAFO:</Text> EL contratista tiene la obligación como requisito para el pago de los honorarios acordados, presentar los
-          soportes de la afiliación y pago mensual de la seguridad social en salud, pensión y ARL los cuales lo presentará con el informe de actividades
-          mensual.
-        </P>
+          <Cl titulo="SEGUNDA. – OBLIGACIONES GENERALES DEL CONTRATISTA:">
+            {(t) => (
+              <>
+              <TituloClausula titulo={t} />
+              <Fijo etiqueta="Lista: obligaciones generales del contratista"><Lista items={m.obligacionesGenerales} resaltado={r("obligacionesGenerales")} marcador={numero} /></Fijo>
+              <P>
+                <Text style={s.b}>PARÁGRAFO:</Text> EL contratista tiene la obligación como requisito para el pago de los honorarios acordados, presentar los
+                soportes de la afiliación y pago mensual de la seguridad social en salud, pensión y ARL los cuales lo presentará con el informe de actividades
+                mensual.
+              </P>
+              </>
+            )}
+          </Cl>
 
-        <Text style={[s.p, s.b]}>TERCERA- OBLIGACIONES ESPECÍFICAS DEL CONTRATISTA:</Text>
-        {m.obligacionesEspecificas.length > 0 ? <Lista items={m.obligacionesEspecificas} resaltado={r("obligacionesEspecificas")} marcador={numero} /> : <P>{blanco(null)}</P>}
+          <Cl titulo="TERCERA- OBLIGACIONES ESPECÍFICAS DEL CONTRATISTA:">
+            {(t) => (
+              <>
+              <TituloClausula titulo={t} />
+              {m.obligacionesEspecificas.length > 0 ? <Fijo etiqueta="Lista: obligaciones específicas del contratista"><Lista items={m.obligacionesEspecificas} resaltado={r("obligacionesEspecificas")} marcador={numero} /></Fijo> : <P>{blanco(null)}</P>}
+              </>
+            )}
+          </Cl>
 
-        <Text style={[s.p, s.b]}>CUARTA-OBLIGACIONES GENERALES DEL CONTRATANTE:</Text>
-        <Lista items={m.obligacionesContratante} resaltado={r("obligacionesContratante")} marcador={numero} />
+          <Cl titulo="CUARTA-OBLIGACIONES GENERALES DEL CONTRATANTE:">
+            {(t) => (
+              <>
+              <TituloClausula titulo={t} />
+              <Fijo etiqueta="Lista: obligaciones del contratante"><Lista items={m.obligacionesContratante} resaltado={r("obligacionesContratante")} marcador={numero} /></Fijo>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="QUINTA-DURACIÓN O PLAZO:">
-          La realización de las actividades del presente contrato se llevará a cabo dentro de un plazo de {res("plazo", blanco(m.plazo))} contado a partir del{" "}
-          {res("fechaInicio", fechaLarga(m.fechaInicio))}.
-        </Clausula>
-        <P>
-          Una vez finalizado el objeto del contrato y aceptada por el contratante, el contratista deberá hacer entrega formal de las actividades encargadas,
-          junto con cualquier otra documentación que se haya generado con motivo de este contrato, de tal forma que sólo existirá una copia de la totalidad
-          del material relativo al objeto del contrato en poder exclusivo del contratante.
-        </P>
+          <Cl titulo="QUINTA-DURACIÓN O PLAZO:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                La realización de las actividades del presente contrato se llevará a cabo dentro de un plazo de {res("plazo", blanco(m.plazo))} contado a partir del{" "}
+                {res("fechaInicio", fechaLarga(m.fechaInicio))}.
+              </Clausula>
+              <P>
+                Una vez finalizado el objeto del contrato y aceptada por el contratante, el contratista deberá hacer entrega formal de las actividades encargadas,
+                junto con cualquier otra documentación que se haya generado con motivo de este contrato, de tal forma que sólo existirá una copia de la totalidad
+                del material relativo al objeto del contrato en poder exclusivo del contratante.
+              </P>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="SEXTA-VALOR:">
-          El contratante cancelará como contraprestación por concepto de honorarios la suma de valor{" "}
-          <Text style={s.b}>
-            {res("valorLetras", blanco(m.valorLetras))} (${res("valor", valor !== null ? pesosSinSimbolo(valor) : blanco(m.valor))}) M/CTE,
-          </Text>{" "}
-          incluido todos los costos, descuentos y deducciones que apliquen. Los pagos se realizarán de manera {res("formaPago", blanco(m.formaPago))}
-        </Clausula>
-        <P>
-          <Text style={s.b}>PARÁGRAFO 2:</Text> Los pagos se realizarán previa verificación de las obligaciones del contratista, para lo cual, el
-          contratista presentará por escrito un informe de actividades de acuerdo con las obligaciones y/o directrices impartidas por el contratante.
-        </P>
+          <Cl titulo="SEXTA-VALOR:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                El contratante cancelará como contraprestación por concepto de honorarios la suma de valor{" "}
+                <Text style={s.b}>
+                  {res("valorLetras", blanco(m.valorLetras))} (${res("valor", valor !== null ? pesosSinSimbolo(valor) : blanco(m.valor))}) M/CTE,
+                </Text>{" "}
+                incluido todos los costos, descuentos y deducciones que apliquen. Los pagos se realizarán de manera {res("formaPago", blanco(m.formaPago))}
+              </Clausula>
+              <P>
+                <Text style={s.b}>PARÁGRAFO 2:</Text> Los pagos se realizarán previa verificación de las obligaciones del contratista, para lo cual, el
+                contratista presentará por escrito un informe de actividades de acuerdo con las obligaciones y/o directrices impartidas por el contratante.
+              </P>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="SÉPTIMA-SUPERVISIÓN:">
-          El contratante ejercerá la vigilancia del cumplimiento de las obligaciones del contratista a través del director de Obra o quien haga sus veces,
-          quien deberá cumplir con las siguientes funciones: <Text style={s.b}>a)</Text> Vigilar el cabal cumplimiento de las actividades a efecto de lograr
-          el correcto desarrollo del objeto del contrato. <Text style={s.b}>b)</Text> Aprobar los informes de actividades que el contratista presente al
-          contratante. <Text style={s.b}>c)</Text> Impartir las órdenes y sugerencias por escrito. <Text style={s.b}>d)</Text> Formular las observaciones
-          que estime convenientes sobre el desarrollo del contrato, siempre enmarcadas dentro de los términos del mismo. <Text style={s.b}>e)</Text>{" "}
-          Inspeccionar las actividades del CONTRATISTA, dar aprobación a las mismas y hacer los reparos a ellas.
-        </Clausula>
+          <Cl titulo="SÉPTIMA-SUPERVISIÓN:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                El contratante ejercerá la vigilancia del cumplimiento de las obligaciones del contratista a través del director de Obra o quien haga sus veces,
+                quien deberá cumplir con las siguientes funciones: <Text style={s.b}>a)</Text> Vigilar el cabal cumplimiento de las actividades a efecto de lograr
+                el correcto desarrollo del objeto del contrato. <Text style={s.b}>b)</Text> Aprobar los informes de actividades que el contratista presente al
+                contratante. <Text style={s.b}>c)</Text> Impartir las órdenes y sugerencias por escrito. <Text style={s.b}>d)</Text> Formular las observaciones
+                que estime convenientes sobre el desarrollo del contrato, siempre enmarcadas dentro de los términos del mismo. <Text style={s.b}>e)</Text>{" "}
+                Inspeccionar las actividades del CONTRATISTA, dar aprobación a las mismas y hacer los reparos a ellas.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="OCTAVA- CLÁUSULA PENAL PECUNIARIA:">
-          En caso de incumplimiento parcial o total de las obligaciones a cargo del contratista, el contratante previo aviso escrito podrá hacer efectiva la
-          cláusula penal pecuniaria en un monto equivalente ({res("clausulaPenalPorcentaje", pct ? `${pct}%` : blanco(null))}) por ciento del valor del contrato que se haya ejecutado, como
-          estimación anticipada y parcial de los perjuicios que se causen, sin perjuicio de que se pueda solicitar al contratista la totalidad del valor de
-          los perjuicios causados en lo que excedan del valor de la cláusula penal pecuniaria.
-        </Clausula>
-        <P>
-          <Text style={s.b}>PARÁGRAFO:</Text> El contratista autoriza que el contratante descuente de las sumas que le adeude, los valores correspondientes
-          a la cláusula penal pecuniaria.
-        </P>
+          <Cl titulo="OCTAVA- CLÁUSULA PENAL PECUNIARIA:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                En caso de incumplimiento parcial o total de las obligaciones a cargo del contratista, el contratante previo aviso escrito podrá hacer efectiva la
+                cláusula penal pecuniaria en un monto equivalente ({res("clausulaPenalPorcentaje", pct ? `${pct}%` : blanco(null))}) por ciento del valor del contrato que se haya ejecutado, como
+                estimación anticipada y parcial de los perjuicios que se causen, sin perjuicio de que se pueda solicitar al contratista la totalidad del valor de
+                los perjuicios causados en lo que excedan del valor de la cláusula penal pecuniaria.
+              </Clausula>
+              <P>
+                <Text style={s.b}>PARÁGRAFO:</Text> El contratista autoriza que el contratante descuente de las sumas que le adeude, los valores correspondientes
+                a la cláusula penal pecuniaria.
+              </P>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="NOVENA- LUGAR DE EJECUCIÓN:">
-          El lugar de ejecución de la actividad contratada será el Municipio de {res("municipioEjecucion", blanco(m.municipioEjecucion))} del Departamento de{" "}
-          {res("departamentoEjecucion", blanco(m.departamentoEjecucion))}.
-        </Clausula>
+          <Cl titulo="NOVENA- LUGAR DE EJECUCIÓN:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                El lugar de ejecución de la actividad contratada será el Municipio de {res("municipioEjecucion", blanco(m.municipioEjecucion))} del Departamento de{" "}
+                {res("departamentoEjecucion", blanco(m.departamentoEjecucion))}.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA- SUSPENSIÓN, TERMINACIÓN ANTICIPADA O PRÓRROGA:">
-          De común acuerdo entre las partes podrán suspender, prorrogar o dar por terminado el contrato antes del vencimiento de su vigencia, mediante acta,
-          sin que para efectos del plazo extintivo se compute el tiempo de suspensión.
-        </Clausula>
+          <Cl titulo="DÉCIMA- SUSPENSIÓN, TERMINACIÓN ANTICIPADA O PRÓRROGA:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                De común acuerdo entre las partes podrán suspender, prorrogar o dar por terminado el contrato antes del vencimiento de su vigencia, mediante acta,
+                sin que para efectos del plazo extintivo se compute el tiempo de suspensión.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA PRIMERA- CAUSALES DE TERMINACIÓN:">
-          El presente contrato se podrá terminar en los siguientes eventos: 1. Por vencimiento del plazo de ejecución. 2. Por mutuo acuerdo entre las
-          partes. 3. Por el cumplimiento del objeto contractual. 4. En forma unilateral por parte del contratante por el incumplimiento del contratista.
-        </Clausula>
+          <Cl titulo="DÉCIMA PRIMERA- CAUSALES DE TERMINACIÓN:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                El presente contrato se podrá terminar en los siguientes eventos: 1. Por vencimiento del plazo de ejecución. 2. Por mutuo acuerdo entre las
+                partes. 3. Por el cumplimiento del objeto contractual. 4. En forma unilateral por parte del contratante por el incumplimiento del contratista.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA SEGUNDA- CESIÓN:">
-          <Text style={s.b}>EL CONTRATISTA</Text> no podrá ceder parcial ni totalmente la ejecución del presente contrato a un tercero, sin la previa,
-          expresa y escrita autorización del contratante.
-        </Clausula>
+          <Cl titulo="DÉCIMA SEGUNDA- CESIÓN:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                <Text style={s.b}>EL CONTRATISTA</Text> no podrá ceder parcial ni totalmente la ejecución del presente contrato a un tercero, sin la previa,
+                expresa y escrita autorización del contratante.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA TERCERA- SOLUCIÓN DE CONTROVERSIAS:">
-          Las partes acuerdan que en el evento de que surjan controversias entre ellas, por razón o con ocasión del presente contrato, las mismas buscarán
-          mecanismos de arreglo directo. Y en caso de fracasar el intento directo, se intentará en cualquier centro de conciliación y arbitraje de la ciudad
-          de domicilio contractual.
-        </Clausula>
+          <Cl titulo="DÉCIMA TERCERA- SOLUCIÓN DE CONTROVERSIAS:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                Las partes acuerdan que en el evento de que surjan controversias entre ellas, por razón o con ocasión del presente contrato, las mismas buscarán
+                mecanismos de arreglo directo. Y en caso de fracasar el intento directo, se intentará en cualquier centro de conciliación y arbitraje de la ciudad
+                de domicilio contractual.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA CUARTA- MODIFICACIONES:">
-          El presente contrato podrá modificarse previo acuerdo de las partes el cual deberá constar por escrito. <Text style={s.b}>RÉGIMEN LEGAL:</Text> El
-          presente contrato se regirá por las disposiciones establecidas en el derecho privado. La celebración, interpretación, terminación y ejecución del
-          presente Contrato estarán sujetas a la normativa colombiana vigente.
-        </Clausula>
+          <Cl titulo="DÉCIMA CUARTA- MODIFICACIONES:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                El presente contrato podrá modificarse previo acuerdo de las partes el cual deberá constar por escrito. <Text style={s.b}>RÉGIMEN LEGAL:</Text> El
+                presente contrato se regirá por las disposiciones establecidas en el derecho privado. La celebración, interpretación, terminación y ejecución del
+                presente Contrato estarán sujetas a la normativa colombiana vigente.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA QUINTA- INDEPENDENCIA:">
-          El contratista actuará por su cuenta, con autonomía y sin que exista relación laboral, ni subordinación con el contratante, sus derechos se
-          limitarán por la naturaleza del contrato, a exigir el cumplimiento de las obligaciones del contratante y el pago oportuno de sus honorarios en este
-          documento.
-        </Clausula>
+          <Cl titulo="DÉCIMA QUINTA- INDEPENDENCIA:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                El contratista actuará por su cuenta, con autonomía y sin que exista relación laboral, ni subordinación con el contratante, sus derechos se
+                limitarán por la naturaleza del contrato, a exigir el cumplimiento de las obligaciones del contratante y el pago oportuno de sus honorarios en este
+                documento.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA SEXTA-CONFIDENCIALIDAD:">
-          El Contratista se compromete a mantener la confidencialidad de toda la información a la que tenga acceso durante la ejecución del contrato. Esto
-          incluye, pero no se limita a, datos técnicos, comerciales, financieros y de cualquier otra naturaleza que le sean proporcionados por el Contratante
-          o que el Contratista obtenga como resultado de su participación en el proyecto.
-        </Clausula>
-        <P>
-          <Text style={s.b}>PARÁGRAFO:</Text> Esta confidencialidad se mantendrá en vigor incluso después de terminado el contrato y el contratista deberá
-          tomar todas las medidas necesarias para que esta información no sea divulgada.
-        </P>
+          <Cl titulo="DÉCIMA SEXTA-CONFIDENCIALIDAD:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                El Contratista se compromete a mantener la confidencialidad de toda la información a la que tenga acceso durante la ejecución del contrato. Esto
+                incluye, pero no se limita a, datos técnicos, comerciales, financieros y de cualquier otra naturaleza que le sean proporcionados por el Contratante
+                o que el Contratista obtenga como resultado de su participación en el proyecto.
+              </Clausula>
+              <P>
+                <Text style={s.b}>PARÁGRAFO:</Text> Esta confidencialidad se mantendrá en vigor incluso después de terminado el contrato y el contratista deberá
+                tomar todas las medidas necesarias para que esta información no sea divulgada.
+              </P>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA SÉPTIMA- LIQUIDACIÓN:">
-          El contratista manifiesta desde ya de forma expresa y voluntaria que si a la finalización del contrato de prestación de servicios, no se encuentra a
-          Paz y Salvo con el contratante, de acuerdo a las obligaciones consagradas dentro del presente contrato, autoriza expresa e irrevocablemente para
-          deducir de todo concepto resultante de la liquidación final del contrato, el valor de los activos puestos a su disposición para la ejecución de los
-          servicios prestados, igualmente autoriza la retención del pago final hasta no encontrarse totalmente a paz y salvo con la entrega de informe y
-          cumplimiento de actividades.
-        </Clausula>
-        <P>
-          <Text style={s.b}>PARÁGRAFO:</Text> Acorde con lo previsto en el parágrafo anterior, el incumplimiento de dichas obligaciones facultará al
-          contratante para efectuar el pago de las mismas una vez la empresa verifique el cumplimiento de estas por parte del contratista.
-        </P>
+          <Cl titulo="DÉCIMA SÉPTIMA- LIQUIDACIÓN:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                El contratista manifiesta desde ya de forma expresa y voluntaria que si a la finalización del contrato de prestación de servicios, no se encuentra a
+                Paz y Salvo con el contratante, de acuerdo a las obligaciones consagradas dentro del presente contrato, autoriza expresa e irrevocablemente para
+                deducir de todo concepto resultante de la liquidación final del contrato, el valor de los activos puestos a su disposición para la ejecución de los
+                servicios prestados, igualmente autoriza la retención del pago final hasta no encontrarse totalmente a paz y salvo con la entrega de informe y
+                cumplimiento de actividades.
+              </Clausula>
+              <P>
+                <Text style={s.b}>PARÁGRAFO:</Text> Acorde con lo previsto en el parágrafo anterior, el incumplimiento de dichas obligaciones facultará al
+                contratante para efectuar el pago de las mismas una vez la empresa verifique el cumplimiento de estas por parte del contratista.
+              </P>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA OCTAVA - DOMICILIO CONTRACTUAL:">
-          Para todos los efectos legales el presente contrato tendrá como domicilio la ciudad de {res("domicilioCiudad", blanco(m.domicilioCiudad))}.
-        </Clausula>
+          <Cl titulo="DÉCIMA OCTAVA - DOMICILIO CONTRACTUAL:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                Para todos los efectos legales el presente contrato tendrá como domicilio la ciudad de {res("domicilioCiudad", blanco(m.domicilioCiudad))}.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA NOVENA: NOTIFICACIONES">
-          para todos los efectos de notificaciones, las partes autorizan las siguientes direcciones: El Contratista en el correo electrónico{" "}
-          {res("contratistaCorreo", blanco(m.contratistaCorreo))} y el contratante al correo {res("contratanteCorreo", blanco(m.contratanteCorreo))}.
-        </Clausula>
-
-        {m.clausulasAdicionales.map((c, i) => (
-          <Clausula key={i} titulo={`${ordinalClausula(PRIMERA_CLAUSULA_ADICIONAL_SERVICIOS + i)}- ${blanco(c.titulo).toUpperCase()}:`}>
-            {res(`clausulasAdicionales:${i}`, c.texto)}
-          </Clausula>
-        ))}
+          <Cl titulo="DÉCIMA NOVENA: NOTIFICACIONES">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                para todos los efectos de notificaciones, las partes autorizan las siguientes direcciones: El Contratista en el correo electrónico{" "}
+                {res("contratistaCorreo", blanco(m.contratistaCorreo))} y el contratante al correo {res("contratanteCorreo", blanco(m.contratanteCorreo))}.
+              </Clausula>
+              </>
+            )}
+          </Cl>
+        </ClausulasMinuta>
 
         <P>
           Para constancia se firma en {res("ciudadFirma", blanco(m.ciudadFirma))} {res("fechaFirma", lugarFecha)}.

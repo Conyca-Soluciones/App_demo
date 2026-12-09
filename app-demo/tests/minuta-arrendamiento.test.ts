@@ -202,11 +202,11 @@ describe("limpiarMinutaArrendamiento", () => {
       ...minutaArrendamientoVacia(),
       obligacionesArrendador: [" a ", "", "  "],
       causalesTerminacion: ["", "b"],
-      clausulasAdicionales: [{ titulo: " ", texto: "" }, { titulo: "Pólizas", texto: " t " }],
+      clausulas: { cambios: {}, nuevas: [{ id: "n1", despuesDe: "fin", titulo: " ", texto: "" }, { id: "n2", despuesDe: "fin", titulo: "Pólizas", texto: " t " }] },
     })
     expect(m.obligacionesArrendador).toEqual(["a"])
     expect(m.causalesTerminacion).toEqual(["b"])
-    expect(m.clausulasAdicionales).toEqual([{ titulo: "Pólizas", texto: "t" }])
+    expect(m.clausulas.nuevas).toEqual([{ id: "n2", despuesDe: "fin", titulo: "Pólizas", texto: "t" }])
   })
 })
 

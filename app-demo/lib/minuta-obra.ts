@@ -20,13 +20,13 @@ import {
   CONTRATANTE_POR_DEFECTO,
   cantidadEnLetras,
   valorEnLetras,
-  type ClausulaAdicional,
   type DatosExtraMinuta,
   type ItemAnexoMinuta,
   type OrigenDato,
 } from "@/lib/minuta-mano-obra"
 import { TIPOS_DOCUMENTO_ARRENDADOR, type TipoDocumentoArrendador } from "@/lib/minuta-arrendamiento"
 import type { AmparoGarantia } from "@/lib/minuta-suministro"
+import { leerAjustesClausulas, limpiarAjustesClausulas, sinAjustes, type AjustesClausulas } from "@/lib/minuta-clausulas"
 
 export const VERSION_MINUTA_OBRA = 1
 
@@ -82,8 +82,8 @@ export type MinutaObra = {
   domicilioDepartamento: string
   // Vigésima quinta: lugar de ejecución (obra: municipio; mano de obra: departamento)
   municipioEjecucion: string
-  // Cláusulas agregadas después de la vigésima séptima
-  clausulasAdicionales: ClausulaAdicional[]
+  // Cláusulas: lo que Jurídica borró, reescribió o añadió (lib/minuta-clausulas.ts)
+  clausulas: AjustesClausulas
 }
 
 // ---------------------------------------------------------------- texto de la plantilla
@@ -194,37 +194,6 @@ export const AMPAROS_OBRA: AmparoGarantia[] = [
 
 export const DOMICILIO_PLANTILLA_OBRA = "Arauca"
 
-// Títulos de las cláusulas, en el orden y con la numeración de la plantilla.
-export const CLAUSULAS_OBRA = [
-  "PRIMERA. OBJETO",
-  "SEGUNDA. PLAZO DE EJECUCIÓN",
-  "TERCERA. VALOR DEL CONTRATO",
-  "CUARTA. ANTICIPO",
-  "QUINTA. FORMA DE PAGO",
-  "SEXTA. OBLIGACIONES DEL CONTRATANTE",
-  "SÉPTIMA. OBLIGACIONES GENERALES DEL CONTRATISTA",
-  "OCTAVA. OBLIGACIONES ESPECÍFICAS DEL CONTRATISTA",
-  "NOVENA. INDEPENDENCIA DEL CONTRATISTA",
-  "DÉCIMA. CESIÓN O SUBCONTRATACIÓN DEL OBJETO DEL CONTRATO",
-  "DÉCIMA PRIMERA. CONTRATACIÓN DE PERSONAL",
-  "DÉCIMA SEGUNDA. CLÁUSULA PENAL",
-  "DÉCIMA TERCERA. MULTA",
-  "DÉCIMA CUARTA. RESPONSABILIDAD",
-  "DÉCIMA QUINTA. INDEMNIDAD",
-  "DÉCIMA SEXTA. - MODIFICACIONES",
-  "DÉCIMA SÉPTIMA. CAUSALES DE TERMINACIÓN",
-  "DÉCIMA OCTAVA. GARANTÍAS",
-  "DÉCIMA NOVENA. DOMICILIO",
-  "VIGÉSIMA. DOCUMENTOS DEL CONTRATO",
-  "VIGÉSIMA PRIMERA. SOLUCIÓN DE CONTROVERSIAS",
-  "VIGÉSIMA SEGUNDA. LIQUIDACIÓN DEL CONTRATO",
-  "VIGÉSIMA TERCERA. SUPERVISIÓN",
-  "VIGÉSIMA CUARTA. ENTREGABLES",
-  "VIGÉSIMA QUINTA. - LUGAR DE EJECUCIÓN",
-  "VIGÉSIMA SEXTA. – REQUISITOS DE PERFECCIONAMIENTO Y EJECUCIÓN",
-  "VIGÉSIMA SÉPTIMA. – NOTIFICACIONES",
-]
-export const PRIMERA_CLAUSULA_ADICIONAL_OBRA = CLAUSULAS_OBRA.length + 1
 
 // ---------------------------------------------------------------- valores por defecto
 const numeroTexto = (n: number) => new Intl.NumberFormat("es-CO", { maximumFractionDigits: 4 }).format(n)
@@ -320,7 +289,7 @@ export function minutaObraPorDefecto(d: SolicitudContratoDetalle, extra: DatosEx
     domicilioDepartamento: d.domicilioDepartamento ?? DOMICILIO_PLANTILLA_OBRA,
     // Mano de obra: "en el Departamento de …"; obra: "en el municipio de …".
     municipioEjecucion: manoObra ? (d.domicilioDepartamento ?? "") : ciudadProyecto,
-    clausulasAdicionales: [],
+    clausulas: sinAjustes(),
   }
 }
 
@@ -362,7 +331,7 @@ export function minutaObraVacia(): MinutaObra {
     amparos: [],
     domicilioDepartamento: "",
     municipioEjecucion: "",
-    clausulasAdicionales: [],
+    clausulas: sinAjustes(),
   }
 }
 
@@ -375,8 +344,9 @@ export function mezclarMinutaObra(defecto: MinutaObra, guardada: unknown): Minut
   if (!guardada || typeof guardada !== "object" || Array.isArray(guardada)) return defecto
   const g = guardada as Record<string, unknown>
   const r: Record<string, unknown> = { ...defecto }
+  r.clausulas = leerAjustesClausulas(g.clausulas, g.clausulasAdicionales)
   for (const clave of Object.keys(defecto) as (keyof MinutaObra)[]) {
-    if (clave === "v" || !(clave in g)) continue
+    if (clave === "v" || clave === "clausulas" || !(clave in g)) continue
     const base = defecto[clave]
     const valor = g[clave]
     if (clave === "items") {
@@ -391,9 +361,6 @@ export function mezclarMinutaObra(defecto: MinutaObra, guardada: unknown): Minut
     } else if (clave === "amparos") {
       const l = objetos(valor)
       if (l) r.amparos = l.map((x) => ({ amparo: String(x.amparo ?? ""), porcentaje: String(x.porcentaje ?? ""), vigencia: String(x.vigencia ?? "") }))
-    } else if (clave === "clausulasAdicionales") {
-      const l = objetos(valor)
-      if (l) r.clausulasAdicionales = l.map((x) => ({ titulo: String(x.titulo ?? ""), texto: String(x.texto ?? "") }))
     } else if (Array.isArray(base)) {
       if (Array.isArray(valor)) r[clave] = valor.map((x) => String(x ?? ""))
     } else if (clave === "contratistaTipoPersona") {
@@ -427,9 +394,7 @@ export function limpiarMinutaObra(m: MinutaObra): MinutaObra {
     amparos: m.amparos
       .map((a) => ({ amparo: a.amparo.trim(), porcentaje: a.porcentaje.trim(), vigencia: a.vigencia.trim() }))
       .filter((a) => a.amparo || a.porcentaje || a.vigencia),
-    clausulasAdicionales: m.clausulasAdicionales
-      .map((c) => ({ titulo: c.titulo.trim(), texto: c.texto.trim() }))
-      .filter((c) => c.titulo || c.texto),
+    clausulas: limpiarAjustesClausulas(m.clausulas),
   }
 }
 

@@ -1,10 +1,11 @@
 import { Document, Page, View, Text } from "@react-pdf/renderer"
 import { leerNumero } from "@/lib/contratos"
-import { blanco, cantidadEnLetras, ordinalClausula, partesFecha, pesosSinSimbolo, totalItemsMinuta } from "@/lib/minuta-mano-obra"
+import { blanco, cantidadEnLetras, partesFecha, pesosSinSimbolo, totalItemsMinuta } from "@/lib/minuta-mano-obra"
 import { tipoDocumentoArrendador } from "@/lib/minuta-arrendamiento"
-import { PRIMERA_CLAUSULA_ADICIONAL_SUMINISTRO, type MinutaSuministro } from "@/lib/minuta-suministro"
+import { type MinutaSuministro } from "@/lib/minuta-suministro"
 import { Clausula, Encabezado, Lista, P, s, campoResaltable, renglonConFoco, fechaEncabezadoHoy } from "@/components/minuta-mano-obra-pdf"
 import { LineaFirma } from "@/components/linea-firma-pdf"
+import { Cl, ClausulasMinuta, Fijo, TituloClausula } from "@/components/minuta-clausulas-pdf"
 import type { FirmaDocumento } from "@/lib/firmas"
 
 // ---------------------------------------------------------------------------
@@ -64,165 +65,273 @@ export function MinutaSuministroPDF({ minuta: m, numero, logo, foco, firmaContra
           siguientes consideraciones:
         </P>
 
-        <Clausula titulo="PRIMERA. – OBJETO:">
-          {res("objeto", blanco(m.objeto))}, para el proyecto {res("obra", blanco(m.obra))}. De conformidad con el valor dispuesto en la cotización y de acuerdo con las necesidades,
-          características y conceptos contenidos en el presente contrato según las siguientes especificaciones técnicas:
-        </Clausula>
-        <View style={[s.tabla, { marginBottom: 10 }]}>
-          <View style={s.tr} fixed>
-            <Text style={[s.th, { width: anchos.item, textAlign: "center" }]}>ÍTEM</Text>
-            <Text style={[s.th, { width: anchos.detalle }]}>DETALLE</Text>
-            <Text style={[s.th, { width: anchos.und, textAlign: "center" }]}>UND</Text>
-            <Text style={[s.th, { width: anchos.cant, textAlign: "right" }]}>CANT</Text>
-            <Text style={[s.th, { width: anchos.vu, textAlign: "right" }]}>VALOR UNIT</Text>
-            <Text style={[s.th, { width: anchos.total, textAlign: "right" }]}>VALOR TOTAL</Text>
-          </View>
-          {m.items.map((it, i) => {
-            const c = leerNumero(it.cantidad)
-            const v = leerNumero(it.valorUnitario)
-            return (
-              <View key={i} style={s.tr} wrap={false}>
-                <Text style={[s.td, { width: anchos.item, textAlign: "center" }]}>{i + 1}</Text>
-                <Text style={[s.td, s.celdaBorde, { width: anchos.detalle }]}>{res(`items:${i}`, it.actividad)}</Text>
-                <Text style={[s.td, s.celdaBorde, { width: anchos.und, textAlign: "center" }]}>{it.unidad}</Text>
-                <Text style={[s.td, s.celdaBorde, { width: anchos.cant, textAlign: "right" }]}>{it.cantidad}</Text>
-                <Text style={[s.td, s.celdaBorde, { width: anchos.vu, textAlign: "right" }]}>{v !== null ? `$ ${pesosSinSimbolo(v)}` : it.valorUnitario}</Text>
-                <Text style={[s.td, s.celdaBorde, { width: anchos.total, textAlign: "right" }]}>
-                  {c !== null && v !== null ? `$ ${pesosSinSimbolo(Math.round(c * v * 100) / 100)}` : ""}
-                </Text>
+        <ClausulasMinuta ajustes={m.clausulas} foco={foco} datos={m}>
+          <Cl titulo="PRIMERA. – OBJETO:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                {res("objeto", blanco(m.objeto))}, para el proyecto {res("obra", blanco(m.obra))}. De conformidad con el valor dispuesto en la cotización y de acuerdo con las necesidades,
+                características y conceptos contenidos en el presente contrato según las siguientes especificaciones técnicas:
+              </Clausula>
+              <Fijo etiqueta="Tabla: especificaciones técnicas (ítems)">
+              <View style={[s.tabla, { marginBottom: 10 }]}>
+                <View style={s.tr} fixed>
+                  <Text style={[s.th, { width: anchos.item, textAlign: "center" }]}>ÍTEM</Text>
+                  <Text style={[s.th, { width: anchos.detalle }]}>DETALLE</Text>
+                  <Text style={[s.th, { width: anchos.und, textAlign: "center" }]}>UND</Text>
+                  <Text style={[s.th, { width: anchos.cant, textAlign: "right" }]}>CANT</Text>
+                  <Text style={[s.th, { width: anchos.vu, textAlign: "right" }]}>VALOR UNIT</Text>
+                  <Text style={[s.th, { width: anchos.total, textAlign: "right" }]}>VALOR TOTAL</Text>
+                </View>
+                {m.items.map((it, i) => {
+                  const c = leerNumero(it.cantidad)
+                  const v = leerNumero(it.valorUnitario)
+                  return (
+                    <View key={i} style={s.tr} wrap={false}>
+                      <Text style={[s.td, { width: anchos.item, textAlign: "center" }]}>{i + 1}</Text>
+                      <Text style={[s.td, s.celdaBorde, { width: anchos.detalle }]}>{res(`items:${i}`, it.actividad)}</Text>
+                      <Text style={[s.td, s.celdaBorde, { width: anchos.und, textAlign: "center" }]}>{it.unidad}</Text>
+                      <Text style={[s.td, s.celdaBorde, { width: anchos.cant, textAlign: "right" }]}>{it.cantidad}</Text>
+                      <Text style={[s.td, s.celdaBorde, { width: anchos.vu, textAlign: "right" }]}>{v !== null ? `$ ${pesosSinSimbolo(v)}` : it.valorUnitario}</Text>
+                      <Text style={[s.td, s.celdaBorde, { width: anchos.total, textAlign: "right" }]}>
+                        {c !== null && v !== null ? `$ ${pesosSinSimbolo(Math.round(c * v * 100) / 100)}` : ""}
+                      </Text>
+                    </View>
+                  )
+                })}
+                <View style={s.tr} wrap={false}>
+                  <Text style={[s.td, s.b, { width: "84%", textAlign: "right" }]}>{m.totalEsValorGlobal ? "VALOR GLOBAL DEL CONTRATO" : "TOTAL"}</Text>
+                  <Text style={[s.td, s.celdaBorde, s.b, { width: anchos.total, textAlign: "right" }]}>
+                    $ {m.totalEsValorGlobal ? (valor !== null ? pesosSinSimbolo(valor) : blanco(m.valor)) : pesosSinSimbolo(totalItems)}
+                  </Text>
+                </View>
               </View>
-            )
-          })}
-          <View style={s.tr} wrap={false}>
-            <Text style={[s.td, s.b, { width: "84%", textAlign: "right" }]}>{m.totalEsValorGlobal ? "VALOR GLOBAL DEL CONTRATO" : "TOTAL"}</Text>
-            <Text style={[s.td, s.celdaBorde, s.b, { width: anchos.total, textAlign: "right" }]}>
-              $ {m.totalEsValorGlobal ? (valor !== null ? pesosSinSimbolo(valor) : blanco(m.valor)) : pesosSinSimbolo(totalItems)}
-            </Text>
-          </View>
-        </View>
+              </Fijo>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="SEGUNDO. - VALOR Y FORMA DE PAGO:">
-          Para los efectos legales y fiscales, el valor del presente contrato será la suma de{" "}
-          <Text style={s.b}>
-            {res("valorLetras", blanco(m.valorLetras))} (${res("valor", valor !== null ? pesosSinSimbolo(valor) : blanco(m.valor))}) M/CTE,
-          </Text>{" "}
-          incluidos todos los impuestos, gravámenes y demás.
-        </Clausula>
-        <Clausula titulo="FORMA DE PAGO:">{res("formaPago", blanco(m.formaPago))}</Clausula>
+          <Cl titulo="SEGUNDO. - VALOR Y FORMA DE PAGO:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                Para los efectos legales y fiscales, el valor del presente contrato será la suma de{" "}
+                <Text style={s.b}>
+                  {res("valorLetras", blanco(m.valorLetras))} (${res("valor", valor !== null ? pesosSinSimbolo(valor) : blanco(m.valor))}) M/CTE,
+                </Text>{" "}
+                incluidos todos los impuestos, gravámenes y demás.
+              </Clausula>
+              <Clausula titulo="FORMA DE PAGO:">{res("formaPago", blanco(m.formaPago))}</Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="TERCERA. - PLAZO DEL CONTRATO:">
-          El plazo de ejecución será de {res("plazo", blanco(m.plazo))} contados a partir de la aprobación de la garantía general de cumplimiento.
-        </Clausula>
+          <Cl titulo="TERCERA. - PLAZO DEL CONTRATO:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                El plazo de ejecución será de {res("plazo", blanco(m.plazo))} contados a partir de la aprobación de la garantía general de cumplimiento.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Text style={[s.p, s.b]}>CUARTA. - OBLIGACIONES DEL CONTRATANTE:</Text>
-        <Lista items={m.obligacionesContratante} resaltado={r("obligacionesContratante")} marcador={letra} />
+          <Cl titulo="CUARTA. - OBLIGACIONES DEL CONTRATANTE:">
+            {(t) => (
+              <>
+              <TituloClausula titulo={t} />
+              <Fijo etiqueta="Lista: obligaciones del contratante"><Lista items={m.obligacionesContratante} resaltado={r("obligacionesContratante")} marcador={letra} /></Fijo>
+              </>
+            )}
+          </Cl>
 
-        <Text style={[s.p, s.b]}>QUINTA - OBLIGACIONES DEL CONTRATISTA:</Text>
-        <Lista items={m.obligacionesContratista} resaltado={r("obligacionesContratista")} marcador={letra} />
+          <Cl titulo="QUINTA - OBLIGACIONES DEL CONTRATISTA:">
+            {(t) => (
+              <>
+              <TituloClausula titulo={t} />
+              <Fijo etiqueta="Lista: obligaciones del contratista"><Lista items={m.obligacionesContratista} resaltado={r("obligacionesContratista")} marcador={letra} /></Fijo>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="SEXTA - SUPERVISIÓN:">
-          La supervisión del presente contrato de suministro será efectuada por el Director de obra o quien haga sus veces, quien tendrá la atribución de
-          exigir al CONTRATISTA la ejecución idónea y oportuna del objeto contratado, verificando que se cumpla con las especificaciones descritas en el objeto
-          del mismo.
-        </Clausula>
+          <Cl titulo="SEXTA - SUPERVISIÓN:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                La supervisión del presente contrato de suministro será efectuada por el Director de obra o quien haga sus veces, quien tendrá la atribución de
+                exigir al CONTRATISTA la ejecución idónea y oportuna del objeto contratado, verificando que se cumpla con las especificaciones descritas en el objeto
+                del mismo.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="SÉPTIMA. - LUGAR DE EJECUCIÓN:">
-          Las actividades objeto del contrato, se desarrollarán en la ciudad de {res("ciudadEjecucion", blanco(m.ciudadEjecucion))}.
-        </Clausula>
+          <Cl titulo="SÉPTIMA. - LUGAR DE EJECUCIÓN:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                Las actividades objeto del contrato, se desarrollarán en la ciudad de {res("ciudadEjecucion", blanco(m.ciudadEjecucion))}.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="OCTAVA - SOLUCIÓN DIRECTA DE LAS CONTROVERSIAS CONTRACTUALES:">
-          Se considera que las diferencias o discrepancias, surgidas de la actividad contractual, se solucionan de manera ágil, rápida y directa para lo cual
-          se acudirá a la conciliación, transacción o cualquier otro mecanismo de solución de controversia contractual previsto en la ley.
-        </Clausula>
+          <Cl titulo="OCTAVA - SOLUCIÓN DIRECTA DE LAS CONTROVERSIAS CONTRACTUALES:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                Se considera que las diferencias o discrepancias, surgidas de la actividad contractual, se solucionan de manera ágil, rápida y directa para lo cual
+                se acudirá a la conciliación, transacción o cualquier otro mecanismo de solución de controversia contractual previsto en la ley.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="NOVENA - GARANTÍA:">
-          El CONTRATISTA constituirá a favor del CONTRATANTE las garantía que se describen más adelante y que sean aceptables para el contratante, en origen y
-          forma, expedidas por una compañía de seguros legalmente establecida en Colombia.
-        </Clausula>
-        <P>
-          La garantía deberá estar firmada por el Representante Legal de LA CONTRATISTA, las primas serán de su cargo y deberán estar acompañadas de los
-          recibos de cancelación expedidos por la entidad aseguradora, las mismas deberán ser entregadas para su aprobación al contratante a más tardar tres
-          (3) días después de la suscripción del presente contrato; la garantía deberá cubrir los riesgos de:
-        </P>
-        <View style={[s.tabla, { marginBottom: 10 }]} wrap={false}>
-          <View style={s.tr}>
-            <Text style={[s.th, { width: anchosAmparo.amparo }]}>AMPAROS</Text>
-            <Text style={[s.th, { width: anchosAmparo.porcentaje, textAlign: "center" }]}>% DE AMPARO</Text>
-            <Text style={[s.th, { width: anchosAmparo.vigencia }]}>VIGENCIA</Text>
-          </View>
-          {m.amparos.map((a, i) => (
-            <View key={i} style={s.tr}>
-              <Text style={[s.td, { width: anchosAmparo.amparo }]}>{res(`amparos:${i}`, blanco(a.amparo))}</Text>
-              <Text style={[s.td, s.celdaBorde, { width: anchosAmparo.porcentaje, textAlign: "center" }]}>{pct(a.porcentaje)}</Text>
-              <Text style={[s.td, s.celdaBorde, { width: anchosAmparo.vigencia }]}>{blanco(a.vigencia)}</Text>
-            </View>
-          ))}
-        </View>
+          <Cl titulo="NOVENA - GARANTÍA:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                El CONTRATISTA constituirá a favor del CONTRATANTE las garantía que se describen más adelante y que sean aceptables para el contratante, en origen y
+                forma, expedidas por una compañía de seguros legalmente establecida en Colombia.
+              </Clausula>
+              <P>
+                La garantía deberá estar firmada por el Representante Legal de LA CONTRATISTA, las primas serán de su cargo y deberán estar acompañadas de los
+                recibos de cancelación expedidos por la entidad aseguradora, las mismas deberán ser entregadas para su aprobación al contratante a más tardar tres
+                (3) días después de la suscripción del presente contrato; la garantía deberá cubrir los riesgos de:
+              </P>
+              <Fijo etiqueta="Tabla: amparos de la garantía">
+              <View style={[s.tabla, { marginBottom: 10 }]} wrap={false}>
+                <View style={s.tr}>
+                  <Text style={[s.th, { width: anchosAmparo.amparo }]}>AMPAROS</Text>
+                  <Text style={[s.th, { width: anchosAmparo.porcentaje, textAlign: "center" }]}>% DE AMPARO</Text>
+                  <Text style={[s.th, { width: anchosAmparo.vigencia }]}>VIGENCIA</Text>
+                </View>
+                {m.amparos.map((a, i) => (
+                  <View key={i} style={s.tr}>
+                    <Text style={[s.td, { width: anchosAmparo.amparo }]}>{res(`amparos:${i}`, blanco(a.amparo))}</Text>
+                    <Text style={[s.td, s.celdaBorde, { width: anchosAmparo.porcentaje, textAlign: "center" }]}>{pct(a.porcentaje)}</Text>
+                    <Text style={[s.td, s.celdaBorde, { width: anchosAmparo.vigencia }]}>{blanco(a.vigencia)}</Text>
+                  </View>
+                ))}
+              </View>
+              </Fijo>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA. – CLÁUSULA PENAL Y MULTAS:">
-          En caso de incumplimiento de las obligaciones a cargo de alguna de las partes, habrá lugar al pago de una sanción pecuniaria equivalente al{" "}
-          {res("clausulaPenalPorcentaje", pct(m.clausulaPenalPorcentaje))} del valor del contrato, suma que se tendrá como pago parcial pero no definitivo de los perjuicios que sufra la parte
-          afectada por el incumplimiento. PARÁGRAFO. El valor de la cláusula penal, será descontado de cualquier saldo que resultare a favor del CONTRATISTA
-          en razón de este contrato si lo hubiere. En caso contrario se hará efectiva la garantía y si esto no fuere posible, se iniciarán las acciones
-          judiciales pertinentes. El retraso en la entrega de los materiales objeto de suministro en los plazos requeridos dará lugar a multa del{" "}
-          {res("multaDiariaPorcentaje", pct(m.multaDiariaPorcentaje))} del valor total del contrato por cada día de retraso, valores que el contratista autoriza a descontarse de los valores
-          adeudados.
-        </Clausula>
+          <Cl titulo="DÉCIMA. – CLÁUSULA PENAL Y MULTAS:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                En caso de incumplimiento de las obligaciones a cargo de alguna de las partes, habrá lugar al pago de una sanción pecuniaria equivalente al{" "}
+                {res("clausulaPenalPorcentaje", pct(m.clausulaPenalPorcentaje))} del valor del contrato, suma que se tendrá como pago parcial pero no definitivo de los perjuicios que sufra la parte
+                afectada por el incumplimiento. PARÁGRAFO. El valor de la cláusula penal, será descontado de cualquier saldo que resultare a favor del CONTRATISTA
+                en razón de este contrato si lo hubiere. En caso contrario se hará efectiva la garantía y si esto no fuere posible, se iniciarán las acciones
+                judiciales pertinentes. El retraso en la entrega de los materiales objeto de suministro en los plazos requeridos dará lugar a multa del{" "}
+                {res("multaDiariaPorcentaje", pct(m.multaDiariaPorcentaje))} del valor total del contrato por cada día de retraso, valores que el contratista autoriza a descontarse de los valores
+                adeudados.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA PRIMERA. - MODIFICACIONES:">
-          El presente contrato podrá modificarse previo acuerdo de las partes el cual deberá reposar por escrito.
-        </Clausula>
+          <Cl titulo="DÉCIMA PRIMERA. - MODIFICACIONES:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                El presente contrato podrá modificarse previo acuerdo de las partes el cual deberá reposar por escrito.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMO SEGUNDA - CESIÓN:">
-          EL CONTRATISTA no podrá ceder ni total, ni parcialmente este contrato, ni subcontratar sin autorización expresa y por escrito del contratante.
-        </Clausula>
+          <Cl titulo="DÉCIMO SEGUNDA - CESIÓN:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                EL CONTRATISTA no podrá ceder ni total, ni parcialmente este contrato, ni subcontratar sin autorización expresa y por escrito del contratante.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA TERCERA. - CAUSALES DE TERMINACIÓN:">
-          Sin perjuicio de lo contemplado en la ley, este contrato se terminará: A) Por vencimiento del término fijado en el presente contrato para la
-          ejecución del mismo. B) Por la ejecución del objeto contratado. C) Por grave incumplimiento de las obligaciones del CONTRATISTA o EL CONTRATANTE. E)
-          Por mutuo acuerdo de las partes.
-        </Clausula>
+          <Cl titulo="DÉCIMA TERCERA. - CAUSALES DE TERMINACIÓN:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                Sin perjuicio de lo contemplado en la ley, este contrato se terminará: A) Por vencimiento del término fijado en el presente contrato para la
+                ejecución del mismo. B) Por la ejecución del objeto contratado. C) Por grave incumplimiento de las obligaciones del CONTRATISTA o EL CONTRATANTE. E)
+                Por mutuo acuerdo de las partes.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA CUARTA. - DOMICILIO:">
-          Para todos los efectos legales, las partes acuerdan como domicilio de este contrato la Ciudad {res("domicilioCiudad", blanco(m.domicilioCiudad))}.
-        </Clausula>
+          <Cl titulo="DÉCIMA CUARTA. - DOMICILIO:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                Para todos los efectos legales, las partes acuerdan como domicilio de este contrato la Ciudad {res("domicilioCiudad", blanco(m.domicilioCiudad))}.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA QUINTA. - DOCUMENTOS DEL CONTRATO:">
-          Forman parte integral del presente contrato la cotización presentada por el CONTRATISTA.
-        </Clausula>
+          <Cl titulo="DÉCIMA QUINTA. - DOCUMENTOS DEL CONTRATO:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                Forman parte integral del presente contrato la cotización presentada por el CONTRATISTA.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA SEXTA. - CONFIDENCIALIDAD:">
-          Las partes se comprometen, con carácter mutuo y recíproco, a tratar como “confidencial” toda la información técnica, comercial o de cualquier otra
-          naturaleza comprendida y/o que se derive directa o indirectamente de las indicaciones que la contraparte le haya facilitado para el desarrollo del
-          objeto del presente contrato (en adelante “la información confidencial”). En consecuencia, ninguna parte podrá revelar total o parcialmente, de
-          palabra, por escrito o de cualquier otra forma, a ninguna persona física o jurídica, ya sea de carácter público o privado, la Información
-          Confidencial, sin el consentimiento expreso y por escrito de la contraparte.
-        </Clausula>
-        <P>
-          La misma confidencialidad que se imponen a las partes o a terceros que intervengan en la ejecución, deberá ser impuesta por cada una de las partes a
-          sus trabajadores (por cuenta propia o ajena, con relación laboral o mercantil) que de modo directo o indirecto estén relacionados con el objeto del
-          contrato. Será obligación de las mismas partes hacer firmar a sus trabajadores un documento vinculante por el que adquieren tal obligación.
-        </P>
-        <P>
-          Este compromiso de confidencialidad, tanto entre las partes como de éstas con sus trabajadores y contratistas, permanecerá durante la vigencia del
-          presente contrato, así como un año después de la finalización del mismo.
-        </P>
+          <Cl titulo="DÉCIMA SEXTA. - CONFIDENCIALIDAD:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                Las partes se comprometen, con carácter mutuo y recíproco, a tratar como “confidencial” toda la información técnica, comercial o de cualquier otra
+                naturaleza comprendida y/o que se derive directa o indirectamente de las indicaciones que la contraparte le haya facilitado para el desarrollo del
+                objeto del presente contrato (en adelante “la información confidencial”). En consecuencia, ninguna parte podrá revelar total o parcialmente, de
+                palabra, por escrito o de cualquier otra forma, a ninguna persona física o jurídica, ya sea de carácter público o privado, la Información
+                Confidencial, sin el consentimiento expreso y por escrito de la contraparte.
+              </Clausula>
+              <P>
+                La misma confidencialidad que se imponen a las partes o a terceros que intervengan en la ejecución, deberá ser impuesta por cada una de las partes a
+                sus trabajadores (por cuenta propia o ajena, con relación laboral o mercantil) que de modo directo o indirecto estén relacionados con el objeto del
+                contrato. Será obligación de las mismas partes hacer firmar a sus trabajadores un documento vinculante por el que adquieren tal obligación.
+              </P>
+              <P>
+                Este compromiso de confidencialidad, tanto entre las partes como de éstas con sus trabajadores y contratistas, permanecerá durante la vigencia del
+                presente contrato, así como un año después de la finalización del mismo.
+              </P>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA SÉPTIMA. – PERFECCIONAMIENTO:">
-          El presente contrato se perfecciona con la firma de los de los que intervinieron en el mismo y para su ejecución requiere la constitución y
-          aprobación de las Garantías exigidas.
-        </Clausula>
+          <Cl titulo="DÉCIMA SÉPTIMA. – PERFECCIONAMIENTO:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                El presente contrato se perfecciona con la firma de los de los que intervinieron en el mismo y para su ejecución requiere la constitución y
+                aprobación de las Garantías exigidas.
+              </Clausula>
+              </>
+            )}
+          </Cl>
 
-        <Clausula titulo="DÉCIMA OCTAVA. – NOTIFICACIONES:">
-          Las partes recibirán notificaciones en: El CONTRATANTE al correo electrónico {res("contratanteCorreo", blanco(m.contratanteCorreo))} y el CONTRATISTA al correo electrónico{" "}
-          {res("contratistaCorreo", blanco(m.contratistaCorreo))}.
-        </Clausula>
-
-        {m.clausulasAdicionales.map((c, i) => (
-          <Clausula key={i} titulo={`${ordinalClausula(PRIMERA_CLAUSULA_ADICIONAL_SUMINISTRO + i)}. – ${blanco(c.titulo).toUpperCase()}:`}>
-            {res(`clausulasAdicionales:${i}`, c.texto)}
-          </Clausula>
-        ))}
+          <Cl titulo="DÉCIMA OCTAVA. – NOTIFICACIONES:">
+            {(t) => (
+              <>
+              <Clausula titulo={t}>
+                Las partes recibirán notificaciones en: El CONTRATANTE al correo electrónico {res("contratanteCorreo", blanco(m.contratanteCorreo))} y el CONTRATISTA al correo electrónico{" "}
+                {res("contratistaCorreo", blanco(m.contratistaCorreo))}.
+              </Clausula>
+              </>
+            )}
+          </Cl>
+        </ClausulasMinuta>
 
         <P>
           En constancia de lo anterior se firma en {res("ciudadFirma", blanco(m.ciudadFirma))}, {res("fechaFirma", lugarFecha)}.

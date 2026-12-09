@@ -17,12 +17,12 @@ import {
   cantidadEnLetras,
   pesosSinSimbolo,
   valorEnLetras,
-  type ClausulaAdicional,
   type DatosExtraMinuta,
   type ItemAnexoMinuta,
   type OrigenDato,
 } from "@/lib/minuta-mano-obra"
 import { TIPOS_DOCUMENTO_ARRENDADOR, type TipoDocumentoArrendador } from "@/lib/minuta-arrendamiento"
+import { leerAjustesClausulas, limpiarAjustesClausulas, sinAjustes, type AjustesClausulas } from "@/lib/minuta-clausulas"
 
 export const VERSION_MINUTA_SUMINISTRO = 1
 
@@ -76,8 +76,8 @@ export type MinutaSuministro = {
   multaDiariaPorcentaje: string
   // Décima cuarta: domicilio
   domicilioCiudad: string
-  // Cláusulas agregadas después de la décima octava
-  clausulasAdicionales: ClausulaAdicional[]
+  // Cláusulas: lo que Jurídica borró, reescribió o añadió (lib/minuta-clausulas.ts)
+  clausulas: AjustesClausulas
 }
 
 // ---------------------------------------------------------------- texto de la plantilla
@@ -107,28 +107,6 @@ export const AMPAROS_PLANTILLA: AmparoGarantia[] = [
   { amparo: "Calidad de los bienes", porcentaje: "10", vigencia: "Término de duración del contrato y 2 años más" },
 ]
 
-// Títulos de las cláusulas, en el orden y con la numeración de la plantilla.
-export const CLAUSULAS_SUMINISTRO = [
-  "PRIMERA. – OBJETO",
-  "SEGUNDO. - VALOR Y FORMA DE PAGO",
-  "TERCERA. - PLAZO DEL CONTRATO",
-  "CUARTA. - OBLIGACIONES DEL CONTRATANTE",
-  "QUINTA - OBLIGACIONES DEL CONTRATISTA",
-  "SEXTA - SUPERVISIÓN",
-  "SÉPTIMA. - LUGAR DE EJECUCIÓN",
-  "OCTAVA - SOLUCIÓN DIRECTA DE LAS CONTROVERSIAS CONTRACTUALES",
-  "NOVENA - GARANTÍA",
-  "DÉCIMA. – CLÁUSULA PENAL Y MULTAS",
-  "DÉCIMA PRIMERA. - MODIFICACIONES",
-  "DÉCIMO SEGUNDA - CESIÓN",
-  "DÉCIMA TERCERA. - CAUSALES DE TERMINACIÓN",
-  "DÉCIMA CUARTA. - DOMICILIO",
-  "DÉCIMA QUINTA. - DOCUMENTOS DEL CONTRATO",
-  "DÉCIMA SEXTA. - CONFIDENCIALIDAD",
-  "DÉCIMA SÉPTIMA. – PERFECCIONAMIENTO",
-  "DÉCIMA OCTAVA. – NOTIFICACIONES",
-]
-export const PRIMERA_CLAUSULA_ADICIONAL_SUMINISTRO = CLAUSULAS_SUMINISTRO.length + 1
 
 // ---------------------------------------------------------------- valores por defecto
 const numeroTexto = (n: number) => new Intl.NumberFormat("es-CO", { maximumFractionDigits: 4 }).format(n)
@@ -232,7 +210,7 @@ export function minutaSuministroPorDefecto(d: SolicitudContratoDetalle, extra: D
     clausulaPenalPorcentaje: "10",
     multaDiariaPorcentaje: "0,2",
     domicilioCiudad: [ciudadProyecto, d.domicilioDepartamento].filter(Boolean).join(" – "),
-    clausulasAdicionales: [],
+    clausulas: sinAjustes(),
   }
 }
 
@@ -270,7 +248,7 @@ export function minutaSuministroVacia(): MinutaSuministro {
     clausulaPenalPorcentaje: "",
     multaDiariaPorcentaje: "",
     domicilioCiudad: "",
-    clausulasAdicionales: [],
+    clausulas: sinAjustes(),
   }
 }
 
@@ -283,8 +261,9 @@ export function mezclarMinutaSuministro(defecto: MinutaSuministro, guardada: unk
   if (!guardada || typeof guardada !== "object" || Array.isArray(guardada)) return defecto
   const g = guardada as Record<string, unknown>
   const r: Record<string, unknown> = { ...defecto }
+  r.clausulas = leerAjustesClausulas(g.clausulas, g.clausulasAdicionales)
   for (const clave of Object.keys(defecto) as (keyof MinutaSuministro)[]) {
-    if (clave === "v" || !(clave in g)) continue
+    if (clave === "v" || clave === "clausulas" || !(clave in g)) continue
     const base = defecto[clave]
     const valor = g[clave]
     if (clave === "items") {
@@ -299,9 +278,6 @@ export function mezclarMinutaSuministro(defecto: MinutaSuministro, guardada: unk
     } else if (clave === "amparos") {
       const l = objetos(valor)
       if (l) r.amparos = l.map((x) => ({ amparo: String(x.amparo ?? ""), porcentaje: String(x.porcentaje ?? ""), vigencia: String(x.vigencia ?? "") }))
-    } else if (clave === "clausulasAdicionales") {
-      const l = objetos(valor)
-      if (l) r.clausulasAdicionales = l.map((x) => ({ titulo: String(x.titulo ?? ""), texto: String(x.texto ?? "") }))
     } else if (Array.isArray(base)) {
       if (Array.isArray(valor)) r[clave] = valor.map((x) => String(x ?? ""))
     } else if (clave === "totalEsValorGlobal") {
@@ -330,9 +306,7 @@ export function limpiarMinutaSuministro(m: MinutaSuministro): MinutaSuministro {
     amparos: m.amparos
       .map((a) => ({ amparo: a.amparo.trim(), porcentaje: a.porcentaje.trim(), vigencia: a.vigencia.trim() }))
       .filter((a) => a.amparo || a.porcentaje || a.vigencia),
-    clausulasAdicionales: m.clausulasAdicionales
-      .map((c) => ({ titulo: c.titulo.trim(), texto: c.texto.trim() }))
-      .filter((c) => c.titulo || c.texto),
+    clausulas: limpiarAjustesClausulas(m.clausulas),
   }
 }
 

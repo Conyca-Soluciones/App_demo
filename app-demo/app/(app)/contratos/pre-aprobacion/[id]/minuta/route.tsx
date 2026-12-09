@@ -112,7 +112,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   // Campo que se está editando (solo la vista previa lo manda): sale resaltado
   // y se devuelve en qué página quedó para que el visor abra ahí.
   const focoCrudo = (cuerpo as { foco?: unknown })?.foco
-  const foco = typeof focoCrudo === "string" && /^[A-Za-z]+(:\d{1,3})?$/.test(focoCrudo) ? focoCrudo : undefined
+  const foco = typeof focoCrudo === "string" && (/^[A-Za-z]+(:\d{1,3})?$/.test(focoCrudo) || /^clausula:[a-z0-9-]{1,45}$/.test(focoCrudo)) ? focoCrudo : undefined
   const numero = contrato.codigo as string
 
   const pdfMinuta = await pdfMinutaContrato(contrato.tipo, numero, datos, foco)
