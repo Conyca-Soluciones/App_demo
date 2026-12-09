@@ -857,5 +857,8 @@ select * from (
   select '20270101010300_borrar_insumo_y_nombres',
          exists (select 1 from pg_proc where proname = 'eliminar_insumo')
          and exists (select 1 from pg_proc where proname = 'insumos_por_nombre')
+  union all
+  select '20270101010400_borrador_solicitud_contrato',
+         exists (select 1 from information_schema.tables where table_name = 'contratos_borradores')
 ) t
 order by 1;

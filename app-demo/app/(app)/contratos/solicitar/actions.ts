@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server"
 import { traerTodo } from "@/lib/supabase/traer-todo"
 import { obtenerPermisosRol, obtenerUsuarioId, requerirAccion, requerirPestana } from "@/lib/permisos"
 import type { AnexoContrato, AnexosDeContrato } from "@/lib/anexos-contrato"
+import type { ResultadoAccion } from "@/lib/caja-menor"
+import { contratoIdValido, type DocumentoBorradorContrato } from "@/lib/contratos-borrador"
 import { MIME_PERMITIDOS, TAMANO_MAXIMO } from "@/lib/contratistas"
 import {
   TIPO_CONTRATO_POR_VALOR,
@@ -176,6 +178,82 @@ export async function reenviarSolicitudContrato(
   documentos: DocumentoContratoSubido[]
 ): Promise<string> {
   return guardarSolicitud("reenviar", id, proyectoId, form, documentos)
+}
+
+// Borrador de la solicitud (20270101010400): uno por persona y proyecto. La RLS
+// deja leer y escribir solo el propio. Lo lee el formulario con
+// leerBorradorContrato (lib/contratos-borrador.ts). Las que cambian algo
+// devuelven ResultadoAccion (en producción Next.js esconde el mensaje de un error lanzado).
+export async function obtenerBorradorContrato(
+  proyectoId: string
+): Promise<{ contratoId: string; datos: unknown; actualizadoAt: string } | null> {
+  await requerirAccion("solicitar_contratos")
+  const supabase = await createClient()
+  const uid = await obtenerUsuarioId()
+  const { data, error } = await supabase
+    .from("contratos_borradores")
+    .select("contrato_id, datos, actualizado_at")
+    .eq("usuario_id", uid!)
+    .eq("proyecto_id", proyectoId)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) return null
+  // Ya se envió (no se pudo borrar al enviar): sobra.
+  const { data: enviado } = await supabase.from("contratos").select("id").eq("id", data.contrato_id).maybeSingle()
+  if (enviado) {
+    await supabase.from("contratos_borradores").delete().eq("usuario_id", uid!).eq("proyecto_id", proyectoId)
+    return null
+  }
+  return { contratoId: data.contrato_id as string, datos: data.datos, actualizadoAt: data.actualizado_at as string }
+}
+
+export async function guardarBorradorContrato(
+  proyectoId: string,
+  contratoId: string,
+  form: SolicitudContratoForm,
+  documentos: DocumentoBorradorContrato[]
+): Promise<ResultadoAccion<string>> {
+  try {
+    await requerirAccion("solicitar_contratos")
+    if (!contratoIdValido(contratoId)) return { ok: false, error: "El borrador no es válido." }
+    if (documentos.some((d) => !d.ruta.startsWith(`${contratoId}/`))) {
+      return { ok: false, error: "La ruta de un documento no corresponde a este borrador." }
+    }
+    const supabase = await createClient()
+    const uid = await obtenerUsuarioId()
+    const actualizadoAt = new Date().toISOString()
+    const { error } = await supabase.from("contratos_borradores").upsert(
+      {
+        usuario_id: uid!,
+        proyecto_id: proyectoId,
+        contrato_id: contratoId,
+        datos: { form, documentos },
+        actualizado_at: actualizadoAt,
+      },
+      { onConflict: "usuario_id,proyecto_id" }
+    )
+    if (error) return { ok: false, error: error.message }
+    return { ok: true, valor: actualizadoAt }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo guardar el borrador." }
+  }
+}
+
+export async function descartarBorradorContrato(proyectoId: string): Promise<ResultadoAccion<null>> {
+  try {
+    await requerirAccion("solicitar_contratos")
+    const supabase = await createClient()
+    const uid = await obtenerUsuarioId()
+    const { error } = await supabase
+      .from("contratos_borradores")
+      .delete()
+      .eq("usuario_id", uid!)
+      .eq("proyecto_id", proyectoId)
+    if (error) return { ok: false, error: error.message }
+    return { ok: true, valor: null }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo descartar el borrador." }
+  }
 }
 
 // Ítems del presupuesto vigente del proyecto que se pueden contratar a
