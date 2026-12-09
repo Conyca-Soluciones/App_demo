@@ -1,14 +1,18 @@
 "use client"
 
 import { useEffect, useId, useMemo, useRef, useState } from "react"
-import { ArrowLeft, FileUp, Loader2, Plus, Search, Send, Trash2, X } from "lucide-react"
+import { ArrowLeft, FileUp, Loader2, Plus, Save, Search, Send, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { DropdownFlotante } from "@/components/dropdown-flotante"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { AnexosContrato, CampoAnexosContratoNuevos, subirAnexosContrato } from "@/components/anexos-contrato"
 import type { AnexoNuevo } from "@/lib/anexos-contrato"
 import { createClient } from "@/lib/supabase/client"
+import { valorDe } from "@/lib/caja-menor"
+import { formatearFechaHora } from "@/lib/fechas"
+import { rutasQueSobran, type BorradorContrato } from "@/lib/contratos-borrador"
 import {
   DOCUMENTOS_POR_PERSONA,
   documentoFormateado,
@@ -52,6 +56,8 @@ import {
 import { listarContratistas } from "@/app/(app)/contratos/contratistas/actions"
 import {
   crearSolicitudContrato,
+  descartarBorradorContrato,
+  guardarBorradorContrato,
   listarItemsPresupuestoContrato,
   reenviarSolicitudContrato,
   type DocumentoContratoSubido,
@@ -68,7 +74,7 @@ import { CuentasTercero } from "@/components/cuentas-tercero"
 
 const ITEM_VACIO = { presupuestoItemId: "", cantidad: "", valorUnitario: "", manoObraCategoriaId: "" }
 
-const FORMULARIO_VACIO: SolicitudContratoForm = {
+export const FORMULARIO_VACIO: SolicitudContratoForm = {
   tipo: "",
   contratistaId: "",
   objeto: "",
@@ -509,6 +515,8 @@ export function SolicitudContratoForm({
   proyectoId,
   proyectoNombre,
   edicion,
+  borrador = null,
+  onBorrador,
   onCancelar,
   onEnviada,
 }: {
@@ -516,16 +524,33 @@ export function SolicitudContratoForm({
   proyectoNombre: string
   // Solicitud DEVUELTA que se corrige y reenvía (mismo número). Sin esto, es nueva.
   edicion?: SolicitudContratoDetalle
+  // Borrador (20270101010400): una solicitud nueva se puede guardar para seguir
+  // después; llega en `borrador` y se borra al enviar.
+  borrador?: BorradorContrato | null
+  // Avisa al guardar o descartar el borrador (la lista lo conserva).
+  onBorrador?: (b: BorradorContrato | null) => void
   onCancelar: () => void
   // `avisoAnexos`: los anexos adicionales que no se pudieron subir (la solicitud sí quedó).
   onEnviada: (codigo: string, avisoAnexos?: string) => void
 }) {
-  const [f, setF] = useState<SolicitudContratoForm>(() => (edicion ? formularioDesde(edicion) : FORMULARIO_VACIO))
+  const conBorrador = !edicion
+  const inicial = conBorrador ? borrador : null
+  const [f, setF] = useState<SolicitudContratoForm>(() =>
+    edicion ? formularioDesde(edicion) : inicial ? inicial.form : FORMULARIO_VACIO
+  )
+  // Id del contrato que se va a crear: los documentos del borrador ya van en su carpeta.
+  const [contratoNuevoId, setContratoNuevoId] = useState(() => inicial?.contratoId ?? crypto.randomUUID())
+  // Borrador guardado: cuándo y qué documentos usa (los que dejen de usarse se borran).
+  const [guardado, setGuardado] = useState<{ en: string; rutas: string[] } | null>(() =>
+    inicial ? { en: inicial.actualizadoAt, rutas: inicial.documentos.map((d) => d.ruta) } : null
+  )
+  const [guardandoBorrador, setGuardandoBorrador] = useState(false)
+  const [descartar, setDescartar] = useState(false)
   // Documentos que ya tiene la solicitud devuelta: se conservan salvo que se
   // cambien o se quiten.
   const [existentes, setExistentes] = useState<Partial<Record<TipoDocumentoContrato, DocumentoExistente>>>(() =>
     Object.fromEntries(
-      (edicion?.documentos ?? []).map((d) => [
+      (edicion?.documentos ?? inicial?.documentos ?? []).map((d) => [
         d.tipo,
         { tipo: d.tipo, ruta: d.ruta, nombreArchivo: d.nombreArchivo, tamano: d.tamano, mime: d.mime },
       ])
@@ -539,7 +564,7 @@ export function SolicitudContratoForm({
   const [erroresArchivo, setErroresArchivo] = useState<Partial<Record<TipoDocumentoContrato, string>>>({})
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null)
   const [paso, setPaso] = useState<"subiendo" | "guardando" | null>(null)
-  const enviando = paso !== null
+  const enviando = paso !== null || guardandoBorrador
 
   const [contratistas, setContratistas] = useState<Contratista[] | null>(null)
   const [errorContratistas, setErrorContratistas] = useState<string | null>(null)
@@ -710,7 +735,7 @@ export function SolicitudContratoForm({
       return
     }
 
-    const id = edicion?.id ?? crypto.randomUUID()
+    const id = edicion?.id ?? contratoNuevoId
     const supabase = createClient()
     const subidos: DocumentoContratoSubido[] = []
     setPaso("subiendo")
@@ -722,7 +747,8 @@ export function SolicitudContratoForm({
             const archivo = archivos[d.tipo]!
             // Al corregir, el nombre lleva un sufijo: el archivo anterior del
             // mismo tipo sigue existiendo hasta que la base acepte el cambio.
-            const sufijo = edicion ? `-${crypto.randomUUID().slice(0, 8)}` : ""
+            // También con borrador: sus documentos ya están en esa carpeta.
+            const sufijo = edicion || guardado ? `-${crypto.randomUUID().slice(0, 8)}` : ""
             const ruta = `${id}/${d.tipo}${sufijo}.${extension(archivo)}`
             const { error } = await supabase.storage.from("contratos").upload(ruta, archivo, { contentType: archivo.type, upsert: false })
             if (error) throw new Error(`No se pudo subir "${archivo.name}": ${error.message}`)
@@ -739,7 +765,7 @@ export function SolicitudContratoForm({
       setPaso("guardando")
       const numero = edicion
         ? await reenviarSolicitudContrato(id, proyectoId, f, documentos)
-        : await crearSolicitudContrato(id, proyectoId, f, subidos)
+        : await crearSolicitudContrato(id, proyectoId, f, documentos)
 
       // Archivos viejos que ya no usa la solicitud (reemplazados o quitados):
       // se borran; si falla, no afecta la solicitud.
@@ -747,6 +773,15 @@ export function SolicitudContratoForm({
         const enUso = new Set(documentos.map((x) => x.ruta))
         const sobran = edicion.documentos.map((x) => x.ruta).filter((r) => !enUso.has(r))
         if (sobran.length > 0) await supabase.storage.from("contratos").remove(sobran)
+      }
+      // Ya se envió: el borrador sobra, con los documentos que ya no usa. Si no se
+      // puede borrar, no afecta la solicitud (al abrirlo otra vez se descarta solo).
+      if (!edicion && guardado) {
+        const r = await descartarBorradorContrato(proyectoId)
+        if (!r.ok) console.error("No se pudo borrar el borrador después de enviar", r.error)
+        const sobran = rutasQueSobran(guardado.rutas, documentos.map((x) => x.ruta))
+        if (sobran.length > 0) await supabase.storage.from("contratos").remove(sobran)
+        onBorrador?.(null)
       }
       // La solicitud ya quedó: los anexos que fallen se agregan después desde su detalle.
       const erroresAnexos = !edicion && anexosNuevos.length > 0 ? await subirAnexosContrato(id, anexosNuevos) : []
@@ -757,6 +792,69 @@ export function SolicitudContratoForm({
       setErrorGeneral(err instanceof Error ? err.message : "No se pudo mandar la solicitud.")
     } finally {
       setPaso(null)
+    }
+  }
+
+  // Guarda lo que va del formulario para seguir después: sube los documentos
+  // nuevos a la carpeta del contrato y borra los del borrador anterior que ya no usa.
+  async function guardarBorrador() {
+    setErrorGeneral(null)
+    const supabase = createClient()
+    const subidos: DocumentoContratoSubido[] = []
+    setGuardandoBorrador(true)
+    try {
+      const docsTipo = tipo?.documentos ?? []
+      await Promise.all(
+        docsTipo
+          .filter((d) => archivos[d.tipo])
+          .map(async (d) => {
+            const archivo = archivos[d.tipo]!
+            const ruta = `${contratoNuevoId}/${d.tipo}-${crypto.randomUUID().slice(0, 8)}.${extension(archivo)}`
+            const { error } = await supabase.storage.from("contratos").upload(ruta, archivo, { contentType: archivo.type, upsert: false })
+            if (error) throw new Error(`No se pudo subir "${archivo.name}": ${error.message}`)
+            subidos.push({ tipo: d.tipo, ruta, nombreArchivo: archivo.name, tamano: archivo.size, mime: archivo.type })
+          })
+      )
+      const nuevosTipos = new Set(subidos.map((x) => x.tipo))
+      const conservados = docsTipo.filter((d) => !nuevosTipos.has(d.tipo) && existentes[d.tipo]).map((d) => existentes[d.tipo]!)
+      const documentos = [...subidos, ...conservados]
+      const en = valorDe(await guardarBorradorContrato(proyectoId, contratoNuevoId, f, documentos))
+      const rutas = documentos.map((x) => x.ruta)
+      const sobran = rutasQueSobran(guardado?.rutas ?? [], rutas)
+      if (sobran.length > 0) await supabase.storage.from("contratos").remove(sobran)
+      setExistentes(Object.fromEntries(documentos.map((x) => [x.tipo, x])))
+      setArchivos({})
+      setGuardado({ en, rutas })
+      onBorrador?.({ contratoId: contratoNuevoId, form: f, documentos, actualizadoAt: en })
+    } catch (err) {
+      if (subidos.length > 0) await supabase.storage.from("contratos").remove(subidos.map((x) => x.ruta))
+      setErrorGeneral(err instanceof Error ? err.message : "No se pudo guardar el borrador.")
+    } finally {
+      setGuardandoBorrador(false)
+    }
+  }
+
+  async function descartarBorrador() {
+    setGuardandoBorrador(true)
+    setErrorGeneral(null)
+    try {
+      valorDe(await descartarBorradorContrato(proyectoId))
+      if (guardado && guardado.rutas.length > 0) await createClient().storage.from("contratos").remove(guardado.rutas)
+      setF(FORMULARIO_VACIO)
+      setExistentes({})
+      setArchivos({})
+      setAnexosNuevos([])
+      setErrores({})
+      setErroresArchivo({})
+      setGuardado(null)
+      setContratoNuevoId(crypto.randomUUID())
+      setDescartar(false)
+      onBorrador?.(null)
+    } catch (err) {
+      setErrorGeneral(err instanceof Error ? err.message : "No se pudo descartar el borrador.")
+      setDescartar(false)
+    } finally {
+      setGuardandoBorrador(false)
     }
   }
 
@@ -1823,7 +1921,14 @@ export function SolicitudContratoForm({
       </Seccion>
 
       {/* 11. Anexos adicionales: lo que Jurídica pida aparte (20270101009000). */}
-      <Seccion titulo="Anexos adicionales" ayuda="Uno o más archivos que Jurídica pida aparte de los documentos del contrato.">
+      <Seccion
+        titulo="Anexos adicionales"
+        ayuda={
+          edicion
+            ? "Uno o más archivos que Jurídica pida aparte de los documentos del contrato."
+            : "Uno o más archivos que Jurídica pida aparte de los documentos del contrato. No se guardan en el borrador: adjúntalos antes de mandar la solicitud."
+        }
+      >
         {edicion ? (
           <AnexosContrato contratoId={edicion.id} titulo="Anexos de la solicitud" />
         ) : (
@@ -1833,11 +1938,24 @@ export function SolicitudContratoForm({
 
       <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-end gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
         {errorGeneral && <p className="mr-auto text-sm text-destructive">{errorGeneral}</p>}
+        {conBorrador && guardado && !errorGeneral && (
+          <span className="mr-auto text-xs text-muted-foreground">Borrador guardado el {formatearFechaHora(guardado.en)}</span>
+        )}
         <Button type="button" variant="outline" onClick={onCancelar} disabled={enviando}>
           Cancelar
         </Button>
+        {conBorrador && guardado && (
+          <Button type="button" variant="ghost" onClick={() => setDescartar(true)} disabled={enviando}>
+            Descartar borrador
+          </Button>
+        )}
+        {conBorrador && (
+          <Button type="button" variant="outline" onClick={guardarBorrador} disabled={enviando}>
+            {guardandoBorrador ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Guardar borrador
+          </Button>
+        )}
         <Button type="submit" disabled={enviando}>
-          {enviando ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+          {paso !== null ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
           {paso === "subiendo"
             ? "Subiendo documentos..."
             : paso === "guardando"
@@ -1849,6 +1967,23 @@ export function SolicitudContratoForm({
                   : "Mandar a pre-aprobación"}
         </Button>
       </div>
+
+      <Dialog open={descartar} onOpenChange={(a) => !a && !guardandoBorrador && setDescartar(false)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Descartar el borrador</DialogTitle>
+            <DialogDescription>Se borra lo guardado de la solicitud y sus documentos. No se puede deshacer.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setDescartar(false)} disabled={guardandoBorrador}>
+              Volver
+            </Button>
+            <Button type="button" variant="destructive" onClick={descartarBorrador} disabled={guardandoBorrador}>
+              {guardandoBorrador && <Loader2 className="size-4 animate-spin" />} Descartar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </form>
   )
 }

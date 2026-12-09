@@ -1439,7 +1439,7 @@ proyecto dentro de la app).
   de los correos, `correos-360@conyca-360.iam.gserviceaccount.com` (o la de `DRIVE_SA_JSON`), como
   Administrador de contenido: no ve el resto de la unidad. `DRIVE_SUB` solo si se quiere subir a nombre de una
   persona (delegación de dominio). La función se publica con "Verify JWT" apagado.
-- **Nace apagada.** Encender: `update ajustes_drive set unidad_id = '<id de la carpeta CONYCA ERP>', activo = true;` y
+- **Encendida desde el 2026-11-25** (revisado 2026-12-09: 512 archivos subidos y la cola al día). Nació apagada; se encendió con `update ajustes_drive set unidad_id = '<id de la carpeta CONYCA ERP>', activo = true;` y
   `select drive_encolar_existentes();` para copiar lo que ya había. Ver cómo va: `select estado, count(*) from
   drive_cola group by 1` (y `ultimo_error` de los que fallan).
 
@@ -4184,7 +4184,17 @@ de contratos" (pestaña `contratos.contratos`, todavía sin página).
   (`TIPOS_CON_PAGO_MENSUAL`). Sin CHECK en la tabla, para no romper las
   solicitudes viejas al aprobarlas. El anticipo y los valores se muestran
   también en letras (`anticipoEnLetras`, `pesosEnLetras`).
-- **Pendiente**: borradores (hoy el formulario se pierde si se sale), pantalla
+- **Borrador** (`20270101010400`, 2026-12-09): una solicitud NUEVA se guarda ("Guardar borrador" /
+  "Descartar borrador") y se sigue otro día. Uno por persona y proyecto (`contratos_borradores`, RLS solo el
+  dueño; `datos` = { form, documentos }); guardar reemplaza. No crea el contrato ni da número. Guarda el id
+  que tendrá el contrato (`contrato_id`): los documentos se suben al guardar a `contratos/<contrato_id>/` y al
+  enviar pasan la validación de siempre; los que dejan de usarse se borran del bucket. Los anexos adicionales
+  NO se guardan (se adjuntan antes de enviar). Enviar borra el borrador; si no se pudo, al abrirlo otra vez se
+  descarta solo (`obtenerBorradorContrato` ve que el contrato ya existe). La lista avisa del borrador y el
+  botón dice "Seguir el borrador". Lectura en `lib/contratos-borrador.ts` (`leerBorradorContrato`). Los
+  documentos de un borrador llegan a la cola de Drive y, como no son de ningún contrato, a las 24 h quedan
+  en `Otros/contratos/`. Contratos generales: sin borrador.
+- **Pendiente**: pantalla
   de pre-aprobación/minutas, opciones fijas de forma/plazo de pago cuando
   Jurídica las defina, y el 7.º tipo de contrato si existe.
 
@@ -5564,6 +5574,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101010100` contratos que se pasan del presupuesto (cantidad o valor, todos los tipos) con autorización de Gerencia.
 `20270101010200` la conversión del insumo queda en la Maestra para todos los proyectos.
 `20270101010300` borrar insumos de la Maestra e insumos pedidos que ya existen (`insumos_por_nombre`).
+`20270101010400` borrador de la solicitud de contrato (`contratos_borradores`).
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

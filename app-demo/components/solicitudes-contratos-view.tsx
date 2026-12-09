@@ -9,7 +9,9 @@ import { BadgePolizaContrato } from "@/components/badge-poliza"
 import { ETIQUETA_POLIZA_CONTRATO } from "@/lib/polizas"
 import { EncabezadoPagina } from "@/components/encabezado-pagina"
 import { TablaExcel, type ColumnaExcel } from "@/components/tabla-excel"
-import { SolicitudContratoForm } from "@/components/solicitud-contrato-form"
+import { FORMULARIO_VACIO, SolicitudContratoForm } from "@/components/solicitud-contrato-form"
+import { leerBorradorContrato, type BorradorContrato } from "@/lib/contratos-borrador"
+import { formatearFechaHora } from "@/lib/fechas"
 import { BotonDescargarContrato } from "@/components/descargar-contrato"
 import { columnaFirmado } from "@/components/copia-firmada"
 import { puedeSubirFirmados } from "@/app/(app)/contratos/firmados/actions"
@@ -28,7 +30,7 @@ import {
   type SolicitudContratoDetalle,
   type SolicitudContratoFila,
 } from "@/lib/contratos"
-import { listarSolicitudesContrato } from "@/app/(app)/contratos/solicitar/actions"
+import { listarSolicitudesContrato, obtenerBorradorContrato } from "@/app/(app)/contratos/solicitar/actions"
 
 export function SolicitudesContratosView({ puedeSolicitar, verInicial }: { puedeSolicitar: boolean; verInicial: string | null }) {
   const proyecto = useProyectoActual().proyecto
@@ -73,6 +75,16 @@ function Solicitudes({
   // null = lista; "nueva" = formulario vacío; detalle = corrigiendo una devuelta.
   const [formulario, setFormulario] = useState<"nueva" | SolicitudContratoDetalle | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  // Borrador de una solicitud nueva (20270101010400): uno por persona y proyecto.
+  const [borrador, setBorrador] = useState<BorradorContrato | null>(null)
+  useEffect(() => {
+    if (!puedeSolicitar) return
+    obtenerBorradorContrato(proyectoId)
+      .then((b: { contratoId: string; datos: unknown; actualizadoAt: string } | null) =>
+        setBorrador(b ? { ...leerBorradorContrato(b.contratoId, b.datos, FORMULARIO_VACIO), actualizadoAt: b.actualizadoAt } : null)
+      )
+      .catch(() => {})
+  }, [proyectoId, puedeSolicitar])
   // ?ver=<id> (desde la campanita) abre el detalle de esa solicitud.
   const [detalleId, setDetalleId] = useState<string | null>(verInicial)
 
@@ -165,6 +177,8 @@ function Solicitudes({
           proyectoId={proyectoId}
           proyectoNombre={proyectoNombre}
           edicion={formulario === "nueva" ? undefined : formulario}
+          borrador={formulario === "nueva" ? borrador : null}
+          onBorrador={setBorrador}
           onCancelar={() => setFormulario(null)}
           onEnviada={(n, avisoAnexos) => {
             setAviso(
@@ -201,10 +215,17 @@ function Solicitudes({
               setFormulario("nueva")
             }}
           >
-            <Plus className="size-4" /> Nueva solicitud
+            <Plus className="size-4" /> {borrador ? "Seguir el borrador" : "Nueva solicitud"}
           </Button>
         )}
       </div>
+
+      {puedeSolicitar && borrador && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-sky-300 bg-sky-50 px-4 py-2 text-sm text-sky-900">
+          Tienes una solicitud en borrador, guardada el {formatearFechaHora(borrador.actualizadoAt)}. Ábrela con «Seguir el borrador»
+          para terminarla o descartarla.
+        </div>
+      )}
 
       {aviso && (
         <div className="flex items-center gap-2 rounded-md border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
