@@ -83,7 +83,7 @@ export function MinutaObraPDF({ minuta: m, numero: numeroContrato, logo, foco, f
                 <Clausula titulo={t}>
                   En virtud del presente contrato <Text style={s.b}>EL CONTRATANTE</Text> encarga a <Text style={s.b}>EL CONTRATISTA,</Text> quien se obliga a
                   ejecutar, por su cuenta y riesgo, las actividades de mano de obra necesarias para el desarrollo de las obras civiles correspondientes al proyecto
-                  cuyo objeto es: “{res("obra", blanco(m.obra))}”.
+                  cuyo objeto es: “{res("objetoContrato", blanco(m.objetoContrato))}”.
                 </Clausula>
               ) : (
                 <>

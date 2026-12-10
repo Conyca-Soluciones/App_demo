@@ -4184,6 +4184,8 @@ de contratos" (pestaña `contratos.contratos`, todavía sin página).
 - **Tipos y documentos** (tabla de Jurídica): `TIPOS_CONTRATO` en
   `lib/contratos.ts` y `documentos_tipo_contrato()` en la base -- cambiar los
   dos a la vez. Son 6 tipos (la imagen de Jurídica); "si aplica" = opcional.
+  Alquiler de vehículo o maquinaria: SOAT y revisión técnico-mecánica opcionales
+  (`20270101010900`, 2026-12-10: la maquinaria no siempre los tiene).
 - **Tablas** (`20261012000000_solicitud_contratos.sql`): `contratos`
   (`numero` identity, `estado` solo 'pre_aprobacion' por ahora),
   `contrato_obligaciones`, `contrato_entregables`, `contrato_anexo_items`,
@@ -4418,6 +4420,11 @@ proyecto actual; filtro por estado y proyecto) y las **pre-aprueba**,
   Solicitud de mano de obra (migración `20261118000000`): pide lo mismo que
   obra (pago cada X días, retención en garantía y %) + "¿exige garantías?"
   (`datos_tipo.exige_garantia`), todo obligatorio.
+  **Objeto en la primera cláusula** (2026-12-10, caso CJ-001-0003): en mano de obra
+  "…al proyecto cuyo objeto es: “…”" lleva `objetoContrato` (por omisión el objeto de
+  la solicitud, sin punto final); antes salía `obra` (el nombre del proyecto). `obra`
+  sigue siendo el proyecto del pie de página y el de "proyecto denominado" en obra a
+  todo costo.
 - **Dato en edición resaltado en la vista previa** (2026-10-13): al entrar a
   un campo del editor, la vista previa se regenera con ese dato en amarillo y
   el visor abre en su página y altura. Cada campo lleva `data-foco` (clave del
@@ -5653,6 +5660,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101010500` Gerencia devuelve una requisición extraordinaria y quien la pidió la corrige y la reenvía.
 `20270101010600` revisión de requisiciones (normales y extraordinarias) antes de Compras o Gerencia.
 `20270101010700` Financiera crea terceros sin RUT desde Pagos administrativos.
+`20270101010900` alquiler de vehículo o maquinaria: SOAT y técnico-mecánica opcionales.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

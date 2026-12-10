@@ -53,8 +53,12 @@ export type MinutaObra = {
   contratistaTipoDocumento: TipoDocumentoArrendador // natural: el suyo; jurídica: el del representante
   contratistaCedula: string
   contratistaCorreo: string
-  // Primera: objeto y anexo N° 1
+  // Primera: objeto y anexo N° 1. obra = nombre del proyecto (obra a todo costo:
+  // "proyecto denominado …"; las dos: el pie de página).
   obra: string
+  // Mano de obra: "…al proyecto cuyo objeto es: “…”" = el objeto de la solicitud
+  // (2026-12-10; antes salía el nombre del proyecto).
+  objetoContrato: string
   items: ItemAnexoMinuta[]
   // Segunda: plazo ("noventa (90) días" + " calendario")
   plazo: string
@@ -264,6 +268,7 @@ export function minutaObraPorDefecto(d: SolicitudContratoDetalle, extra: DatosEx
     contratistaCedula: juridica ? (extra.contratistaRepresentanteDocumento ?? "") : (extra.contratistaNumeroDocumento ?? ""),
     contratistaCorreo: d.correoNotificacion,
     obra: d.proyectoNombre ?? "",
+    objetoContrato: sinPuntoFinal(d.objeto),
     items,
     plazo: plazoPorDefecto(d),
     valor: numeroTexto(d.valor),
@@ -312,6 +317,7 @@ export function minutaObraVacia(): MinutaObra {
     contratistaCedula: "",
     contratistaCorreo: "",
     obra: "",
+    objetoContrato: "",
     items: [],
     plazo: "",
     valor: "",

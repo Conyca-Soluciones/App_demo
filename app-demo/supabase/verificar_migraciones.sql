@@ -872,5 +872,8 @@ select * from (
   union all
   select '20270101010700_tercero_sin_rut_financiera',
          position('sin_rut' in pg_get_functiondef('public.crear_tercero(jsonb,jsonb)'::regprocedure)) > 0
+  union all
+  select '20270101010900_alquiler_soat_opcional',
+         not ('soat' = any ((public.documentos_tipo_contrato('alquiler_vehiculo')).obligatorios))
 ) t
 order by 1;
