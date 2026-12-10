@@ -300,9 +300,15 @@ export function MinutaObraEditor({ detalle, puedeEditar }: { detalle: SolicitudC
 
         <Seccion titulo="Primera y segunda · Proyecto y plazo">
           <div className="grid gap-3 sm:grid-cols-2">
-            {campo("obra", mo ? "Objeto del proyecto" : "Proyecto denominado", {
+            {mo &&
+              campo("objetoContrato", "Objeto", {
+                ancho: true,
+                filas: 3,
+                ayuda: "«…al proyecto cuyo objeto es: “…”». Viene del objeto de la solicitud.",
+              })}
+            {campo("obra", mo ? "Proyecto" : "Proyecto denominado", {
               ancho: true,
-              ayuda: mo ? "«…al proyecto cuyo objeto es: “…”». Viene con el nombre del proyecto: escribe su objeto." : undefined,
+              ayuda: mo ? "Sale al pie de cada página: «…para el proyecto denominado …»." : undefined,
             })}
             {campo("plazo", "Plazo de ejecución", {
               placeholder: "noventa (90) días",

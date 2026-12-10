@@ -75,8 +75,9 @@ export const TIPOS_CONTRATO: { valor: TipoContrato; titulo: string; documentos: 
     titulo: "Alquiler de vehículo",
     documentos: [
       { tipo: "tarjeta_propiedad", titulo: "Tarjeta de propiedad", obligatorio: true },
-      { tipo: "revision_tecnicomecanica", titulo: "Revisión técnico-mecánica vigente", obligatorio: true },
-      { tipo: "soat", titulo: "SOAT vigente", obligatorio: true },
+      // Opcionales (2026-12-10): la maquinaria no siempre tiene SOAT ni revisión técnico-mecánica.
+      { tipo: "revision_tecnicomecanica", titulo: "Revisión técnico-mecánica vigente (si aplica)", obligatorio: false },
+      { tipo: "soat", titulo: "SOAT vigente (si aplica)", obligatorio: false },
       { tipo: "licencia_conduccion", titulo: "Licencia de conducción del conductor", obligatorio: true },
     ],
   },
