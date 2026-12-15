@@ -15,7 +15,9 @@ import {
   claseCampo,
   descargarPdfMinuta,
   focoDeEvento,
+  useMinutaSinGuardar,
   useVistaPreviaMinuta,
+  BotonEscribirClausulas,
 } from "@/components/minuta-comun"
 import { fechaContrato } from "@/components/detalle-solicitud-contrato"
 import { leerNumero, pesos, type SolicitudContratoDetalle } from "@/lib/contratos"
@@ -66,6 +68,7 @@ export function MinutaArrendamientoEditor({ detalle, puedeEditar }: { detalle: S
 
   const editable = puedeEditar && detalle.estado !== "rechazada"
   const deshabilitado = !editable || guardando
+  useMinutaSinGuardar(editable && cambios, guardar)
 
   useEffect(() => {
     let cancelado = false
@@ -114,6 +117,7 @@ export function MinutaArrendamientoEditor({ detalle, puedeEditar }: { detalle: S
         valor={m![clave] as string}
         origen={origen(clave)}
         onChange={(v) => (clave === "canon" ? cambiarCanon(v) : actualizar({ [clave]: v } as Partial<MinutaArrendamiento>))}
+        inicial={datos!.porDefecto[clave] as string}
         disabled={deshabilitado}
         {...opciones}
       />
@@ -141,8 +145,9 @@ export function MinutaArrendamientoEditor({ detalle, puedeEditar }: { detalle: S
   // Selectores: vacío = falta; igual al valor inicial = de la solicitud; si no, editado.
   const origenSelector = (actual: string, inicial: string): OrigenDato => (!actual ? "vacio" : actual === inicial ? "solicitud" : "editado")
 
-  async function guardar() {
-    if (!m) return
+  // null = quedó guardada; si no, el mensaje del error.
+  async function guardar(): Promise<string | null> {
+    if (!m) return null
     setGuardando(true)
     setAviso(null)
     try {
@@ -150,8 +155,11 @@ export function MinutaArrendamientoEditor({ detalle, puedeEditar }: { detalle: S
       setDatos((d) => (d ? { ...d, guardadaAt: r.guardadaAt, guardadaPorNombre: null, cambiosSolicitud: [] } : d))
       setCambios(false)
       setAviso({ ok: true, texto: "Minuta guardada." })
+      return null
     } catch (e) {
-      setAviso({ ok: false, texto: e instanceof Error ? e.message : "No se pudo guardar la minuta." })
+      const texto = e instanceof Error ? e.message : "No se pudo guardar la minuta."
+      setAviso({ ok: false, texto })
+      return texto
     } finally {
       setGuardando(false)
     }
@@ -209,6 +217,7 @@ export function MinutaArrendamientoEditor({ detalle, puedeEditar }: { detalle: S
               <RotateCcw className="size-4" /> Restablecer
             </Button>
           )}
+          {editable && <BotonEscribirClausulas />}
           <Button type="button" size="sm" variant="outline" onClick={descargar} disabled={descargando}>
             {descargando ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />} Descargar PDF
           </Button>

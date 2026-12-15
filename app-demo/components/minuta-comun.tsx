@@ -2,9 +2,10 @@
 
 import { CampoFecha } from "@/components/ui/campo-fecha"
 import { useEffect, useRef, useState } from "react"
-import { ArrowDown, ArrowUp, ExternalLink, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react"
+import { ArrowDown, ArrowUp, ExternalLink, Loader2, PencilLine, Plus, RefreshCw, Trash2 } from "lucide-react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { leerNumero, pesos } from "@/lib/contratos"
+import { formatearFechaSinHora } from "@/lib/fechas"
 import { totalItemsMinuta, type ItemAnexoMinuta, type OrigenDato } from "@/lib/minuta-mano-obra"
 import type { AmparoGarantia } from "@/lib/minuta-suministro"
 import { nombreDatoMinuta } from "@/lib/minuta-base"
@@ -73,6 +74,45 @@ export function LeyendaOrigen() {
   )
 }
 
+// ---------------------------------------------------------------- cambios sin guardar
+// Antes, cerrar el contrato o pasar a la pestaña "Solicitud" desmontaba el
+// editor y lo que no se había guardado se perdía sin avisar (2026-12-15). Ahora
+// el editor abierto se anota aquí y el detalle del contrato lo guarda antes de
+// cerrarse, de cambiar de pestaña o de enviar la minuta. Solo hay un editor a la vez.
+let pendiente: { guardar: () => Promise<string | null> } | null = null
+
+// `guardar` devuelve null si guardó, o el mensaje del error.
+export function useMinutaSinGuardar(cambios: boolean, guardar: () => Promise<string | null>) {
+  useEffect(() => {
+    if (!cambios) return
+    const mio = { guardar }
+    pendiente = mio
+    return () => {
+      if (pendiente === mio) pendiente = null
+    }
+  })
+  // Cerrar o recargar la página del navegador.
+  useEffect(() => {
+    if (!cambios) return
+    const avisar = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener("beforeunload", avisar)
+    return () => window.removeEventListener("beforeunload", avisar)
+  }, [cambios])
+}
+
+// Guarda lo que esté pendiente. null = nada pendiente o quedó guardado.
+export const guardarMinutaPendiente = async (): Promise<string | null> => (pendiente ? pendiente.guardar() : null)
+
+// Abre la sección de cláusulas para escribir en ellas (ClausulasMinutaEditor).
+export const EVENTO_ESCRIBIR_CLAUSULAS = "minuta-escribir-clausulas"
+export function BotonEscribirClausulas() {
+  return (
+    <Button type="button" size="sm" variant="outline" onClick={() => window.dispatchEvent(new Event(EVENTO_ESCRIBIR_CLAUSULAS))}>
+      <PencilLine className="size-4" /> Escribir en las cláusulas
+    </Button>
+  )
+}
+
 // La solicitud cambió después de guardar la minuta y estos datos Jurídica los
 // había editado a mano: no se actualizaron solos (lib/minuta-base.ts).
 export function AvisoCambiosSolicitud({ claves }: { claves?: string[] }) {
@@ -81,8 +121,8 @@ export function AvisoCambiosSolicitud({ claves }: { claves?: string[] }) {
     <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
       <p className="font-medium">La solicitud cambió después de guardar la minuta.</p>
       <p>
-        Los datos que no se habían editado ya se actualizaron. Estos los editaste a mano y se dejaron como estaban: revísalos (o usa
-        Restablecer): {claves.map(nombreDatoMinuta).join(", ")}.
+        Los datos que no se habían editado ya se actualizaron. Estos los editaste a mano y se dejaron como estaban: revísalos (debajo de
+        cada uno está lo que dice la solicitud y «Usar este»): {claves.map(nombreDatoMinuta).join(", ")}.
       </p>
     </div>
   )
@@ -118,8 +158,12 @@ export function CampoMinuta(props: {
   ayuda?: string
   ancho?: boolean
   filas?: number
+  // Cómo lo llena la solicitud (o la plantilla): si se editó a mano, sale debajo
+  // con «Usar este», para que un cambio de la solicitud no pase desapercibido.
+  inicial?: string
 }) {
-  const { id, foco, etiqueta, valor, origen, onChange, disabled, tipo, placeholder, ayuda, ancho, filas } = props
+  const { id, foco, etiqueta, valor, origen, onChange, disabled, tipo, placeholder, ayuda, ancho, filas, inicial } = props
+  const mostrarInicial = origen === "editado" && Boolean(inicial?.trim()) && inicial!.trim() !== valor.trim()
   return (
     <div className={`min-w-0 space-y-1 ${ancho || filas ? "sm:col-span-2" : ""}`}>
       <div className="flex items-center justify-between gap-2">
@@ -163,6 +207,16 @@ export function CampoMinuta(props: {
         />
       )}
       {ayuda && <p className="text-xs text-muted-foreground">{ayuda}</p>}
+      {mostrarInicial && (
+        <p className="rounded border border-sky-200 bg-sky-50 px-2 py-1 text-xs text-sky-900">
+          <span className="font-medium">Según la solicitud o la plantilla:</span> «{tipo === "date" ? formatearFechaSinHora(inicial!) : inicial}»{" "}
+          {!disabled && (
+            <button type="button" className="font-medium underline underline-offset-2" onClick={() => onChange(inicial!)}>
+              Usar este
+            </button>
+          )}
+        </p>
+      )}
     </div>
   )
 }

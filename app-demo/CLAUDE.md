@@ -4485,6 +4485,27 @@ Pedidos de la usuaria (Jurídica). Sin migración.
   siguen: fecha de firma y cláusulas. Minutas guardadas antes (sin base): lo guardado gana, como antes.
   `mezclar…` ignora `__base` y el historial no lo muestra.
 
+## Minutas: escribir en las cláusulas, AIU e IVA, garantías y cambios sin guardar (2026-12-15)
+
+Pedidos de la usuaria (casos CJ-001-0003 y CJ-001-0005). Sin migración: todo vive en `contratos.minuta_datos`.
+- **Escribir directamente** (`components/editor-clausula.tsx`, `lib/clausula-html.ts`): en "Cláusulas", un clic en el
+  texto y se escribe encima (contentEditable). Reemplaza el cuadro con `{valor}` y `**`; lo guardado sigue en ese
+  formato. Los datos salen en azul con su valor y siguen a la minuta; doble clic = texto a mano. `htmlDeTexto` /
+  `textoDeNodo` tienen que ir y volver iguales para todas las plantillas (`tests/clausula-html.test.ts`). Botón
+  "Escribir en las cláusulas" arriba de cada minuta.
+- **Los cambios se guardan al salir** (`useMinutaSinGuardar`, `guardarMinutaPendiente` en minuta-comun): antes, cerrar
+  el contrato o pasar a la pestaña Solicitud desmontaba el editor y se perdían sin avisar. Ahora se guardan al cerrar,
+  al cambiar de pestaña y antes de pre-aprobar, enviar o devolver. Un editor nuevo debe llamar el hook y su `guardar`
+  devolver null o el mensaje del error.
+- **Lo que dice la solicitud, a la vista**: un dato editado a mano muestra debajo "Según la solicitud o la plantilla: …
+  Usar este" (`CampoMinuta inicial`). El aviso de "la solicitud cambió" solo sale hasta que se guarda la minuta.
+- **AIU e IVA** (`lib/desglose-valor.ts`, minutas de obra y mano de obra): AIU (% de administración, imprevistos y
+  utilidad, con IVA sobre la utilidad) o solo IVA. El valor TOTAL no cambia: el costo directo se saca hacia atrás y
+  absorbe el redondeo. Sale en un parágrafo de la tercera y en el anexo. No toca actas, pagos ni el presupuesto.
+- **Garantías en prestación de servicios**: la GJ-F-020 no trae la cláusula; con póliza o anticipo sale al final
+  (VIGÉSIMA, id `garantias`) con la tabla de amparos. En mano de obra y alquiler, con anticipo la minuta siempre exige
+  garantía, diga lo que diga la casilla. Arrendamiento sigue sin cláusula de garantías.
+
 ## Aprobación de contratos por Subgerencia `/contratos/aprobacion-minutas` (2026-10-13)
 
 En el menú: **Pre aprobación de contratos** (`contratos.preaprobacion`, Jurídica)

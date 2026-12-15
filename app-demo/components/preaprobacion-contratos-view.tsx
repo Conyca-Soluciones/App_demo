@@ -13,6 +13,7 @@ import { TablaExcel, type ColumnaExcel } from "@/components/tabla-excel"
 import { DetalleSolicitudContrato, fechaContrato, tituloTipoContrato } from "@/components/detalle-solicitud-contrato"
 import { useProyectoActual } from "@/components/proyecto-provider"
 import { BotonModificarContrato } from "@/components/boton-modificar-contrato"
+import { guardarMinutaPendiente } from "@/components/minuta-comun"
 import { MinutaSegunTipo } from "@/components/minuta-segun-tipo"
 import {
   CLASE_ETAPA_CONTRATO,
@@ -58,7 +59,7 @@ const TEXTO_ACCION: Record<AccionVista, { titulo: string; explicacion: string; b
   aprobar: {
     titulo: "Pre-aprobar y enviar a Gerencia",
     explicacion:
-      "La solicitud queda pre-aprobada y su minuta pasa a Gerencia (Aprobación de contratos). Se envía la minuta GUARDADA: revisa la pestaña Minuta y guarda los cambios antes. Mientras Gerencia la revisa no se puede editar.",
+      "La solicitud queda pre-aprobada y su minuta pasa a Gerencia (Aprobación de contratos). Revisa antes la pestaña Minuta: se envía como está ahí (los cambios se guardan solos). Mientras Gerencia la revisa no se puede editar.",
     boton: "Pre-aprobar y enviar",
     pideMotivo: false,
   },
@@ -77,7 +78,7 @@ const TEXTO_ACCION: Record<AccionVista, { titulo: string; explicacion: string; b
   enviar: {
     titulo: "Enviar minuta otra vez a Gerencia",
     explicacion:
-      "Se envía la minuta GUARDADA (guarda antes los cambios que tengas en pantalla). Mientras Gerencia la revisa no se puede editar; si la devuelve, la corriges y la envías otra vez.",
+      "Se envía la minuta como está en pantalla (los cambios se guardan solos). Mientras Gerencia la revisa no se puede editar; si la devuelve, la corriges y la envías otra vez.",
     boton: "Enviar",
     pideMotivo: false,
   },
@@ -205,6 +206,11 @@ export function PreaprobacionContratosView({ puedeResolver, verInicial }: { pued
     setProcesando(true)
     setErrorAccion(null)
     try {
+      // Lo que esté en pantalla sin guardar se guarda antes de enviarla.
+      if (accion.tipo !== "rechazar") {
+        const problema = await guardarMinutaPendiente()
+        if (problema) throw new Error(`No se pudo guardar la minuta: ${problema}`)
+      }
       if (accion.tipo === "enviar") await enviarMinutaGerencia(accion.detalle.id)
       else if (accion.tipo === "aprobar") await preaprobarYEnviarMinuta(accion.detalle.id)
       else await resolverSolicitudContrato(accion.detalle.id, accion.tipo, motivo)

@@ -109,7 +109,8 @@ export function textoDeCuerpo(cuerpo: ReactNode): string {
     if (n.type === TituloClausula) return
     if (n.type === View) return bloque(hijos(n))
     const negrita = n.type === Text && esNegrita((n.props as { style?: unknown }).style)
-    const t = enLinea(hijos(n), negrita).replace(/\s+/g, " ").trim()
+    // Dos negritas seguidas son una sola ("**A.** **B**" = "**A. B**").
+    const t = enLinea(hijos(n), negrita).replace(/\s+/g, " ").replace(/\*\* \*\*/g, " ").trim()
     if (t) lineas.push(negrita ? `**${t}**` : t)
   }
   bloque(cuerpo)

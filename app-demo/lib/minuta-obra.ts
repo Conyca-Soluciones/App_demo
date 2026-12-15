@@ -26,13 +26,14 @@ import {
 } from "@/lib/minuta-mano-obra"
 import { TIPOS_DOCUMENTO_ARRENDADOR, type TipoDocumentoArrendador } from "@/lib/minuta-arrendamiento"
 import type { AmparoGarantia } from "@/lib/minuta-suministro"
+import { DESGLOSE_INICIAL, esTipoDesglose, type DatosDesglose } from "@/lib/desglose-valor"
 import { leerAjustesClausulas, limpiarAjustesClausulas, sinAjustes, type AjustesClausulas } from "@/lib/minuta-clausulas"
 
 export const VERSION_MINUTA_OBRA = 1
 
 export type VarianteMinutaObra = "obra" | "mano_obra"
 
-export type MinutaObra = {
+export type MinutaObra = DatosDesglose & {
   v: number
   // "obra" = a todo costo; "mano_obra" = solo mano de obra
   variante: VarianteMinutaObra
@@ -288,12 +289,14 @@ export function minutaObraPorDefecto(d: SolicitudContratoDetalle, extra: DatosEx
       ...d.obligaciones.filter((o) => !esNoAplica(o)),
       ...d.entregables.filter((e) => !esNoAplica(e)).map((e) => `Entregar: ${sinPuntoFinal(e)}.`),
     ],
-    // Obra: siempre hay garantías. Mano de obra: lo dice la solicitud.
-    exigeGarantia: manoObra && d.datosTipo.exigeGarantia === false ? "no" : "si",
+    // Obra: siempre hay garantías. Mano de obra: lo dice la solicitud, salvo con
+    // anticipo (la póliza es obligatoria).
+    exigeGarantia: manoObra && d.datosTipo.exigeGarantia === false && pct === null ? "no" : "si",
     amparos: pct !== null ? [{ ...AMPARO_ANTICIPO_OBRA }, ...AMPAROS_OBRA.map((a) => ({ ...a }))] : AMPAROS_OBRA.map((a) => ({ ...a })),
     domicilioDepartamento: d.domicilioDepartamento ?? DOMICILIO_PLANTILLA_OBRA,
     // Mano de obra: "en el Departamento de …"; obra: "en el municipio de …".
     municipioEjecucion: manoObra ? (d.domicilioDepartamento ?? "") : ciudadProyecto,
+    ...DESGLOSE_INICIAL,
     clausulas: sinAjustes(),
   }
 }
@@ -337,6 +340,7 @@ export function minutaObraVacia(): MinutaObra {
     amparos: [],
     domicilioDepartamento: "",
     municipioEjecucion: "",
+    ...DESGLOSE_INICIAL,
     clausulas: sinAjustes(),
   }
 }
@@ -377,6 +381,8 @@ export function mezclarMinutaObra(defecto: MinutaObra, guardada: unknown): Minut
       if (valor === "" || valor === "si" || valor === "no") r[clave] = valor
     } else if (clave === "exigeGarantia") {
       if (valor === "si" || valor === "no") r[clave] = valor
+    } else if (clave === "desglose") {
+      if (esTipoDesglose(valor)) r[clave] = valor
     } else if (clave === "variante") {
       if (valor === "obra" || valor === "mano_obra") r[clave] = valor
     } else if (typeof valor === "string") {
