@@ -29,6 +29,7 @@ export function MinutaServiciosPDF({ minuta: m, numero: numeroContrato, logo, fo
   const lugarFecha = fecha
     ? `a los ${cantidadEnLetras(fecha.dia)} ${fecha.dia === 1 ? "día" : "días"} del mes de ${fecha.mes} de ${fecha.anio}`
     : "a los ____ días del mes de ________ de ____"
+  const anchosAmparo = { amparo: "40%", porcentaje: "20%", vigencia: "40%" }
   const pct = m.clausulaPenalPorcentaje.replace(/%/g, "").trim()
 
   return (
@@ -310,6 +311,42 @@ export function MinutaServiciosPDF({ minuta: m, numero: numeroContrato, logo, fo
               </>
             )}
           </Cl>
+
+          {/* No viene en la plantilla: sale al final para no correr la numeración. */}
+          {m.exigeGarantia === "si" && (
+            <Cl id="garantias" titulo="VIGÉSIMA- GARANTÍAS:">
+              {(t) => (
+                <>
+                <Clausula titulo={t}>
+                  Para cubrir cualquier hecho constitutivo de incumplimiento, el contratista se compromete a constituir a favor del contratante, una garantía que
+                  ampare lo siguiente:
+                </Clausula>
+                <Fijo etiqueta="Tabla: amparos de la garantía">
+                <View style={[s.tabla, { marginBottom: 10 }]} wrap={false}>
+                  <View style={s.tr}>
+                    <Text style={[s.th, { width: anchosAmparo.amparo }]}>AMPAROS</Text>
+                    <Text style={[s.th, { width: anchosAmparo.porcentaje, textAlign: "center" }]}>% DE AMPARO</Text>
+                    <Text style={[s.th, { width: anchosAmparo.vigencia }]}>VIGENCIA</Text>
+                  </View>
+                  {m.amparos.map((a, i) => (
+                    <View key={i} style={s.tr}>
+                      <Text style={[s.td, { width: anchosAmparo.amparo }]}>{res(`amparos:${i}`, blanco(a.amparo))}</Text>
+                      <Text style={[s.td, s.celdaBorde, { width: anchosAmparo.porcentaje, textAlign: "center" }]}>{`${blanco(a.porcentaje.replace(/%/g, ""))}%`}</Text>
+                      <Text style={[s.td, s.celdaBorde, { width: anchosAmparo.vigencia }]}>{blanco(a.vigencia)}</Text>
+                    </View>
+                  ))}
+                </View>
+                </Fijo>
+                <P>
+                  Las primas de la garantía serán de cargo del contratista y deberán estar acompañadas de los recibos de cancelación expedidos por la entidad
+                  aseguradora; la garantía deberá ser entregada para su aprobación al contratante a más tardar tres (3) días después de la suscripción del
+                  presente contrato. <Text style={s.b}>PARÁGRAFO PRIMERO:</Text> En caso de ser necesario, el contratista podrá presentar una garantía
+                  diferente a la enunciada, siempre que esta sea aceptada por el contratante.
+                </P>
+                </>
+              )}
+            </Cl>
+          )}
         </ClausulasMinuta>
 
         <P>

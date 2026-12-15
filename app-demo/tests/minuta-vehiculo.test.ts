@@ -116,9 +116,10 @@ describe("minutaVehiculoPorDefecto", () => {
     expect(sin.amparos).toEqual(AMPAROS_VEHICULO)
   })
 
-  it("amparos con anticipo, garantía por elegir y domicilio de la plantilla", () => {
+  it("con anticipo se exige garantía; sin anticipo ni respuesta queda por elegir; domicilio de la plantilla", () => {
     expect(m.amparos).toEqual([AMPARO_ANTICIPO_VEHICULO, ...AMPAROS_VEHICULO])
-    expect(m.garantia).toBe("")
+    expect(m.garantia).toBe("exige")
+    expect(minutaVehiculoPorDefecto(detalle({ tieneAnticipo: false, anticipoPorcentaje: null }), extra, "2026-10-13").garantia).toBe("")
     expect(m.domicilio).toBe(DOMICILIO_PLANTILLA)
     expect(m.ciudadEjecucion).toBe("Arauca")
   })
@@ -156,7 +157,7 @@ describe("mezclar y limpiar", () => {
     expect(r.ofertaMercantil).toBe("OM-1")
     expect(r.contratistaTipoDocumento).toBe("CC")
     expect(r.amparos).toEqual(defecto.amparos)
-    expect(mezclarMinutaVehiculo(defecto, { garantia: "tal vez" }).garantia).toBe("")
+    expect(mezclarMinutaVehiculo(defecto, { garantia: "tal vez" }).garantia).toBe(defecto.garantia)
   })
   it("limpiar quita renglones vacíos", () => {
     const l = limpiarMinutaVehiculo({ ...minutaVehiculoVacia(), obligacionesGenerales: ["", " a "], amparos: [{ amparo: "", porcentaje: "", vigencia: "" }] })
@@ -182,7 +183,7 @@ it("bienDesdeObjeto quita el verbo inicial", () => {
 describe("datos de la solicitud para la minuta de alquiler", () => {
   it("nombre corto, actas, garantías y departamento", () => {
     const m = minutaVehiculoPorDefecto(
-      detalle({ domicilioDepartamento: "Arauca", datosTipo: { bienNombre: "retroexcavadora", actas: "quincenales", exigeGarantia: false } }),
+      detalle({ domicilioDepartamento: "Arauca", tieneAnticipo: false, anticipoPorcentaje: null, datosTipo: { bienNombre: "retroexcavadora", actas: "quincenales", exigeGarantia: false } }),
       extra,
       "2026-10-13"
     )

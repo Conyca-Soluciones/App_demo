@@ -13,10 +13,13 @@ import {
   PanelVistaPrevia,
   Seccion,
   SelectorMinuta,
+  TablaAmparosMinuta,
   claseCampo,
   descargarPdfMinuta,
   focoDeEvento,
+  useMinutaSinGuardar,
   useVistaPreviaMinuta,
+  BotonEscribirClausulas,
 } from "@/components/minuta-comun"
 import { fechaContrato } from "@/components/detalle-solicitud-contrato"
 import { leerNumero, pesos, type SolicitudContratoDetalle } from "@/lib/contratos"
@@ -58,6 +61,7 @@ export function MinutaServiciosEditor({ detalle, puedeEditar }: { detalle: Solic
 
   const editable = puedeEditar && detalle.estado !== "rechazada"
   const deshabilitado = !editable || guardando
+  useMinutaSinGuardar(editable && cambios, guardar)
 
   useEffect(() => {
     let cancelado = false
@@ -104,6 +108,7 @@ export function MinutaServiciosEditor({ detalle, puedeEditar }: { detalle: Solic
         valor={m![clave] as string}
         origen={origenCampoServicios(clave, m![clave] as string, datos!.porDefecto)}
         onChange={(v) => (clave === "valor" ? cambiarValor(v) : actualizar({ [clave]: v } as Partial<MinutaServicios>))}
+        inicial={datos!.porDefecto[clave] as string}
         disabled={deshabilitado}
         {...opciones}
       />
@@ -128,8 +133,9 @@ export function MinutaServiciosEditor({ detalle, puedeEditar }: { detalle: Solic
     )
   }
 
-  async function guardar() {
-    if (!m) return
+  // null = quedó guardada; si no, el mensaje del error.
+  async function guardar(): Promise<string | null> {
+    if (!m) return null
     setGuardando(true)
     setAviso(null)
     try {
@@ -137,8 +143,11 @@ export function MinutaServiciosEditor({ detalle, puedeEditar }: { detalle: Solic
       setDatos((d) => (d ? { ...d, guardadaAt: r.guardadaAt, guardadaPorNombre: null, cambiosSolicitud: [] } : d))
       setCambios(false)
       setAviso({ ok: true, texto: "Minuta guardada." })
+      return null
     } catch (e) {
-      setAviso({ ok: false, texto: e instanceof Error ? e.message : "No se pudo guardar la minuta." })
+      const texto = e instanceof Error ? e.message : "No se pudo guardar la minuta."
+      setAviso({ ok: false, texto })
+      return texto
     } finally {
       setGuardando(false)
     }
@@ -197,6 +206,7 @@ export function MinutaServiciosEditor({ detalle, puedeEditar }: { detalle: Solic
               <RotateCcw className="size-4" /> Restablecer
             </Button>
           )}
+          {editable && <BotonEscribirClausulas />}
           <Button type="button" size="sm" variant="outline" onClick={descargar} disabled={descargando}>
             {descargando ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />} Descargar PDF
           </Button>
@@ -313,6 +323,33 @@ export function MinutaServiciosEditor({ detalle, puedeEditar }: { detalle: Solic
             {campo("departamentoEjecucion", "Departamento de ejecución")}
             {campo("domicilioCiudad", "Ciudad de domicilio del contrato")}
           </div>
+        </Seccion>
+
+        <Seccion titulo="Garantías" ayuda="La plantilla no trae esta cláusula: con póliza sale al final, después de Notificaciones, con la tabla de amparos.">
+          <SelectorMinuta
+            id="minuta-exigeGarantia"
+            etiqueta="¿Se exigen garantías (póliza)?"
+            valor={m.exigeGarantia}
+            opciones={[
+              { valor: "si" as const, titulo: "Sí, con la tabla de amparos" },
+              { valor: "no" as const, titulo: "No (la minuta no lleva esta cláusula)" },
+            ]}
+            origen={m.exigeGarantia === datos.porDefecto.exigeGarantia ? "solicitud" : "editado"}
+            onChange={(exigeGarantia) => exigeGarantia && actualizar({ exigeGarantia })}
+            disabled={deshabilitado}
+          />
+          {m.exigeGarantia === "si" && (
+            <TablaAmparosMinuta
+              amparos={m.amparos}
+              porDefecto={datos.porDefecto.amparos}
+              onChange={(amparos) => actualizar({ amparos })}
+              editable={editable}
+              guardando={guardando}
+            />
+          )}
+          {m.exigeGarantia === "no" && datos.porDefecto.exigeGarantia === "si" && (
+            <p className="text-xs text-amber-800">La solicitud pide póliza: sin esta cláusula la minuta no la exige.</p>
+          )}
         </Seccion>
 
         <Seccion titulo="Cláusulas" ayuda="Haz clic en «Cláusulas» para verlas todas: cada una se puede borrar o modificar, y se pueden añadir otras.">

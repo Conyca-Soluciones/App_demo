@@ -21,6 +21,7 @@ import {
   type OrigenDato,
 } from "@/lib/minuta-mano-obra"
 import { TIPOS_DOCUMENTO_ARRENDADOR, type TipoDocumentoArrendador } from "@/lib/minuta-arrendamiento"
+import { AMPARO_ANTICIPO, type AmparoGarantia } from "@/lib/minuta-suministro"
 import { leerAjustesClausulas, limpiarAjustesClausulas, sinAjustes, type AjustesClausulas } from "@/lib/minuta-clausulas"
 
 export const VERSION_MINUTA_SERVICIOS = 1
@@ -67,6 +68,10 @@ export type MinutaServicios = {
   departamentoEjecucion: string
   // Décima octava: domicilio
   domicilioCiudad: string
+  // Garantías (2026-12-15): la plantilla no trae esta cláusula; con póliza sale al
+  // final, después de Notificaciones, con su tabla de amparos. "no" = no sale.
+  exigeGarantia: "si" | "no"
+  amparos: AmparoGarantia[]
   // Cláusulas: lo que Jurídica borró, reescribió o añadió (lib/minuta-clausulas.ts)
   clausulas: AjustesClausulas
 }
@@ -93,6 +98,11 @@ export const OBLIGACIONES_CONTRATANTE_SERVICIOS = [
   "reconocer a el contratista los honorarios como remuneración pactada dentro del plazo establecido.",
 ]
 
+// Los mismos amparos que traen las plantillas de obra, mano de obra y alquiler.
+export const AMPAROS_SERVICIOS: AmparoGarantia[] = [
+  { amparo: "Cumplimiento", porcentaje: "5", vigencia: "Término de duración del contrato y 3 meses más" },
+  { amparo: "Salarios y prestaciones sociales", porcentaje: "10", vigencia: "Término de duración del contrato y 3 años más" },
+]
 
 // ---------------------------------------------------------------- valores por defecto
 const conUnidad = (n: number, singular: string, plural: string) => `${cantidadEnLetras(n)} ${n === 1 ? singular : plural}`
@@ -190,6 +200,9 @@ export function minutaServiciosPorDefecto(d: SolicitudContratoDetalle, extra: Da
     municipioEjecucion: ciudadProyecto,
     departamentoEjecucion: d.domicilioDepartamento ?? "",
     domicilioCiudad: ciudadProyecto,
+    // La casilla "Requiere póliza" de la solicitud; con anticipo siempre hay póliza.
+    exigeGarantia: d.tieneAnticipo || d.requierePoliza ? "si" : "no",
+    amparos: [...(d.tieneAnticipo ? [AMPARO_ANTICIPO] : []), ...AMPAROS_SERVICIOS].map((a) => ({ ...a })),
     clausulas: sinAjustes(),
   }
 }
@@ -226,6 +239,8 @@ export function minutaServiciosVacia(): MinutaServicios {
     municipioEjecucion: "",
     departamentoEjecucion: "",
     domicilioCiudad: "",
+    exigeGarantia: "no",
+    amparos: [],
     clausulas: sinAjustes(),
   }
 }
@@ -241,7 +256,14 @@ export function mezclarMinutaServicios(defecto: MinutaServicios, guardada: unkno
     if (clave === "v" || clave === "clausulas" || !(clave in g)) continue
     const base = defecto[clave]
     const valor = g[clave]
-    if (Array.isArray(base)) {
+    if (clave === "amparos") {
+      if (Array.isArray(valor))
+        r.amparos = valor
+          .filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === "object")
+          .map((x) => ({ amparo: String(x.amparo ?? ""), porcentaje: String(x.porcentaje ?? ""), vigencia: String(x.vigencia ?? "") }))
+    } else if (clave === "exigeGarantia") {
+      if (valor === "si" || valor === "no") r[clave] = valor
+    } else if (Array.isArray(base)) {
       if (Array.isArray(valor)) r[clave] = valor.map((x) => String(x ?? ""))
     } else if (clave === "contratistaTipoPersona") {
       if (valor === "natural" || valor === "juridica") r[clave] = valor
@@ -262,6 +284,9 @@ export function limpiarMinutaServicios(m: MinutaServicios): MinutaServicios {
     obligacionesGenerales: lista(m.obligacionesGenerales),
     obligacionesEspecificas: lista(m.obligacionesEspecificas),
     obligacionesContratante: lista(m.obligacionesContratante),
+    amparos: m.amparos
+      .map((a) => ({ amparo: a.amparo.trim(), porcentaje: a.porcentaje.trim(), vigencia: a.vigencia.trim() }))
+      .filter((a) => a.amparo || a.porcentaje || a.vigencia),
     clausulas: limpiarAjustesClausulas(m.clausulas),
   }
 }

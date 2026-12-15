@@ -224,7 +224,8 @@ export function minutaVehiculoPorDefecto(d: SolicitudContratoDetalle, extra: Dat
     obligacionesContratante: [...OBLIGACIONES_CONTRATANTE_VEHICULO],
     obligacionesGenerales: [...OBLIGACIONES_GENERALES_VEHICULO],
     obligacionesEspecificas: [...OBLIGACIONES_ESPECIFICAS_VEHICULO, ...d.obligaciones.filter((o) => !esNoAplica(o))],
-    garantia: d.datosTipo.exigeGarantia === undefined ? "" : d.datosTipo.exigeGarantia ? "exige" : "no_exige",
+    // Con anticipo la póliza es obligatoria.
+    garantia: conAnticipo || d.datosTipo.exigeGarantia ? "exige" : d.datosTipo.exigeGarantia === undefined ? "" : "no_exige",
     amparos: conAnticipo ? [{ ...AMPARO_ANTICIPO_VEHICULO }, ...AMPAROS_VEHICULO.map((a) => ({ ...a }))] : AMPAROS_VEHICULO.map((a) => ({ ...a })),
     domicilio: d.domicilioDepartamento ? [ciudadProyecto, d.domicilioDepartamento].filter(Boolean).join(" – ") : DOMICILIO_PLANTILLA,
     ciudadEjecucion: ciudadProyecto,
