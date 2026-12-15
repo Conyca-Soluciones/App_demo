@@ -3,6 +3,7 @@
 import { AnexosRequisicion } from "@/components/anexos-requisicion"
 
 import { formatearFechaSinHora } from "@/lib/fechas"
+import { fechaAprobacionPedido } from "@/lib/exportar-pedidos-compra"
 
 import { useState } from "react"
 import { X } from "lucide-react"
@@ -178,6 +179,16 @@ export function TablaPedidosCompra({
     },
     { clave: "pedido", titulo: "F. pedido", ancho: 95, alinear: "center", texto: (p) => formatoFecha(p.fechaPedido), valorOrden: (p) => p.fechaPedido, claseCelda: "tabular-nums" },
     {
+      // Extraordinaria y administrativa: cuándo la aprobaron; normal: la del pedido.
+      clave: "aprobacion",
+      titulo: "F. aprob.",
+      ancho: 95,
+      alinear: "center",
+      texto: (p) => formatoFecha(fechaAprobacionPedido(p)),
+      valorOrden: (p) => fechaAprobacionPedido(p),
+      claseCelda: "tabular-nums",
+    },
+    {
       clave: "requerida",
       titulo: "F. requerida",
       ancho: 95,
@@ -269,6 +280,7 @@ export function TablaPedidosCompra({
                 { etiqueta: "Ítem del presupuesto", valor: viendo.itemCodigo ?? "—" },
                 { etiqueta: "Solicitante", valor: viendo.solicitadoPorNombre ?? "" },
                 { etiqueta: "Fecha de la requisición", valor: formatoFecha(viendo.fechaPedido) },
+                { etiqueta: "Fecha de aprobación", valor: formatoFecha(fechaAprobacionPedido(viendo)) },
                 { etiqueta: "Fecha requerida", valor: formatearFechaSinHora(viendo.fechaRequerida) },
                 { etiqueta: "Urgente", valor: viendo.urgente ? "Sí" : "No" },
                 { etiqueta: "Dirección de entrega", valor: viendo.direccionEntrega ?? "—", ancho: "completo" as const },
