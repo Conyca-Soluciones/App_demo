@@ -1908,6 +1908,9 @@ ventana del insumo en Requisiciones por comprar, solo ver). `requisiciones.sopor
 (`lib/exportar-pedidos-compra.ts`, una fila por insumo de lo consultado) con la columna Anexos: enlace fijo
 `/almacen/comprar-pedidos/anexos/<requisición>` (route handler bajo la ruta de la pestaña; pide la sesión, la
 RLS decide; un anexo redirige a un enlace firmado de 5 min, varios muestran una página con la lista).
+**Fecha de aprobación** (2026-12-10, pedido de la usuaria): columna "F. aprob." en la tabla, la ventana y el Excel
+(`fechaAprobacionPedido`): `pedidos_insumos.resuelto_at` de la línea (extraordinaria: Gerencia; administrativa:
+Subgerencia; con revisor: la revisión); la normal nace aprobada, así que es la del pedido.
 
 ## Salidas registradas, confirmar aprobaciones y fechas de requisición (2026-10-07)
 

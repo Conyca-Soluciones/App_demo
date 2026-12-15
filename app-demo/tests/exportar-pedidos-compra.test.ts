@@ -24,6 +24,11 @@ const base = {
 } as unknown as PedidoParaComprar
 
 describe("Excel de Requisiciones por comprar", () => {
+  it("fecha de aprobación: la de la línea; sin ella, la del pedido", () => {
+    expect(valoresFilaCompras(base, 0).fechaAprobacion?.toISOString().slice(0, 10)).toBe("2026-11-23")
+    const aprobada = { ...base, resueltoAt: "2026-11-26T15:00:00Z" } as PedidoParaComprar
+    expect(valoresFilaCompras(aprobada, 0).fechaAprobacion?.toISOString().slice(0, 10)).toBe("2026-11-26")
+  })
   it("arma la fila con la unidad abreviada, las fechas de Colombia y el enlace a los anexos", () => {
     const v = valoresFilaCompras(base, 2)
     expect(v).toMatchObject({ ref: "RQ-002-0004", urgente: "Sí", um: "UND", porComprar: 2, pedida: 3, anexos: "Ver anexos (2)" })

@@ -24,6 +24,7 @@ export const COLUMNAS_EXCEL_COMPRAS = [
   { titulo: "Vr. unitario proyectado", ancho: 16 },
   { titulo: "Solicitante", ancho: 22 },
   { titulo: "Fecha de requisición", ancho: 13 },
+  { titulo: "Fecha de aprobación", ancho: 13 },
   { titulo: "Fecha requerida", ancho: 13 },
   { titulo: "Dirección de entrega", ancho: 30 },
   { titulo: "Observaciones", ancho: 40 },
@@ -36,6 +37,13 @@ function fechaExcel(ymd: string | null): Date | null {
   const [a, m, d] = ymd.slice(0, 10).split("-").map(Number)
   return new Date(Date.UTC(a, m - 1, d))
 }
+
+/**
+ * Fecha de aprobación de la línea (2026-12-10): la extraordinaria la aprueba
+ * Gerencia y la administrativa Subgerencia (resuelto_at de la línea); la normal nace
+ * aprobada, así que es la misma fecha del pedido (o la de la revisión, si la tuvo).
+ */
+export const fechaAprobacionPedido = (p: Pick<PedidoParaComprar, "resueltoAt" | "fechaPedido">) => p.resueltoAt ?? p.fechaPedido
 
 /** Lo que va en cada celda (sin estilos): separado para poder probarlo. */
 export function valoresFilaCompras(p: PedidoParaComprar, anexos: number) {
@@ -52,6 +60,7 @@ export function valoresFilaCompras(p: PedidoParaComprar, anexos: number) {
     valor: p.valorUnitarioProyectado,
     solicitante: p.solicitadoPorNombre ?? "",
     fechaPedido: fechaExcel(diaColombia(p.fechaPedido)),
+    fechaAprobacion: fechaExcel(diaColombia(fechaAprobacionPedido(p))),
     fechaRequerida: fechaExcel(p.fechaRequerida),
     direccion: p.direccionEntrega ?? "",
     observaciones: p.observaciones ?? "",
@@ -88,16 +97,16 @@ export async function descargarExcelCompras(pedidos: PedidoParaComprar[], anexos
     const v = valoresFilaCompras(p, anexos)
     const valores = [
       v.ref, v.proyecto, v.urgente, v.item, v.codigo, v.insumo, v.um, v.porComprar, v.pedida, v.valor,
-      v.solicitante, v.fechaPedido, v.fechaRequerida, v.direccion, v.observaciones,
+      v.solicitante, v.fechaPedido, v.fechaAprobacion, v.fechaRequerida, v.direccion, v.observaciones,
     ]
     valores.forEach((x, k) => (fila.getCell(k + 1).value = x as never))
     fila.getCell(6).alignment = { wrapText: true, vertical: "top" }
-    fila.getCell(15).alignment = { wrapText: true, vertical: "top" }
+    fila.getCell(16).alignment = { wrapText: true, vertical: "top" }
     fila.getCell(8).numFmt = formatoCantidadExcel(v.porComprar)
     fila.getCell(9).numFmt = formatoCantidadExcel(v.pedida)
     if (v.urgente) fila.getCell(3).font = { bold: true, color: { argb: "FFC0392B" } }
     if (anexos > 0) {
-      const celda = fila.getCell(16)
+      const celda = fila.getCell(17)
       celda.value = { text: v.anexos, hyperlink: `${origenUrl}/almacen/comprar-pedidos/anexos/${p.requisicionId}` }
       celda.font = { color: { argb: "FF1F5FBF" }, underline: true }
     }
@@ -105,6 +114,7 @@ export async function descargarExcelCompras(pedidos: PedidoParaComprar[], anexos
   hoja.getColumn(10).numFmt = "$ #,##0"
   hoja.getColumn(12).numFmt = "dd/mm/yyyy"
   hoja.getColumn(13).numFmt = "dd/mm/yyyy"
+  hoja.getColumn(14).numFmt = "dd/mm/yyyy"
 
   hoja.views = [{ state: "frozen", ySplit: primera }]
   hoja.autoFilter = { from: { row: primera, column: 1 }, to: { row: primera + Math.max(pedidos.length, 1), column: n } }
