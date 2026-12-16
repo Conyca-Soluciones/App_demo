@@ -1442,6 +1442,19 @@ proyecto dentro de la app).
 - **Encendida desde el 2026-11-25** (revisado 2026-12-09: 512 archivos subidos y la cola al día). Nació apagada; se encendió con `update ajustes_drive set unidad_id = '<id de la carpeta CONYCA ERP>', activo = true;` y
   `select drive_encolar_existentes();` para copiar lo que ya había. Ver cómo va: `select estado, count(*) from
   drive_cola group by 1` (y `ultimo_error` de los que fallan).
+- **Pagos/Soportes** (`20270101011000`, reversa en `supabase/reversa/`, decisión del usuario 2026-12-16): cada pago
+  DISPERSADO (dispersor, PSE u otro medio; con REF) lleva su factura o cuenta de cobro a
+  `Pagos/Soportes/<año> - Semana NN/REF <ref> - <tercero>/` (semana = la de la constancia: dispersor vigente, si no
+  `pagos.anio/semana` como en `PSE y otros medios`). Archivos (`_drive_archivos_soporte_pago`): OC = soportes tipo
+  factura/cuenta de cobro + facturas no anuladas (la cotización NO); acta = sus soportes factura/cuenta de cobro; pago
+  administrativo = el soporte del ítem (también nómina y relación de caja menor); SINCO = el de la fila. La constancia
+  no se repite (ya está en Dispersores / PSE). Es una SEGUNDA copia del mismo archivo de Storage: `drive_cola.pago_id`
+  (null = la copia de siempre) y la llave es `unique nulls not distinct (bucket, ruta, pago_id)` (un `on conflict`
+  nuevo sobre `drive_cola` debe usar esas tres columnas). Se encola con `trg_drive_soportes_pago` al quedar el pago
+  dispersado y cuando a un pago ya dispersado le llega un soporte (factura de OC, soporte de acta, soporte cambiado
+  del ítem o de SINCO). `tomar_drive` arma el destino con `_drive_destino_soporte_pago`; si el pago ya no está
+  pagado (rebotó) la copia queda `omitido` y vuelve a encolarse al dispersarse otra vez. Sobreescribir el archivo
+  original también reencola sus copias. `subir-drive` no cambió.
 
 ## Cuadros de SINCO (2026-11-13, temporal)
 
@@ -5653,6 +5666,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101010500` Gerencia devuelve una requisición extraordinaria y quien la pidió la corrige y la reenvía.
 `20270101010600` revisión de requisiciones (normales y extraordinarias) antes de Compras o Gerencia.
 `20270101010700` Financiera crea terceros sin RUT desde Pagos administrativos.
+`20270101011000` Drive: factura o cuenta de cobro de cada pago pagado en Pagos/Soportes/<semana>/REF - tercero.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).
