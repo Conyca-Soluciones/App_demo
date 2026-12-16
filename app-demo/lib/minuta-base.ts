@@ -63,6 +63,7 @@ const NOMBRES: Record<string, string> = {
   items: "tabla de ítems",
   objeto: "objeto",
   obra: "proyecto",
+  objetoContrato: "objeto",
   anticipoPorcentaje: "porcentaje del anticipo",
   anticipoValor: "valor del anticipo",
   anticipoLetras: "anticipo en letras",

@@ -1921,6 +1921,9 @@ ventana del insumo en Requisiciones por comprar, solo ver). `requisiciones.sopor
 (`lib/exportar-pedidos-compra.ts`, una fila por insumo de lo consultado) con la columna Anexos: enlace fijo
 `/almacen/comprar-pedidos/anexos/<requisición>` (route handler bajo la ruta de la pestaña; pide la sesión, la
 RLS decide; un anexo redirige a un enlace firmado de 5 min, varios muestran una página con la lista).
+**Fecha de aprobación** (2026-12-10, pedido de la usuaria): columna "F. aprob." en la tabla, la ventana y el Excel
+(`fechaAprobacionPedido`): `pedidos_insumos.resuelto_at` de la línea (extraordinaria: Gerencia; administrativa:
+Subgerencia; con revisor: la revisión); la normal nace aprobada, así que es la del pedido.
 
 ## Salidas registradas, confirmar aprobaciones y fechas de requisición (2026-10-07)
 
@@ -4210,6 +4213,8 @@ de contratos" (pestaña `contratos.contratos`, todavía sin página).
 - **Tipos y documentos** (tabla de Jurídica): `TIPOS_CONTRATO` en
   `lib/contratos.ts` y `documentos_tipo_contrato()` en la base -- cambiar los
   dos a la vez. Son 6 tipos (la imagen de Jurídica); "si aplica" = opcional.
+  Alquiler de vehículo o maquinaria: SOAT y revisión técnico-mecánica opcionales
+  (`20270101010900`, 2026-12-10: la maquinaria no siempre los tiene).
 - **Tablas** (`20261012000000_solicitud_contratos.sql`): `contratos`
   (`numero` identity, `estado` solo 'pre_aprobacion' por ahora),
   `contrato_obligaciones`, `contrato_entregables`, `contrato_anexo_items`,
@@ -4444,6 +4449,11 @@ proyecto actual; filtro por estado y proyecto) y las **pre-aprueba**,
   Solicitud de mano de obra (migración `20261118000000`): pide lo mismo que
   obra (pago cada X días, retención en garantía y %) + "¿exige garantías?"
   (`datos_tipo.exige_garantia`), todo obligatorio.
+  **Objeto en la primera cláusula** (2026-12-10, caso CJ-001-0003): en mano de obra
+  "…al proyecto cuyo objeto es: “…”" lleva `objetoContrato` (por omisión el objeto de
+  la solicitud, sin punto final); antes salía `obra` (el nombre del proyecto). `obra`
+  sigue siendo el proyecto del pie de página y el de "proyecto denominado" en obra a
+  todo costo.
 - **Dato en edición resaltado en la vista previa** (2026-10-13): al entrar a
   un campo del editor, la vista previa se regenera con ese dato en amarillo y
   el visor abre en su página y altura. Cada campo lleva `data-foco` (clave del
@@ -4500,6 +4510,27 @@ Pedidos de la usuaria (Jurídica). Sin migración.
   se conserva y, si la solicitud también lo cambió, el editor lo avisa en ámbar (`cambiosSolicitud`). No
   siguen: fecha de firma y cláusulas. Minutas guardadas antes (sin base): lo guardado gana, como antes.
   `mezclar…` ignora `__base` y el historial no lo muestra.
+
+## Minutas: escribir en las cláusulas, AIU e IVA, garantías y cambios sin guardar (2026-12-15)
+
+Pedidos de la usuaria (casos CJ-001-0003 y CJ-001-0005). Sin migración: todo vive en `contratos.minuta_datos`.
+- **Escribir directamente** (`components/editor-clausula.tsx`, `lib/clausula-html.ts`): en "Cláusulas", un clic en el
+  texto y se escribe encima (contentEditable). Reemplaza el cuadro con `{valor}` y `**`; lo guardado sigue en ese
+  formato. Los datos salen en azul con su valor y siguen a la minuta; doble clic = texto a mano. `htmlDeTexto` /
+  `textoDeNodo` tienen que ir y volver iguales para todas las plantillas (`tests/clausula-html.test.ts`). Botón
+  "Escribir en las cláusulas" arriba de cada minuta.
+- **Los cambios se guardan al salir** (`useMinutaSinGuardar`, `guardarMinutaPendiente` en minuta-comun): antes, cerrar
+  el contrato o pasar a la pestaña Solicitud desmontaba el editor y se perdían sin avisar. Ahora se guardan al cerrar,
+  al cambiar de pestaña y antes de pre-aprobar, enviar o devolver. Un editor nuevo debe llamar el hook y su `guardar`
+  devolver null o el mensaje del error.
+- **Lo que dice la solicitud, a la vista**: un dato editado a mano muestra debajo "Según la solicitud o la plantilla: …
+  Usar este" (`CampoMinuta inicial`). El aviso de "la solicitud cambió" solo sale hasta que se guarda la minuta.
+- **AIU e IVA** (`lib/desglose-valor.ts`, minutas de obra y mano de obra): AIU (% de administración, imprevistos y
+  utilidad, con IVA sobre la utilidad) o solo IVA. El valor TOTAL no cambia: el costo directo se saca hacia atrás y
+  absorbe el redondeo. Sale en un parágrafo de la tercera y en el anexo. No toca actas, pagos ni el presupuesto.
+- **Garantías en prestación de servicios**: la GJ-F-020 no trae la cláusula; con póliza o anticipo sale al final
+  (VIGÉSIMA, id `garantias`) con la tabla de amparos. En mano de obra y alquiler, con anticipo la minuta siempre exige
+  garantía, diga lo que diga la casilla. Arrendamiento sigue sin cláusula de garantías.
 
 ## Aprobación de contratos por Subgerencia `/contratos/aprobacion-minutas` (2026-10-13)
 
@@ -5679,6 +5710,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101010500` Gerencia devuelve una requisición extraordinaria y quien la pidió la corrige y la reenvía.
 `20270101010600` revisión de requisiciones (normales y extraordinarias) antes de Compras o Gerencia.
 `20270101010700` Financiera crea terceros sin RUT desde Pagos administrativos.
+`20270101010900` alquiler de vehículo o maquinaria: SOAT y técnico-mecánica opcionales.
 `20270101011000` Drive: factura o cuenta de cobro de cada pago pagado en Pagos/Soportes/<semana>/REF - tercero.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.

@@ -17,7 +17,9 @@ import {
   claseCampo,
   descargarPdfMinuta,
   focoDeEvento,
+  useMinutaSinGuardar,
   useVistaPreviaMinuta,
+  BotonEscribirClausulas,
 } from "@/components/minuta-comun"
 import { fechaContrato } from "@/components/detalle-solicitud-contrato"
 import { leerNumero, pesos, type SolicitudContratoDetalle } from "@/lib/contratos"
@@ -35,6 +37,7 @@ import {
   type MinutaObra,
 } from "@/lib/minuta-obra"
 import { guardarMinutaObra, obtenerMinutaObra, type MinutaContratoObra } from "@/app/(app)/contratos/pre-aprobacion/actions"
+import { calcularDesglose, conceptoConPorcentaje } from "@/lib/desglose-valor"
 import { SelectorRepresentante } from "@/components/selector-representante"
 import { ClausulasMinutaEditor } from "@/components/minuta-clausulas-editor"
 
@@ -67,6 +70,7 @@ export function MinutaObraEditor({ detalle, puedeEditar }: { detalle: SolicitudC
   const mo = detalle.tipo === "mano_obra"
   const editable = puedeEditar && detalle.estado !== "rechazada"
   const deshabilitado = !editable || guardando
+  useMinutaSinGuardar(editable && cambios, guardar)
 
   useEffect(() => {
     let cancelado = false
@@ -139,11 +143,25 @@ export function MinutaObraEditor({ detalle, puedeEditar }: { detalle: SolicitudC
         valor={m![clave] as string}
         origen={origenCampoObra(clave, m![clave] as string, datos!.porDefecto)}
         onChange={(v) => (manejar[clave] ? manejar[clave]!(v) : actualizar({ [clave]: v } as Partial<MinutaObra>))}
+        inicial={datos!.porDefecto[clave] as string}
         disabled={deshabilitado}
         {...opciones}
       />
     )
   }
+
+  const campoDesglose = (clave: "desgloseAdministracion" | "desgloseImprevistos" | "desgloseUtilidad" | "desgloseIva", etiqueta: string) => (
+    <CampoMinuta
+      id={`minuta-${clave}`}
+      foco="desglose"
+      etiqueta={etiqueta}
+      valor={m![clave]}
+      origen="editado"
+      onChange={(v) => actualizar({ [clave]: v } as Partial<MinutaObra>)}
+      disabled={deshabilitado}
+      placeholder="0"
+    />
+  )
 
   function lista(clave: CampoLista) {
     const plantilla =
@@ -167,8 +185,9 @@ export function MinutaObraEditor({ detalle, puedeEditar }: { detalle: SolicitudC
     )
   }
 
-  async function guardar() {
-    if (!m) return
+  // null = quedó guardada; si no, el mensaje del error.
+  async function guardar(): Promise<string | null> {
+    if (!m) return null
     setGuardando(true)
     setAviso(null)
     try {
@@ -176,8 +195,11 @@ export function MinutaObraEditor({ detalle, puedeEditar }: { detalle: SolicitudC
       setDatos((d) => (d ? { ...d, guardadaAt: r.guardadaAt, guardadaPorNombre: null, cambiosSolicitud: [] } : d))
       setCambios(false)
       setAviso({ ok: true, texto: "Minuta guardada." })
+      return null
     } catch (e) {
-      setAviso({ ok: false, texto: e instanceof Error ? e.message : "No se pudo guardar la minuta." })
+      const texto = e instanceof Error ? e.message : "No se pudo guardar la minuta."
+      setAviso({ ok: false, texto })
+      return texto
     } finally {
       setGuardando(false)
     }
@@ -207,6 +229,7 @@ export function MinutaObraEditor({ detalle, puedeEditar }: { detalle: SolicitudC
   const valorNumero = leerNumero(m.valor)
   const anticipoNumero = leerNumero(m.anticipo)
   const totalItems = totalItemsMinuta(m.items)
+  const desglose = calcularDesglose(m, m.valor)
   const origenTipoDocumento: OrigenDato = m.contratistaTipoDocumento === datos.porDefecto.contratistaTipoDocumento ? "solicitud" : "editado"
 
   return (
@@ -240,6 +263,7 @@ export function MinutaObraEditor({ detalle, puedeEditar }: { detalle: SolicitudC
               <RotateCcw className="size-4" /> Restablecer
             </Button>
           )}
+          {editable && <BotonEscribirClausulas />}
           <Button type="button" size="sm" variant="outline" onClick={descargar} disabled={descargando}>
             {descargando ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />} Descargar PDF
           </Button>
@@ -300,9 +324,15 @@ export function MinutaObraEditor({ detalle, puedeEditar }: { detalle: SolicitudC
 
         <Seccion titulo="Primera y segunda · Proyecto y plazo">
           <div className="grid gap-3 sm:grid-cols-2">
-            {campo("obra", mo ? "Objeto del proyecto" : "Proyecto denominado", {
+            {mo &&
+              campo("objetoContrato", "Objeto", {
+                ancho: true,
+                filas: 3,
+                ayuda: "«…al proyecto cuyo objeto es: “…”». Viene del objeto de la solicitud.",
+              })}
+            {campo("obra", mo ? "Proyecto" : "Proyecto denominado", {
               ancho: true,
-              ayuda: mo ? "«…al proyecto cuyo objeto es: “…”». Viene con el nombre del proyecto: escribe su objeto." : undefined,
+              ayuda: mo ? "Sale al pie de cada página: «…para el proyecto denominado …»." : undefined,
             })}
             {campo("plazo", "Plazo de ejecución", {
               placeholder: "noventa (90) días",
@@ -336,6 +366,53 @@ export function MinutaObraEditor({ detalle, puedeEditar }: { detalle: SolicitudC
             {campo("anticipoLetras", "Anticipo en letras", { ancho: true })}
             {campo("amortizacion", "Amortización por acta", { placeholder: "30%", ayuda: "«El Anticipo será amortizado en el … en cada cobro de acta parcial»." })}
           </div>
+        </Seccion>
+
+        <Seccion
+          titulo="Tercera y anexo · Discriminar AIU e IVA"
+          ayuda="El valor total del contrato no cambia: de él se saca el costo directo. Sale en la cláusula del valor y debajo de la tabla del anexo."
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            <SelectorMinuta
+              id="minuta-desglose"
+              etiqueta="¿Discriminar el valor?"
+              valor={m.desglose}
+              opciones={[
+                { valor: "no" as const, titulo: "No" },
+                { valor: "aiu" as const, titulo: "Sí: AIU, con IVA sobre la utilidad" },
+                { valor: "iva" as const, titulo: "Sí: solo IVA, sobre todo el valor" },
+              ]}
+              origen="editado"
+              onChange={(tipo) => tipo && actualizar({ desglose: tipo })}
+              disabled={deshabilitado}
+              ancho
+            />
+            {m.desglose === "aiu" && (
+              <>
+                {campoDesglose("desgloseAdministracion", "Administración (% del costo directo)")}
+                {campoDesglose("desgloseImprevistos", "Imprevistos (% del costo directo)")}
+                {campoDesglose("desgloseUtilidad", "Utilidad (% del costo directo)")}
+              </>
+            )}
+            {m.desglose !== "no" && campoDesglose("desgloseIva", m.desglose === "aiu" ? "IVA sobre la utilidad (%)" : "IVA (%)")}
+          </div>
+          {desglose && !desglose.ok && <p className="text-xs text-destructive">{desglose.error}</p>}
+          {desglose?.ok && (
+            <table data-tabla-libre className="w-full text-sm">
+              <tbody>
+                {desglose.renglones.map((x) => (
+                  <tr key={x.concepto} className="border-b">
+                    <td className="py-1">{conceptoConPorcentaje(x)}</td>
+                    <td className="py-1 text-right tabular-nums">{pesos(x.valor)}</td>
+                  </tr>
+                ))}
+                <tr className="font-medium">
+                  <td className="py-1">Total del contrato</td>
+                  <td className="py-1 text-right tabular-nums">{pesos(desglose.total)}</td>
+                </tr>
+              </tbody>
+            </table>
+          )}
         </Seccion>
 
         <Seccion titulo="Quinta · Forma de pago">

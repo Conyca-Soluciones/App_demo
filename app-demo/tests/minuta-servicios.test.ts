@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { clausulasMinutaContrato } from "@/lib/pdf-minuta-contrato"
 import type { SolicitudContratoDetalle } from "@/lib/contratos"
 import { CONTRATANTE_POR_DEFECTO, type DatosExtraMinuta } from "@/lib/minuta-mano-obra"
 import {
@@ -165,5 +166,40 @@ describe("datos nuevos de la solicitud y del contratista", () => {
     const m = minutaServiciosPorDefecto(detalle({ domicilioDepartamento: "Arauca" }), { ...extra, contratistaCedulaExpedida: "Bucaramanga" }, "2026-10-13")
     expect(m.departamentoEjecucion).toBe("Arauca")
     expect(m.contratistaCedulaExpedida).toBe("Bucaramanga")
+  })
+})
+
+describe("garantías en prestación de servicios (2026-12-15, caso CJ-001-0005)", () => {
+  const extra = {} as DatosExtraMinuta
+  const titulos = (datos: unknown) => clausulasMinutaContrato("prestacion_servicios", datos)!.clausulas.map((c) => c.titulo)
+
+  it("con anticipo o con la casilla de póliza, la minuta trae la cláusula y los amparos", () => {
+    const anticipo = minutaServiciosPorDefecto(detalle({ tieneAnticipo: true, anticipoPorcentaje: 50, requierePoliza: true }), extra, "2026-12-15")
+    expect(anticipo.exigeGarantia).toBe("si")
+    expect(anticipo.amparos.map((a) => a.amparo)).toEqual(["Buen manejo de anticipo", "Cumplimiento", "Salarios y prestaciones sociales"])
+    expect(titulos(anticipo).at(-1)).toBe("VIGÉSIMA- GARANTÍAS:")
+
+    const soloPoliza = minutaServiciosPorDefecto(detalle({ requierePoliza: true }), extra, "2026-12-15")
+    expect(soloPoliza.exigeGarantia).toBe("si")
+    expect(soloPoliza.amparos.map((a) => a.amparo)).not.toContain("Buen manejo de anticipo")
+  })
+
+  it("sin póliza ni anticipo queda como la plantilla", () => {
+    const m = minutaServiciosPorDefecto(detalle({ requierePoliza: false }), extra, "2026-12-15")
+    expect(m.exigeGarantia).toBe("no")
+    expect(titulos(m)).toHaveLength(19)
+  })
+
+  it("una minuta guardada antes de esto toma la garantía de la solicitud; en el PDF de una ya aprobada no aparece", () => {
+    const defecto = minutaServiciosPorDefecto(detalle({ tieneAnticipo: true, anticipoPorcentaje: 50 }), extra, "2026-12-15")
+    const { exigeGarantia: _e, amparos: _a, ...vieja } = defecto
+    expect(mezclarMinutaServicios(defecto, vieja).exigeGarantia).toBe("si")
+    expect(titulos(vieja)).toHaveLength(19)
+  })
+
+  it("lo que cambie Jurídica en los amparos se conserva", () => {
+    const defecto = minutaServiciosPorDefecto(detalle({ tieneAnticipo: true, anticipoPorcentaje: 50 }), extra, "2026-12-15")
+    const guardada = limpiarMinutaServicios({ ...defecto, amparos: [{ amparo: " Calidad del servicio ", porcentaje: "20", vigencia: "1 año" }, { amparo: "", porcentaje: "", vigencia: "" }] })
+    expect(mezclarMinutaServicios(defecto, guardada).amparos).toEqual([{ amparo: "Calidad del servicio", porcentaje: "20", vigencia: "1 año" }])
   })
 })

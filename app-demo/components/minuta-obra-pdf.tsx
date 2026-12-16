@@ -6,6 +6,7 @@ import { type MinutaObra } from "@/lib/minuta-obra"
 import { Clausula, Encabezado, Lista, P, s, campoResaltable, renglonConFoco, fechaEncabezadoHoy } from "@/components/minuta-mano-obra-pdf"
 import { LineaFirma } from "@/components/linea-firma-pdf"
 import { Cl, ClausulasMinuta, Fijo, TituloClausula } from "@/components/minuta-clausulas-pdf"
+import { calcularDesglose, conceptoConPorcentaje, desgloseEnTexto } from "@/lib/desglose-valor"
 import type { FirmaDocumento } from "@/lib/firmas"
 
 // ---------------------------------------------------------------------------
@@ -42,6 +43,8 @@ export function MinutaObraPDF({ minuta: m, numero: numeroContrato, logo, foco, f
     : "a los ____ días del mes de ________ del año ____"
   const totalItems = totalItemsMinuta(m.items)
   const anchos = { actividad: "46%", unidad: "10%", cantidad: "12%", vu: "16%", total: "16%" }
+  // AIU e IVA (lib/desglose-valor.ts): el total no cambia.
+  const desglose = calcularDesglose(m, m.valor)
   const anchosAmparo = { amparo: "40%", porcentaje: "20%", vigencia: "40%" }
   const pie = ({ pageNumber, totalPages }: { pageNumber: number; totalPages: number }) =>
     `${nombreContrato} ${consecutivo} · Página ${pageNumber} de ${totalPages}`
@@ -83,7 +86,7 @@ export function MinutaObraPDF({ minuta: m, numero: numeroContrato, logo, foco, f
                 <Clausula titulo={t}>
                   En virtud del presente contrato <Text style={s.b}>EL CONTRATANTE</Text> encarga a <Text style={s.b}>EL CONTRATISTA,</Text> quien se obliga a
                   ejecutar, por su cuenta y riesgo, las actividades de mano de obra necesarias para el desarrollo de las obras civiles correspondientes al proyecto
-                  cuyo objeto es: “{res("obra", blanco(m.obra))}”.
+                  cuyo objeto es: “{res("objetoContrato", blanco(m.objetoContrato))}”.
                 </Clausula>
               ) : (
                 <>
@@ -126,6 +129,12 @@ export function MinutaObraPDF({ minuta: m, numero: numeroContrato, logo, foco, f
                 incluidos los costos, impuestos, deducciones y descuentos a los que haya lugar por parte del contratante, conocidos y aceptados por el
                 contratista.
               </Clausula>
+              {desglose && (
+                <P>
+                  <Text style={s.b}>PARÁGRAFO:</Text> El valor del contrato se discrimina de la siguiente manera:{" "}
+                  {res("desglose", desgloseEnTexto(desglose, pesosSinSimbolo))}.
+                </P>
+              )}
               </>
             )}
           </Cl>
@@ -569,6 +578,13 @@ export function MinutaObraPDF({ minuta: m, numero: numeroContrato, logo, foco, f
               </View>
             )
           })}
+          {desglose?.ok &&
+            desglose.renglones.map((x) => (
+              <View key={x.concepto} style={s.tr} wrap={false}>
+                <Text style={[s.td, { width: "84%", textAlign: "right" }]}>{conceptoConPorcentaje(x)}</Text>
+                <Text style={[s.td, s.celdaBorde, { width: anchos.total, textAlign: "right" }]}>$ {pesosSinSimbolo(x.valor)}</Text>
+              </View>
+            ))}
           <View style={s.tr} wrap={false}>
             <Text style={[s.td, s.b, { width: "84%", textAlign: "right" }]}>TOTAL</Text>
             <Text style={[s.td, s.celdaBorde, s.b, { width: anchos.total, textAlign: "right" }]}>$ {pesosSinSimbolo(totalItems)}</Text>

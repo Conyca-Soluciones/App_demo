@@ -17,7 +17,9 @@ import {
   claseCampo,
   descargarPdfMinuta,
   focoDeEvento,
+  useMinutaSinGuardar,
   useVistaPreviaMinuta,
+  BotonEscribirClausulas,
 } from "@/components/minuta-comun"
 import { fechaContrato } from "@/components/detalle-solicitud-contrato"
 import { leerNumero, pesos, type SolicitudContratoDetalle } from "@/lib/contratos"
@@ -60,6 +62,7 @@ export function MinutaSuministroEditor({ detalle, puedeEditar }: { detalle: Soli
 
   const editable = puedeEditar && detalle.estado !== "rechazada"
   const deshabilitado = !editable || guardando
+  useMinutaSinGuardar(editable && cambios, guardar)
 
   useEffect(() => {
     let cancelado = false
@@ -106,6 +109,7 @@ export function MinutaSuministroEditor({ detalle, puedeEditar }: { detalle: Soli
         valor={m![clave] as string}
         origen={origenCampoSuministro(clave, m![clave] as string, datos!.porDefecto)}
         onChange={(v) => (clave === "valor" ? cambiarValor(v) : actualizar({ [clave]: v } as Partial<MinutaSuministro>))}
+        inicial={datos!.porDefecto[clave] as string}
         disabled={deshabilitado}
         {...opciones}
       />
@@ -129,8 +133,9 @@ export function MinutaSuministroEditor({ detalle, puedeEditar }: { detalle: Soli
     )
   }
 
-  async function guardar() {
-    if (!m) return
+  // null = quedó guardada; si no, el mensaje del error.
+  async function guardar(): Promise<string | null> {
+    if (!m) return null
     setGuardando(true)
     setAviso(null)
     try {
@@ -138,8 +143,11 @@ export function MinutaSuministroEditor({ detalle, puedeEditar }: { detalle: Soli
       setDatos((d) => (d ? { ...d, guardadaAt: r.guardadaAt, guardadaPorNombre: null, cambiosSolicitud: [] } : d))
       setCambios(false)
       setAviso({ ok: true, texto: "Minuta guardada." })
+      return null
     } catch (e) {
-      setAviso({ ok: false, texto: e instanceof Error ? e.message : "No se pudo guardar la minuta." })
+      const texto = e instanceof Error ? e.message : "No se pudo guardar la minuta."
+      setAviso({ ok: false, texto })
+      return texto
     } finally {
       setGuardando(false)
     }
@@ -199,6 +207,7 @@ export function MinutaSuministroEditor({ detalle, puedeEditar }: { detalle: Soli
               <RotateCcw className="size-4" /> Restablecer
             </Button>
           )}
+          {editable && <BotonEscribirClausulas />}
           <Button type="button" size="sm" variant="outline" onClick={descargar} disabled={descargando}>
             {descargando ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />} Descargar PDF
           </Button>

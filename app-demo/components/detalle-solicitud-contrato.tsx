@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react"
 import { Eye, Loader2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { guardarMinutaPendiente } from "@/components/minuta-comun"
+import { confirmar } from "@/components/ui/confirmar"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { VisorDocumento } from "@/components/visor-documento"
@@ -95,7 +97,17 @@ export function DetalleSolicitudContrato({
   const general = detalle?.clase === "general"
   const docPorTipo = new Map(detalle?.documentos.map((d) => [d.tipo, d]) ?? [])
 
-  function cerrar() {
+  // La minuta que se esté editando se guarda antes de salir de ella.
+  async function dejarMinuta(): Promise<boolean> {
+    const problema = await guardarMinutaPendiente()
+    return (
+      problema === null ||
+      (await confirmar(`No se pudo guardar la minuta: ${problema} ¿Salir sin guardar los cambios?`, { boton: "Salir sin guardar", peligro: true }))
+    )
+  }
+
+  async function cerrar() {
+    if (!(await dejarMinuta())) return
     setDetalle(null)
     setError(null)
     setViendo(null)
@@ -104,7 +116,7 @@ export function DetalleSolicitudContrato({
   }
 
   return (
-    <Dialog open={id !== null} onOpenChange={(abierto) => !abierto && cerrar()}>
+    <Dialog open={id !== null} onOpenChange={(abierto) => !abierto && void cerrar()}>
       <DialogContent
         className={
           minuta
@@ -145,7 +157,9 @@ export function DetalleSolicitudContrato({
                 type="button"
                 role="tab"
                 aria-selected={pestana === valor}
-                onClick={() => setPestana(valor)}
+                onClick={async () => {
+                  if (valor === pestana || (await dejarMinuta())) setPestana(valor)
+                }}
                 className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${
                   pestana === valor ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}

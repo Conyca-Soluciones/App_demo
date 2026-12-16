@@ -209,8 +209,11 @@ describe("mano de obra (plantilla GJ-F-003 versión 04)", () => {
   })
 
   it("sin garantías cuando la solicitud lo dice; mezclar valida", () => {
-    const m = mo({ datosTipo: { pagoCadaDias: 15, retencionGarantia: false, exigeGarantia: false } })
+    const datosTipo = { pagoCadaDias: 15, retencionGarantia: false, exigeGarantia: false }
+    const m = mo({ datosTipo, tieneAnticipo: false, anticipoPorcentaje: null })
     expect(m.exigeGarantia).toBe("no")
+    // Con anticipo la póliza es obligatoria, diga lo que diga la casilla.
+    expect(mo({ datosTipo }).exigeGarantia).toBe("si")
     expect(mezclarMinutaObra(m, { exigeGarantia: "tal vez" }).exigeGarantia).toBe("no")
     expect(mezclarMinutaObra(m, { exigeGarantia: "si" }).exigeGarantia).toBe("si")
     expect(mezclarMinutaObra(m, { variante: "otra" }).variante).toBe("mano_obra")

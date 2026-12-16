@@ -1,10 +1,11 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ChevronDown, ChevronRight, Loader2, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { confirmar } from "@/components/ui/confirmar"
-import { claseArea, claseCampo } from "@/components/minuta-comun"
+import { EVENTO_ESCRIBIR_CLAUSULAS, claseCampo } from "@/components/minuta-comun"
+import { EditorClausula } from "@/components/editor-clausula"
 import {
   DESPUES_FIN,
   DESPUES_INICIO,
@@ -38,7 +39,7 @@ type Props = {
 }
 
 const AYUDA =
-  "Un párrafo por línea. Los datos entre llaves, como {valor}, se llenan solos con lo que diga la minuta (si cambia la solicitud, cambian). Lo que va entre ** sale en negrita. Una línea [[…]] es una tabla o lista: se edita en su sección de arriba y en el PDF sale donde quede esa línea."
+  "Haz clic en el texto de una cláusula y escribe encima, como en un documento. Lo que sale en azul es un dato de la minuta (valor, plazo, nombres…): cambia solo si cambia la solicitud; con doble clic lo escribes a mano. Las tablas y listas se editan en su sección."
 
 export function ClausulasMinutaEditor({ contratoId, minuta, onChange, editable, guardando }: Props) {
   const [abierto, setAbierto] = useState(false)
@@ -46,6 +47,9 @@ export function ClausulasMinutaEditor({ contratoId, minuta, onChange, editable, 
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [editando, setEditando] = useState<Set<string>>(new Set())
+  // Cambia al volver al texto de la plantilla: el texto en edición se monta otra vez.
+  const [vuelta, setVuelta] = useState(0)
+  const raiz = useRef<HTMLDivElement>(null)
   const ajustes = minuta.clausulas
   const deshabilitado = !editable || guardando
 
@@ -66,6 +70,34 @@ export function ClausulasMinutaEditor({ contratoId, minuta, onChange, editable, 
     setAbierto(abrir)
     if (abrir) void cargar()
   }
+
+  // Botón «Escribir en las cláusulas» de arriba de la minuta.
+  const abrir = useRef(() => {})
+  useEffect(() => {
+    abrir.current = () => {
+      if (!abierto) alternar()
+      raiz.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }
+  })
+  useEffect(() => {
+    const oir = () => abrir.current()
+    window.addEventListener(EVENTO_ESCRIBIR_CLAUSULAS, oir)
+    return () => window.removeEventListener(EVENTO_ESCRIBIR_CLAUSULAS, oir)
+  }, [])
+
+  // Cambió un dato de la minuta (por ejemplo, ahora exige garantías): las
+  // cláusulas abiertas se vuelven a traer un momento después.
+  const datosMinuta = JSON.stringify({ ...minuta, clausulas: null })
+  const datosCargados = useRef(datosMinuta)
+  useEffect(() => {
+    if (!abierto || datosCargados.current === datosMinuta) return
+    const t = setTimeout(() => {
+      datosCargados.current = datosMinuta
+      void cargar()
+    }, 1200)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo si cambian los datos
+  }, [abierto, datosMinuta])
 
   const editar = (id: string, si: boolean) =>
     setEditando((prev) => {
@@ -154,14 +186,12 @@ export function ClausulasMinutaEditor({ contratoId, minuta, onChange, editable, 
               disabled={deshabilitado}
               className={claseCampo}
             />
-            <textarea
-              rows={Math.max(4, n.texto.split("\n").length + 1)}
-              aria-label="Texto de la cláusula nueva"
-              value={n.texto}
-              onChange={(e) => cambiarNueva(n.id, { texto: e.target.value })}
-              placeholder="Texto de la cláusula"
+            <EditorClausula
+              etiqueta="Texto de la cláusula nueva"
+              texto={n.texto}
+              valores={valores}
+              onChange={(texto) => cambiarNueva(n.id, { texto })}
               disabled={deshabilitado}
-              className={claseArea}
             />
             <div className="flex justify-end">
               <Button type="button" size="sm" variant="outline" onClick={() => editar(n.id, false)}>
@@ -170,7 +200,7 @@ export function ClausulasMinutaEditor({ contratoId, minuta, onChange, editable, 
             </div>
           </>
         ) : (
-          <p className="line-clamp-3 whitespace-pre-line text-xs text-muted-foreground">{textoConValores(n.texto, valores) || "Sin texto."}</p>
+          <TextoClausula texto={textoConValores(n.texto, valores) || "Sin texto."} alEditar={editable && !guardando ? () => editar(n.id, true) : undefined} />
         )}
       </div>
     )
@@ -240,17 +270,20 @@ export function ClausulasMinutaEditor({ contratoId, minuta, onChange, editable, 
               disabled={deshabilitado}
               className={claseCampo}
             />
-            <textarea
-              rows={Math.max(4, texto.split("\n").length + 2)}
-              aria-label="Texto de la cláusula"
-              value={texto}
-              onChange={(e) => cambiar(b.id, { texto: e.target.value === b.texto ? undefined : e.target.value })}
+            <EditorClausula
+              key={vuelta}
+              etiqueta="Texto de la cláusula"
+              texto={texto}
+              valores={valores}
+              onChange={(nuevo) => cambiar(b.id, { texto: nuevo === b.texto ? undefined : nuevo })}
               disabled={deshabilitado}
-              className={`${claseArea} font-mono text-xs`}
             />
             <div className="flex flex-wrap items-center justify-end gap-2">
               {modificada && (
-                <Button type="button" size="sm" variant="ghost" disabled={guardando} onClick={() => cambiar(b.id, { texto: undefined, titulo: undefined })}>
+                <Button type="button" size="sm" variant="ghost" disabled={guardando} onClick={() => {
+                    cambiar(b.id, { texto: undefined, titulo: undefined })
+                    setVuelta((v) => v + 1)
+                  }}>
                   <RotateCcw className="size-3.5" /> Volver al texto de la plantilla
                 </Button>
               )}
@@ -260,7 +293,7 @@ export function ClausulasMinutaEditor({ contratoId, minuta, onChange, editable, 
             </div>
           </>
         ) : (
-          <p className="line-clamp-4 whitespace-pre-line text-xs text-muted-foreground">{textoConValores(texto, valores)}</p>
+          <TextoClausula texto={textoConValores(texto, valores)} alEditar={editable && !guardando ? () => editar(b.id, true) : undefined} />
         )}
         {fijosQuitados.length > 0 && (
           <p className="text-xs text-amber-800">Quitaste {fijosQuitados.map((f) => `[[${f}]]`).join(", ")}: no saldrá en la minuta.</p>
@@ -275,7 +308,7 @@ export function ClausulasMinutaEditor({ contratoId, minuta, onChange, editable, 
   }
 
   return (
-    <div className="space-y-3">
+    <div ref={raiz} className="scroll-mt-4 space-y-3">
       <button
         type="button"
         onClick={alternar}
@@ -321,5 +354,20 @@ export function ClausulasMinutaEditor({ contratoId, minuta, onChange, editable, 
         </div>
       )}
     </div>
+  )
+}
+
+// Texto completo de una cláusula; un clic empieza a escribir en ella.
+function TextoClausula({ texto, alEditar }: { texto: string; alEditar?: () => void }) {
+  if (!alEditar) return <p className="whitespace-pre-line text-sm leading-relaxed">{texto}</p>
+  return (
+    <button
+      type="button"
+      onClick={alEditar}
+      title="Clic para escribir"
+      className="block w-full cursor-text rounded-sm text-left text-sm leading-relaxed whitespace-pre-line hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+    >
+      {texto}
+    </button>
   )
 }
