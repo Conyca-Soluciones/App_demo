@@ -64,7 +64,7 @@ describe("enlaces y nombre del ZIP", () => {
     expect(enlaceRelativo("soportes/REF 1 - ÑANDÚ/Factura - a.pdf")).toBe("soportes/REF%201%20-%20%C3%91AND%C3%9A/Factura%20-%20a.pdf")
   })
   it("nombre del ZIP", () => {
-    expect(nombreZipConsolidado("Bogotá", "Por liquidar", "2026-12-16")).toBe("consolidado-bogotá-por-liquidar-2026-12-16.zip")
+    expect(nombreZipConsolidado("Consolidado Vanur", "Por liquidar", "2026-12-16")).toBe("consolidado-vanur-por-liquidar-2026-12-16.zip")
   })
 })
 

@@ -85,7 +85,7 @@ export function ubicarArchivos(pagos: Pick<Pago, "id" | "referencia" | "origen" 
 export const enlaceRelativo = (ruta: string) => encodeURI(ruta)
 
 export const nombreZipConsolidado = (titulo: string, etapa: string, fecha: string) =>
-  `${limpiarNombre(`consolidado ${titulo} ${etapa} ${fecha}`, 120).toLowerCase().replace(/\s+/g, "-")}.zip`
+  `${limpiarNombre(`${titulo} ${etapa} ${fecha}`, 120).toLowerCase().replace(/\s+/g, "-")}.zip`
 
 // ------------------------------------------------------------------ Excel
 
