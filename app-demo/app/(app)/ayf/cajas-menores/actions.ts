@@ -363,6 +363,11 @@ async function aprobarLegalizacionLiderLanza(id: string): Promise<string> {
     )
   )
   const pdf = await unirPdfs(relacion, soportesPdf)
+  // Tope del bucket requisiciones_admin (20270101011100).
+  if (pdf.byteLength > 50 * 1024 * 1024) {
+    const mb = Math.ceil(pdf.byteLength / 1024 / 1024)
+    throw new Error(`Los soportes de esta caja menor suman ${mb} MB y el máximo es 50 MB: devuélvela para que suban los más pesados en menor calidad.`)
+  }
   const nombre = `Relacion caja menor ${detalle.codigo}.pdf`
   const ruta = `${uid}/caja-menor-${detalle.codigo}-${Date.now()}.pdf`
   const { error: e2 } = await supabase.storage

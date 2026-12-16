@@ -1578,7 +1578,8 @@ avisan, nada bloquea; sin recordatorio del corte del 27; las devoluciones vuelve
   `20270101007700`; sin firma sale el nombre y "Sin firma registrada") y, después, el soporte de cada gasto en el orden
   de la tabla (imágenes como páginas del PDF; los PDF se pegan con `lib/unir-pdfs.ts`, librería `pdf-lib`, y cada
   página pegada lleva arriba la marca "Soporte · Gasto N · …"). Un soporte que no es PDF, JPG ni PNG detiene la
-  aprobación con un mensaje.
+  aprobación con un mensaje. El PDF unido puede pesar hasta 50 MB (tope del bucket `requisiciones_admin`,
+  `20270101011100`; con 10 MB una caja de 30 gastos no se podía aprobar).
 - **En la ventana del pago** del reembolso no hay campos de liquidación: solo el recuadro azul con «Ver soporte» y
   «Liquidar gastos», que cierra la ventana, despliega los gastos en la tabla y abre el primero en su ventana (la de los
   pagos, con Anterior / Siguiente). Se probó una pantalla completa aparte y se quitó (decisión del usuario: que se vea
@@ -5712,6 +5713,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101010700` Financiera crea terceros sin RUT desde Pagos administrativos.
 `20270101010900` alquiler de vehículo o maquinaria: SOAT y técnico-mecánica opcionales.
 `20270101011000` Drive: factura o cuenta de cobro de cada pago pagado en Pagos/Soportes/<semana>/REF - tercero.
+`20270101011100` relación de gastos de caja menor hasta 50 MB (bucket `requisiciones_admin`).
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).
