@@ -2112,6 +2112,19 @@ Salen de la revisión por roles (`docs/agentes/revisiones/2026-10-19/`, E1).
   proyecto suma el BRUTO (lo que cuesta la obra) y lo dice "(bruto)"; A&F paga
   el NETO ("Valor a pagar") y debajo muestra "Bruto del acta" (`actaBruto`, del
   embed `acta:actas(valor_bruto)`; sale solo si quien consulta lee el acta).
+- **Descargar el Consolidado** (2026-12-16, decisiones del usuario; sin migración): botón "Descargar" en todas las
+  pestañas. Baja un ZIP con `consolidado.xlsx` (las columnas que muestra la pestaña, de TODAS las páginas con los
+  filtros, más total y columna Soportes con enlace RELATIVO al archivo o carpeta dentro del ZIP) y
+  `soportes/REF <ref> - <tercero>/<Tipo> - <nombre>`: todos los soportes del pago (los de "Ver soportes", también la
+  cotización, más las facturas registradas de la OC; NO la constancia del dispersor ni de PSE). Para no cargar el
+  servidor el ZIP lo arma el NAVEGADOR (`lib/descarga-consolidado.ts`, librería `fflate`, sin comprimir): el servidor
+  solo da `pagosParaDescarga` (tandas de 100, tope 1.000 pagos) y `firmarArchivosDescarga` (enlaces firmados de 15 min,
+  tandas de 50, con la sesión de quien descarga: la política del bucket decide); los archivos se bajan directo de
+  Storage, 4 a la vez. En Chrome y Edge se escribe al disco mientras baja (`showSaveFilePicker`); en otros navegadores,
+  en memoria. Barra de avance y "Cancelar"; lo que no se pudo bajar va en `LEEME - soportes que no se descargaron.txt`.
+  Las filas de gasto de caja menor no van (el reembolso lleva su relación con los soportes). Columnas en pesos: la
+  columna de la tabla lleva `valorExcel` (`ColumnaExcel`). Ojo: los soportes descargados cuentan en el tráfico de
+  salida de Storage del plan de Supabase.
 - **Consolidado: varios años y semanas** (decisión del usuario 2026-10-21):
   `FiltrosConsolidado.anios` / `.semanas` (listas; vacías = todos) con `.in()`
   en `listarConsolidado`; las semanas valen en cada año elegido. Selector

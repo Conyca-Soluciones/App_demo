@@ -7,7 +7,15 @@ import { COMODIN_LISTAR, limiteBusqueda, puedeBuscar } from "@/lib/busqueda"
 import { CAMPOS_PAGO, CAMPOS_PAGO_TERCERO_INNER, filtrarSemanaCreacion, conProyectos, mapPago, rangosCreacion } from "@/lib/pagos-db"
 import { documentoFormateado, soloDigitos } from "@/lib/terceros"
 import { traerTodo } from "@/lib/supabase/traer-todo"
-import { buscarSoportesDePagos } from "@/lib/soportes-pagos-db"
+import { BUCKET_SOPORTE, buscarSoportesDePagos } from "@/lib/soportes-pagos-db"
+import {
+  BUCKETS_DESCARGA,
+  MAXIMO_PAGOS_DESCARGA,
+  TANDA_FIRMAS_DESCARGA,
+  TANDA_PAGOS_DESCARGA,
+  type ArchivoDescarga,
+  type PaginaDescarga,
+} from "@/lib/descarga-consolidado"
 import type { ResultadoAccion } from "@/lib/caja-menor"
 import {
   PESTANA_CONSOLIDADO,
@@ -330,6 +338,74 @@ export async function pagosParaExcelLiquidacion(clave: string, filtros: FiltrosC
       .range(desde, hasta)
   )
   return await conProyectos(supabase, filas.map(mapPago))
+}
+
+// ------------------------------------------------------------ Descargar (ZIP armado en el navegador)
+
+// Una tanda (100) de los pagos que muestra la pestaña con sus filtros y los soportes de
+// cada uno: los de "Ver soportes" (todos, también la cotización) más las facturas
+// registradas de la OC. Sin la constancia del dispersor ni de PSE (decisión del usuario).
+export async function pagosParaDescarga(clave: string, filtros: FiltrosConsolidado, pagina: number): Promise<PaginaDescarga> {
+  if (!Number.isInteger(pagina) || pagina < 0 || pagina * TANDA_PAGOS_DESCARGA > MAXIMO_PAGOS_DESCARGA) {
+    throw new Error(`Como mucho ${MAXIMO_PAGOS_DESCARGA} pagos por descarga.`)
+  }
+  const consolidadoId = await idConsolidado(clave)
+  const supabase = await createClient()
+  const desde = pagina * TANDA_PAGOS_DESCARGA
+  const { data, error } = await consultaConsolidado(supabase, consolidadoId, filtros).range(desde, desde + TANDA_PAGOS_DESCARGA)
+  if (error) throw new Error(error.message)
+  const filas = (data ?? []) as any[]
+  const pagos = await conProyectos(supabase, filas.slice(0, TANDA_PAGOS_DESCARGA).map(mapPago))
+  const ocs = [...new Set(pagos.map((p) => p.ordenCompraId).filter((x): x is string => Boolean(x)))]
+  const [soportes, facturas] = await Promise.all([
+    buscarSoportesDePagos(supabase, pagos),
+    ocs.length
+      ? supabase.from("orden_compra_facturas").select("orden_compra_id, ruta, nombre_archivo").in("orden_compra_id", ocs).is("anulada_at", null).order("created_at")
+      : Promise.resolve({ data: [], error: null }),
+  ])
+  if (facturas.error) throw new Error(facturas.error.message)
+  const facturasDe = new Map<string, any[]>()
+  for (const f of (facturas.data ?? []) as any[]) facturasDe.set(f.orden_compra_id, [...(facturasDe.get(f.orden_compra_id) ?? []), f])
+
+  const archivos: Record<string, ArchivoDescarga[]> = {}
+  for (const p of pagos) {
+    const s = soportes[p.id]
+    const lista: ArchivoDescarga[] = s
+      ? (s.todos ?? [s]).map((x) => ({ bucket: BUCKET_SOPORTE[s.origen], ruta: x.ruta, nombre: x.nombre ?? x.ruta.split("/").pop() ?? "soporte", tipo: x.tipo }))
+      : []
+    for (const f of p.ordenCompraId ? (facturasDe.get(p.ordenCompraId) ?? []) : []) {
+      lista.push({ bucket: "ordenes_compra", ruta: f.ruta, nombre: f.nombre_archivo ?? f.ruta.split("/").pop(), tipo: "factura" })
+    }
+    const vistos = new Set<string>()
+    const unicos = lista.filter((a) => a.ruta && !vistos.has(a.ruta) && vistos.add(a.ruta))
+    if (unicos.length) archivos[p.id] = unicos
+  }
+  return { pagos, archivos, hayMas: filas.length > TANDA_PAGOS_DESCARGA }
+}
+
+// Enlaces firmados (15 min) de una tanda de soportes, con la sesión de quien descarga: la
+// política del bucket decide (lo mismo que abre "Ver soporte"). Clave "<bucket>/<ruta>".
+export async function firmarArchivosDescarga(clave: string, archivos: { bucket: string; ruta: string }[]): Promise<Record<string, string | null>> {
+  if (archivos.length > TANDA_FIRMAS_DESCARGA) throw new Error(`Como mucho ${TANDA_FIRMAS_DESCARGA} archivos a la vez.`)
+  await idConsolidado(clave)
+  const supabase = await createClient()
+  const porBucket = new Map<string, string[]>()
+  for (const a of archivos) {
+    if (!(BUCKETS_DESCARGA as readonly string[]).includes(a.bucket) || typeof a.ruta !== "string" || !a.ruta) throw new Error("Soporte no válido.")
+    porBucket.set(a.bucket, [...(porBucket.get(a.bucket) ?? []), a.ruta])
+  }
+  const salida: Record<string, string | null> = {}
+  await Promise.all(
+    [...porBucket].map(async ([bucket, rutas]) => {
+      const { data, error } = await supabase.storage.from(bucket).createSignedUrls(rutas, 900)
+      if (error) {
+        for (const r of rutas) salida[`${bucket}/${r}`] = null
+        return
+      }
+      for (const d of data ?? []) if (d.path) salida[`${bucket}/${d.path}`] = d.error ? null : d.signedUrl
+    })
+  )
+  return salida
 }
 
 // Aviso de la pantalla: órdenes aprobadas cuyos pagos no se pudieron crear (la

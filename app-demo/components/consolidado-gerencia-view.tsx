@@ -280,6 +280,7 @@ export function ConsolidadoGerenciaView() {
   }
   const columnas: ColumnaExcel<Fila>[] = columnasPago.map((c) => ({
     ...c,
+    valorExcel: undefined,
     texto: (f: Fila) => (f.clase === "pago" ? c.texto(f.pago) : (textoMov[c.clave]?.(f.mov) ?? "")),
     valorOrden: (f: Fila) =>
       f.clase === "pago"
