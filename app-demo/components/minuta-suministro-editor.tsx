@@ -25,6 +25,7 @@ import { fechaContrato } from "@/components/detalle-solicitud-contrato"
 import { leerNumero, pesos, type SolicitudContratoDetalle } from "@/lib/contratos"
 import { origenRenglon, totalItemsMinuta, valorEnLetras, type OrigenDato } from "@/lib/minuta-mano-obra"
 import { TIPOS_DOCUMENTO_ARRENDADOR } from "@/lib/minuta-arrendamiento"
+import { calcularDesglose, conceptoConPorcentaje } from "@/lib/desglose-valor"
 import {
   OBLIGACIONES_CONTRATANTE_SUMINISTRO,
   OBLIGACIONES_CONTRATISTA_SUMINISTRO,
@@ -153,6 +154,19 @@ export function MinutaSuministroEditor({ detalle, puedeEditar }: { detalle: Soli
     }
   }
 
+  const campoDesglose = (clave: "desgloseAdministracion" | "desgloseImprevistos" | "desgloseUtilidad" | "desgloseIva", etiqueta: string) => (
+    <CampoMinuta
+      id={`minuta-${clave}`}
+      foco="desglose"
+      etiqueta={etiqueta}
+      valor={m![clave]}
+      origen="editado"
+      onChange={(v) => actualizar({ [clave]: v } as Partial<MinutaSuministro>)}
+      disabled={deshabilitado}
+      placeholder="0"
+    />
+  )
+
   async function descargar() {
     if (!m) return
     setDescargando(true)
@@ -176,6 +190,7 @@ export function MinutaSuministroEditor({ detalle, puedeEditar }: { detalle: Soli
   const juridica = m.contratistaTipoPersona === "juridica"
   const totalItems = totalItemsMinuta(m.items)
   const valorNumero = leerNumero(m.valor)
+  const desglose = calcularDesglose(m, m.valor)
   const origenTipoDocumento: OrigenDato = m.contratistaTipoDocumento === datos.porDefecto.contratistaTipoDocumento ? "solicitud" : "editado"
 
   return (
@@ -308,6 +323,53 @@ export function MinutaSuministroEditor({ detalle, puedeEditar }: { detalle: Soli
             {campo("valorLetras", "Valor en letras", { filas: 2, ayuda: "Se actualiza al cambiar el valor, salvo que lo hayas escrito a mano." })}
             {campo("formaPago", "Forma de pago", { filas: 4, ayuda: "Texto de la plantilla, el anticipo y la forma de pago de la solicitud." })}
           </div>
+        </Seccion>
+
+        <Seccion
+          titulo="Segunda · Discriminar AIU e IVA"
+          ayuda="El valor total del contrato no cambia: de él se saca el costo directo. Los porcentajes se escriben para cada contrato. Sale en la cláusula del valor y debajo de la tabla de especificaciones."
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            <SelectorMinuta
+              id="minuta-desglose"
+              etiqueta="¿Discriminar el valor?"
+              valor={m.desglose}
+              opciones={[
+                { valor: "no" as const, titulo: "No" },
+                { valor: "aiu" as const, titulo: "Sí: AIU, con IVA sobre la utilidad" },
+                { valor: "iva" as const, titulo: "Sí: solo IVA, sobre todo el valor" },
+              ]}
+              origen="editado"
+              onChange={(tipo) => tipo && actualizar({ desglose: tipo })}
+              disabled={deshabilitado}
+              ancho
+            />
+            {m.desglose === "aiu" && (
+              <>
+                {campoDesglose("desgloseAdministracion", "Administración (% del costo directo)")}
+                {campoDesglose("desgloseImprevistos", "Imprevistos (% del costo directo)")}
+                {campoDesglose("desgloseUtilidad", "Utilidad (% del costo directo)")}
+              </>
+            )}
+            {m.desglose !== "no" && campoDesglose("desgloseIva", m.desglose === "aiu" ? "IVA sobre la utilidad (%)" : "IVA (%)")}
+          </div>
+          {desglose && !desglose.ok && <p className="text-xs text-destructive">{desglose.error}</p>}
+          {desglose?.ok && (
+            <table data-tabla-libre className="w-full text-sm">
+              <tbody>
+                {desglose.renglones.map((x) => (
+                  <tr key={x.concepto} className="border-b">
+                    <td className="py-1">{conceptoConPorcentaje(x)}</td>
+                    <td className="py-1 text-right tabular-nums">{pesos(x.valor)}</td>
+                  </tr>
+                ))}
+                <tr className="font-medium">
+                  <td className="py-1">Total del contrato</td>
+                  <td className="py-1 text-right tabular-nums">{pesos(desglose.total)}</td>
+                </tr>
+              </tbody>
+            </table>
+          )}
         </Seccion>
 
         <Seccion titulo="Tercera · Plazo">
