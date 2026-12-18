@@ -1442,6 +1442,19 @@ proyecto dentro de la app).
 - **Encendida desde el 2026-11-25** (revisado 2026-12-09: 512 archivos subidos y la cola al día). Nació apagada; se encendió con `update ajustes_drive set unidad_id = '<id de la carpeta CONYCA ERP>', activo = true;` y
   `select drive_encolar_existentes();` para copiar lo que ya había. Ver cómo va: `select estado, count(*) from
   drive_cola group by 1` (y `ultimo_error` de los que fallan).
+- **Pagos/Soportes** (`20270101011000`, reversa en `supabase/reversa/`, decisión del usuario 2026-12-16): cada pago
+  DISPERSADO (dispersor, PSE u otro medio; con REF) lleva su factura o cuenta de cobro a
+  `Pagos/Soportes/<año> - Semana NN/REF <ref> - <tercero>/` (semana = la de la constancia: dispersor vigente, si no
+  `pagos.anio/semana` como en `PSE y otros medios`). Archivos (`_drive_archivos_soporte_pago`): OC = soportes tipo
+  factura/cuenta de cobro + facturas no anuladas (la cotización NO); acta = sus soportes factura/cuenta de cobro; pago
+  administrativo = el soporte del ítem (también nómina y relación de caja menor); SINCO = el de la fila. La constancia
+  no se repite (ya está en Dispersores / PSE). Es una SEGUNDA copia del mismo archivo de Storage: `drive_cola.pago_id`
+  (null = la copia de siempre) y la llave es `unique nulls not distinct (bucket, ruta, pago_id)` (un `on conflict`
+  nuevo sobre `drive_cola` debe usar esas tres columnas). Se encola con `trg_drive_soportes_pago` al quedar el pago
+  dispersado y cuando a un pago ya dispersado le llega un soporte (factura de OC, soporte de acta, soporte cambiado
+  del ítem o de SINCO). `tomar_drive` arma el destino con `_drive_destino_soporte_pago`; si el pago ya no está
+  pagado (rebotó) la copia queda `omitido` y vuelve a encolarse al dispersarse otra vez. Sobreescribir el archivo
+  original también reencola sus copias. `subir-drive` no cambió.
 
 ## Cuadros de SINCO (2026-11-13, temporal)
 
@@ -1565,7 +1578,8 @@ avisan, nada bloquea; sin recordatorio del corte del 27; las devoluciones vuelve
   `20270101007700`; sin firma sale el nombre y "Sin firma registrada") y, después, el soporte de cada gasto en el orden
   de la tabla (imágenes como páginas del PDF; los PDF se pegan con `lib/unir-pdfs.ts`, librería `pdf-lib`, y cada
   página pegada lleva arriba la marca "Soporte · Gasto N · …"). Un soporte que no es PDF, JPG ni PNG detiene la
-  aprobación con un mensaje.
+  aprobación con un mensaje. El PDF unido puede pesar hasta 50 MB (tope del bucket `requisiciones_admin`,
+  `20270101011100`; con 10 MB una caja de 30 gastos no se podía aprobar).
 - **En la ventana del pago** del reembolso no hay campos de liquidación: solo el recuadro azul con «Ver soporte» y
   «Liquidar gastos», que cierra la ventana, despliega los gastos en la tabla y abre el primero en su ventana (la de los
   pagos, con Anterior / Siguiente). Se probó una pantalla completa aparte y se quitó (decisión del usuario: que se vea
@@ -2102,6 +2116,19 @@ Salen de la revisión por roles (`docs/agentes/revisiones/2026-10-19/`, E1).
   proyecto suma el BRUTO (lo que cuesta la obra) y lo dice "(bruto)"; A&F paga
   el NETO ("Valor a pagar") y debajo muestra "Bruto del acta" (`actaBruto`, del
   embed `acta:actas(valor_bruto)`; sale solo si quien consulta lee el acta).
+- **Descargar el Consolidado** (2026-12-16, decisiones del usuario; sin migración): botón "Descargar" en todas las
+  pestañas. Baja un ZIP con `consolidado.xlsx` (las columnas que muestra la pestaña, de TODAS las páginas con los
+  filtros, más total y columna Soportes con enlace RELATIVO al archivo o carpeta dentro del ZIP) y
+  `soportes/REF <ref> - <tercero>/<Tipo> - <nombre>`: todos los soportes del pago (los de "Ver soportes", también la
+  cotización, más las facturas registradas de la OC; NO la constancia del dispersor ni de PSE). Para no cargar el
+  servidor el ZIP lo arma el NAVEGADOR (`lib/descarga-consolidado.ts`, librería `fflate`, sin comprimir): el servidor
+  solo da `pagosParaDescarga` (tandas de 100, tope 1.000 pagos) y `firmarArchivosDescarga` (enlaces firmados de 15 min,
+  tandas de 50, con la sesión de quien descarga: la política del bucket decide); los archivos se bajan directo de
+  Storage, 4 a la vez. En Chrome y Edge se escribe al disco mientras baja (`showSaveFilePicker`); en otros navegadores,
+  en memoria. Barra de avance y "Cancelar"; lo que no se pudo bajar va en `LEEME - soportes que no se descargaron.txt`.
+  Las filas de gasto de caja menor no van (el reembolso lleva su relación con los soportes). Columnas en pesos: la
+  columna de la tabla lleva `valorExcel` (`ColumnaExcel`). Ojo: los soportes descargados cuentan en el tráfico de
+  salida de Storage del plan de Supabase.
 - **Consolidado: varios años y semanas** (decisión del usuario 2026-10-21):
   `FiltrosConsolidado.anios` / `.semanas` (listas; vacías = todos) con `.in()`
   en `listarConsolidado`; las semanas valen en cada año elegido. Selector
@@ -2299,6 +2326,28 @@ requisición administrativa ya la tenía en su ítem. Requisiciones de obra no
   La migración va ANTES que el código. `Pago.cuentaTitular`: el Consolidado lo
   muestra debajo de la cuenta ("Titular: …"), Aprobación de pagos y el detalle
   dicen "cuenta de …".
+
+**"Otro": titular escrito a mano** (`20270101010800_titular_escrito_a_mano.sql`, reversa en
+`supabase/reversa/`; decisión del usuario 2026-12-09). Donde se elige un titular distinto de quien
+factura (Generar OC, Contratos y Otrosí con `CampoTitularCuenta`, "Pagar a alguien nuevo" del acta, y el
+ítem de Pagos administrativos con su botón "Otro"), además de buscarlo en Terceros se pueden escribir sus
+datos (`FormularioTitularManual`, `components/titular-manual.tsx`): tipo (CC, NIT, CE, PPT, PA) y número
+de documento, nombres o razón social, banco, tipo y número de cuenta y la certificación bancaria; sin RUT
+ni contacto. El navegador sube la certificación a `terceros/nuevo/<uid>/` y `crearTitularCuenta` llama
+`crear_titular_cuenta` (cualquier sesión): si el documento ya existe usa ese tercero; si no, lo crea con
+`terceros.solo_titular` = true. La cuenta (si no la tenía) queda PENDIENTE con
+`terceros_cuentas.escrita_a_mano` = true. Devuelve un `TitularCuenta` normal (`escritoAMano`), así que OC,
+actas, contratos, otrosí y pagos administrativos lo guardan como siempre (`_titular_valido`). Un tercero
+creado y no usado (se abandonó el formulario) queda en Terceros; se borra con "Eliminar tercero".
+- **Bloqueo** (decisión del usuario): un pago cuya cuenta es escrita a mano y no está ACTIVA no pasa a
+  liquidar (`enviar_pagos_a_liquidar`; el detalle devuelve `sin_verificar`; `puedeIrALiquidacion` mira
+  `Pago.titularManual`). Su novedad lo dice, y el Consolidado y la ventana del pago lo marcan
+  ("Titular a mano · verificar"). Al verificarla en Terceros › Cuentas por verificar (marcada "Escrita a
+  mano", `cuentas_por_verificar` trae `escrita_a_mano` / `solo_titular`) el pago sigue normal.
+- **"Solo titular"**: etiqueta en Terceros y aviso en su ficha. No puede ser proveedor, contratista ni quien
+  factura en un pago administrativo (`trg_*_tercero_completo` con `_exigir_tercero_completo`). Deja de serlo
+  solo (`trg_tercero_completa_solo_titular`) cuando Financiera le sube el RUT y llena correo, teléfono,
+  dirección y ciudad en su ficha: mismo tercero, mismas cuentas e historial.
 
 ## Órdenes de compra: Transferencia o PSE (2026-10-23)
 
@@ -4396,6 +4445,12 @@ proyecto actual; filtro por estado y proyecto) y las **pre-aprueba**,
   Plantilla actualizada (2026-10-20): el parágrafo tercero de la quinta dice
   "Se le hará retención en garantía del (X) de cada factura o cuenta de cobro
   de acta parcial… acta de liquidación del contrato".
+- **Obligaciones de la plantilla en la solicitud** (2026-12-09, decisión del usuario): en "Obligaciones
+  específicas" de la solicitud, una tabla de solo lectura con las que ya trae la plantilla del tipo elegido
+  (`obligacionesPlantilla`, `lib/obligaciones-plantilla.ts`: mano de obra y obra = `OBLIGACIONES_ESPECIFICAS_*`,
+  vehículo = `OBLIGACIONES_ESPECIFICAS_VEHICULO`, suministro = las del contratista, arrendamiento = las del
+  arrendador, servicios = ninguna). Debajo, "Obligaciones adicionales" (las de la solicitud, como antes; la
+  minuta las suma después de las de la plantilla). Si se cambia una lista en `lib/minuta-*`, la tabla cambia sola.
 - **Minuta de mano de obra, plantilla GJ-F-003 versión 04** (2026-10-20):
   mismas 27 cláusulas que obra TC, así que usa el MISMO lib/editor/PDF
   (`lib/minuta-obra.ts`, `components/minuta-obra-{editor,pdf}.tsx`) con
@@ -5675,6 +5730,8 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101010600` revisión de requisiciones (normales y extraordinarias) antes de Compras o Gerencia.
 `20270101010700` Financiera crea terceros sin RUT desde Pagos administrativos.
 `20270101010900` alquiler de vehículo o maquinaria: SOAT y técnico-mecánica opcionales.
+`20270101011000` Drive: factura o cuenta de cobro de cada pago pagado en Pagos/Soportes/<semana>/REF - tercero.
+`20270101011100` relación de gastos de caja menor hasta 50 MB (bucket `requisiciones_admin`).
 `20270101011200` cupo de mano de obra aparte del de materiales en los contratos.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.

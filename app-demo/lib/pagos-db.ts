@@ -26,7 +26,7 @@ export const CAMPOS_PAGO = `
   empresa:empresas(razon_social),
   tercero:terceros!pagos_tercero_id_fkey(razon_social, tipo_documento, numero_documento, dv, rut_nombre),
   titular:terceros!pagos_titular_tercero_id_fkey(razon_social),
-  cuenta:terceros_cuentas(numero_cuenta, tipo_cuenta, estado, banco:bancos(nombre)),
+  cuenta:terceros_cuentas(numero_cuenta, tipo_cuenta, estado, escrita_a_mano, banco:bancos(nombre)),
   aprobador:perfiles!pagos_aprobado_por_fkey(nombre),
   rechazador:perfiles!pagos_rechazado_por_fkey(nombre),
   solicitante:perfiles!pagos_solicitado_por_fkey(nombre)
@@ -181,6 +181,7 @@ export function mapPago(f: any): Pago {
       ? `${f.cuenta.banco?.nombre ?? ""} · ${ETIQUETA_TIPO_CUENTA[f.cuenta.tipo_cuenta as keyof typeof ETIQUETA_TIPO_CUENTA] ?? f.cuenta.tipo_cuenta} · ${f.cuenta.numero_cuenta}`
       : null,
     cuentaVerificada: ocPse || actaPse || f.cuenta?.estado === "ACTIVO",
+    titularManual: !ocPse && !actaPse && Boolean(f.cuenta?.escrita_a_mano) && f.cuenta?.estado !== "ACTIVO",
     cuentaTitular: ocPse
       ? f.orden.pse_titular_nombre
         ? `${f.orden.pse_titular_nombre} (${f.orden.pse_titular_tipo_documento ?? ""} ${f.orden.pse_titular_documento ?? ""})`.replace(" ( )", "")

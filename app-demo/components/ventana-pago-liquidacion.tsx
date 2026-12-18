@@ -378,6 +378,12 @@ function Contenido({
                   {pago.cuentaTexto}
                   {pago.cuentaVerificada ? "" : " (sin verificar)"}
                 </span>
+                {pago.titularManual && (
+                  <span className="mt-1 block rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900">
+                    Titular escrito a mano: verifica la cuenta contra la certificación bancaria (Terceros › Cuentas por verificar).
+                    No pasa a liquidar hasta que esté verificada.
+                  </span>
+                )}
               </>
             ) : (
               <span className={aprobado && pago.liquidacionEstado == null && !puedeIrALiquidacion(pago) ? "text-red-700" : "text-muted-foreground"}>
@@ -472,6 +478,8 @@ function Contenido({
                   if (r.sinCuenta > 0) throw new Error("Sin cuenta bancaria no pasa a liquidación: asígnala con Tercero y cuenta.")
                   if (r.sinSoporte > 0) throw new Error("Falta el soporte del cuadro de SINCO: no pasa a liquidación.")
                   if (r.sinRut > 0) throw new Error("Falta el RUT de quien factura: no pasa a liquidación.")
+                  if (r.sinVerificar > 0)
+                    throw new Error("Titular escrito a mano: verifica primero su cuenta contra la certificación bancaria (Terceros › Cuentas por verificar).")
                   return null
                 },
                 true

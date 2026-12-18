@@ -156,7 +156,24 @@ export function TercerosView({
       fija: true,
       texto: (t) => `${t.tipoDocumento} ${documentoFormateado(t)}`,
     },
-    { clave: "nombre", titulo: "Nombre o razón social", ancho: 320, flexible: true, texto: (t) => t.razonSocial },
+    {
+      clave: "nombre",
+      titulo: "Nombre o razón social",
+      ancho: 320,
+      flexible: true,
+      texto: (t) => t.razonSocial,
+      // "Solo titular" (20270101010800): sin RUT ni contacto, no factura.
+      celda: (t) => (
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate" title={t.razonSocial}>{t.razonSocial}</span>
+          {t.soloTitular && (
+            <span className="shrink-0 rounded border border-amber-400 bg-amber-50 px-1.5 text-[11px] font-medium text-amber-900" title="Creado como titular de una cuenta escrito a mano: le faltan RUT y contacto.">
+              Solo titular
+            </span>
+          )}
+        </span>
+      ),
+    },
     {
       clave: "cuentas",
       titulo: "Cuentas",

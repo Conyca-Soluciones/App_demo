@@ -53,6 +53,8 @@ export type CuentaTercero = {
   observaciones: string | null
   // Nombre del archivo de la certificación bancaria; null = no la tiene.
   certificacionNombre: string | null
+  // Escrita a mano con "Otro" como titular de un pago (20270101010800).
+  escritaAMano?: boolean
 }
 
 // Lo básico de un tercero (crear_tercero y tercero_por_documento,
@@ -91,6 +93,9 @@ export type Tercero = {
   rutNombre: string | null
   // RUT cambiado por alguien que no es de A&F: lo revisa Financiera (20270101007200).
   rutPorRevisar: boolean
+  // "Solo titular" (20270101010800): creado con "Otro", sin RUT ni contacto. Solo
+  // puede ser titular de una cuenta; deja de serlo al tener RUT y contacto completos.
+  soloTitular?: boolean
   // false = los números de cuenta vienen enmascarados (quien no es de A&F).
   cuentasCompletas: boolean
   cuentas: CuentaTercero[]
@@ -115,6 +120,9 @@ export type CuentaPorVerificar = {
   creadoPor: string | null
   certificacion: { origen: "cuenta" | "contratista"; nombre: string; mime: string } | null
   pagos: number
+  // Titular escrito a mano con "Otro" (20270101010800): sus pagos esperan esta verificación.
+  escritaAMano?: boolean
+  soloTitular?: boolean
 }
 
 export type FiltrosTerceros = {

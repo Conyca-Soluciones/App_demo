@@ -12,6 +12,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { BuscadorAsync, type OpcionBuscador } from "@/components/buscador-async"
 import { CampoSoporte } from "@/components/campo-soporte"
 import { NuevoTerceroDialogo } from "@/components/tercero-dialogo"
+import { AvisoTitularManual, FormularioTitularManual } from "@/components/titular-manual"
+import type { TitularCuenta } from "@/lib/titular-cuenta"
 import { listarBancos, puedeCrearTerceroSinRut } from "@/app/(app)/ayf/terceros/actions"
 import type { Banco, TerceroBasico } from "@/lib/terceros"
 import { CampoFecha } from "@/components/ui/campo-fecha"
@@ -207,7 +209,25 @@ export function ItemRequisicionAdminDialog({
     }))
   }
 
+  // "Otro" (20270101010800): el titular escrito a mano, sin RUT ni contacto.
+  const [titularManual, setTitularManual] = useState<"escribiendo" | "hecho" | null>(null)
+  function usarTitularManual(t: TitularCuenta) {
+    const [tipoDoc = "", numeroDoc = ""] = t.documento.split(" ")
+    setItem((it) => ({
+      ...it,
+      titularTerceroId: t.terceroId,
+      titularNombre: t.nombre,
+      titularTipoDocumento: tipoDoc,
+      titularDocumento: numeroDoc.split("-")[0],
+      cuentaId: t.cuentaId,
+      cuentaTexto: t.cuentaTexto,
+      cuentaVerificada: t.cuentaVerificada,
+    }))
+    setTitularManual(t.escritoAMano ? "hecho" : null)
+  }
+
   function titularEsOtro(otro: boolean) {
+    setTitularManual(null)
     if (otro) {
       setItem((it) => ({ ...it, titularTerceroId: null, titularNombre: "", titularTipoDocumento: "", titularDocumento: "", cuentaId: null, cuentaTexto: "" }))
       setTitularDistinto(true)
@@ -345,19 +365,43 @@ export function ItemRequisicionAdminDialog({
               <Checkbox checked={titularDistinto} onCheckedChange={(v) => titularEsOtro(Boolean(v))} />
               El titular de la cuenta es otro tercero
             </label>
-            {titularDistinto && (
+            {titularDistinto && titularManual === "escribiendo" && (
+              <Campo etiqueta="Titular de la cuenta (Otro)">
+                <FormularioTitularManual onCreado={usarTitularManual} onCancelar={() => setTitularManual(null)} />
+              </Campo>
+            )}
+            {titularDistinto && titularManual !== "escribiendo" && (
               <Campo etiqueta="Titular de la cuenta">
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <div className="min-w-0 flex-1">
                     <BuscadorAsync
                       placeholder="Nombre o documento del titular"
                       valorSeleccionado={titularSeleccionado}
-                      onSeleccionar={elegirTitular}
+                      onSeleccionar={(o) => {
+                        setTitularManual(null)
+                        elegirTitular(o)
+                      }}
                       buscar={buscarTercerosRequisicionAdmin}
                     />
                   </div>
                   {botonCrearTercero("titular")}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => {
+                      elegirTitular(null)
+                      setTitularManual("escribiendo")
+                    }}
+                  >
+                    Otro
+                  </Button>
                 </div>
+                <p className="text-xs text-muted-foreground">
+                  «Otro»: escribe solo el documento, el nombre, la cuenta y la certificación bancaria del titular (sin RUT ni contacto).
+                </p>
+                {titularManual === "hecho" && <AvisoTitularManual />}
               </Campo>
             )}
             {titularId && (
@@ -377,7 +421,10 @@ export function ItemRequisicionAdminDialog({
                     value={item.cuentaId ?? ""}
                     onValueChange={(v) => {
                       const c = cuentasDelTitular?.find((x) => x.id === v)
-                      if (c) cambiar({ cuentaId: c.id, cuentaTexto: textoCuenta(c), cuentaVerificada: c.verificada })
+                      if (c) {
+                        cambiar({ cuentaId: c.id, cuentaTexto: textoCuenta(c), cuentaVerificada: c.verificada })
+                        setTitularManual(null)
+                      }
                     }}
                   >
                     <SelectTrigger className="w-full">

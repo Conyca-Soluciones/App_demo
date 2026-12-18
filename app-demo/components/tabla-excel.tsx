@@ -42,6 +42,8 @@ export type ColumnaExcel<T> = {
   claseCelda?: string
   // Valor para ordenar (números, fechas ISO); si no, se ordena por `texto`.
   valorOrden?: (fila: T) => string | number | null
+  // Valor para un Excel descargado (pesos como número); si no, `texto`.
+  valorExcel?: (fila: T) => string | number | null
 }
 
 export type OrdenExcel = { clave: string; dir: "asc" | "desc" }

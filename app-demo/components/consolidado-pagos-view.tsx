@@ -24,6 +24,14 @@ import { MarcarPagadosDialog } from "@/components/marcar-pagados-dialog"
 import { CambiarEmpresaPagosDialog } from "@/components/cambiar-empresa-pagos-dialog"
 import { cuentasParaPagar, deshacerPagoPse } from "@/app/(app)/ayf/realizar-pagos/actions"
 import type { CuentaEmpresa } from "@/lib/dispersores/pagos-dispersor"
+import {
+  abrirSalidaZip,
+  descargarConsolidadoZip,
+  nombreZipConsolidado,
+  type AvanceDescarga,
+  type ColumnaDescarga,
+} from "@/lib/descarga-consolidado"
+import { formatearFechaHora, hoyColombia } from "@/lib/fechas"
 import { descargarExcelLiquidacion, leerFilasLiquidacion, type AvisoFilaLiquidacion, type ErrorFilaLiquidacion } from "@/lib/excel-liquidacion"
 import { EtiquetasPago, textoEtiquetasPago } from "@/components/etiquetas-pago"
 import { VentanaGastoCajaMenor } from "@/components/ventana-gasto-caja-menor"
@@ -54,6 +62,8 @@ import {
   obtenerPagoConsolidado,
   obtenerAlertasConsolidado,
   pagosParaExcelLiquidacion,
+  pagosParaDescarga,
+  firmarArchivosDescarga,
   reintentarPagos,
   type AlertasConsolidado,
   type CuentaOpcion,
@@ -99,6 +109,7 @@ function columnaPesos(clave: string, titulo: string, valor: (p: Pago) => number 
       return v == null ? "" : formatoMoneda(v)
     },
     valorOrden: (p) => valor(p) ?? -1,
+    valorExcel: (p) => valor(p),
     celda: (p) => {
       const v = valor(p)
       if (v == null) return <span className="text-muted-foreground/60">—</span>
@@ -194,6 +205,15 @@ export function ConsolidadoPagosView({
   const [gastosCaja, setGastosCaja] = useState<Record<string, GastosDePago>>({})
   const [alternados, setAlternados] = useState<Set<string>>(new Set())
   const [gastoViendo, setGastoViendo] = useState<number | null>(null)
+  // Descargar (ZIP con el Excel y los soportes, armado en el navegador).
+  const [descarga, setDescarga] = useState<AvanceDescarga | null>(null)
+  const cancelarDescargaRef = useRef<AbortController | null>(null)
+  useEffect(() => {
+    if (!descarga) return
+    const avisar = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener("beforeunload", avisar)
+    return () => window.removeEventListener("beforeunload", avisar)
+  }, [descarga])
 
   function cargarGastosCaja(lista: Pago[]) {
     const ids = lista.filter((p) => p.requisicionAdminId).map((p) => p.id)
@@ -347,7 +367,7 @@ export function ConsolidadoPagosView({
 
   const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
   // Los que no tienen cuenta bancaria (y no son PSE) se quedan en Preparación.
-  const textoEnvio = (r: { enviados: number; sinCuenta: number; sinSoporte: number; sinRut: number }) =>
+  const textoEnvio = (r: { enviados: number; sinCuenta: number; sinSoporte: number; sinRut: number; sinVerificar: number }) =>
     `${plural(r.enviados, "pago enviado", "pagos enviados")} a liquidar.` +
     (r.sinCuenta > 0
       ? ` ${plural(r.sinCuenta, "pago se quedó", "pagos se quedaron")} en Preparación porque no ${r.sinCuenta === 1 ? "tiene" : "tienen"} cuenta bancaria: asígnala con "Tercero y cuenta" en la ventana del pago.`
@@ -357,6 +377,9 @@ export function ConsolidadoPagosView({
       : "") +
     (r.sinRut > 0
       ? ` ${plural(r.sinRut, "pago de SINCO se quedó", "pagos de SINCO se quedaron")} en Preparación porque falta el RUT de quien factura (súbelo en la ventana del pago).`
+      : "") +
+    (r.sinVerificar > 0
+      ? ` ${plural(r.sinVerificar, "pago se quedó", "pagos se quedaron")} en Preparación porque el titular se escribió a mano y su cuenta no está verificada (Terceros › Cuentas por verificar).`
       : "")
 
   // ------------------------------------------------------------ acciones en lote
@@ -480,6 +503,55 @@ export function ConsolidadoPagosView({
       await descargarExcelLiquidacion(paraExcelConGastos(lista, gastos), titulo)
       return null
     })
+
+  // Descargar: lo que muestra la pestaña con sus filtros (todas las páginas), en un ZIP con
+  // el Excel y los soportes. Lo arma el navegador; el servidor solo da tandas de pagos y de
+  // enlaces firmados (lib/descarga-consolidado.ts).
+  async function descargarZip() {
+    if (!ultimosFiltros || descarga) return
+    const filtros = ultimosFiltros
+    const nombreEtapa = ETAPAS_CONSOLIDADO.find((e) => e.clave === (filtros.etapa ?? "todos"))?.titulo ?? "Todos"
+    // Primero el diálogo de guardar: necesita el clic del usuario.
+    const salida = await abrirSalidaZip(nombreZipConsolidado(titulo, nombreEtapa, hoyColombia()))
+    if (!salida) return
+    const control = new AbortController()
+    cancelarDescargaRef.current = control
+    setError(null)
+    setAviso(null)
+    setDescarga({ fase: "pagos", hechos: 0, total: 0 })
+    const columnasExcel: ColumnaDescarga[] = columnas
+      .filter((c) => !["sel", "soporte", "dispersor"].includes(c.clave))
+      .map((c) => ({ titulo: c.titulo, ancho: c.ancho, valor: c.valorExcel ?? c.texto, pesos: Boolean(c.valorExcel) }))
+    const semanasTexto = [
+      filtros.semanas?.length ? `Semana ${filtros.semanas.join(", ")}` : "Todas las semanas",
+      filtros.anios?.length ? `de ${filtros.anios.join(", ")}` : "de todos los años",
+    ].join(" ")
+    try {
+      const r = await descargarConsolidadoZip({
+        salida,
+        traerPagina: (n) => pagosParaDescarga(clave, filtros, n),
+        firmar: (lista) => firmarArchivosDescarga(clave, lista),
+        columnas: columnasExcel,
+        titulo: `${titulo} · ${nombreEtapa}`,
+        subtitulo: (n) =>
+          `${n} ${n === 1 ? "pago" : "pagos"} · ${semanasTexto}${filtros.tercero ? ` · Tercero: ${filtros.tercero}` : ""} · ` +
+          `Descargado el ${formatearFechaHora(new Date().toISOString())}. La columna Soportes abre el archivo después de descomprimir el ZIP.`,
+        onAvance: setDescarga,
+        signal: control.signal,
+      })
+      setAviso(
+        `Descarga lista: ${plural(r.pagos, "pago", "pagos")} y ${plural(r.archivos, "soporte", "soportes")}.` +
+          (r.fallidos > 0 ? ` ${plural(r.fallidos, "soporte no se pudo", "soportes no se pudieron")} descargar (la lista va en el ZIP).` : "")
+      )
+    } catch (e) {
+      await salida.abortar().catch(() => undefined)
+      if (e instanceof DOMException && e.name === "AbortError") setAviso("Descarga cancelada.")
+      else setError(e instanceof Error ? e.message : "No se pudo descargar.")
+    } finally {
+      cancelarDescargaRef.current = null
+      setDescarga(null)
+    }
+  }
 
   async function subirExcel(archivo: File) {
     await correr("subir", async () => {
@@ -707,6 +779,11 @@ export function ConsolidadoPagosView({
           {p.cuentaTexto ?? <span className="text-muted-foreground/60">Sin cuenta</span>}
           {p.cuentaTexto && !p.cuentaVerificada && " (sin verificar)"}
         </div>
+        {p.titularManual && (
+          <span className="mt-0.5 inline-block rounded border border-amber-400 bg-amber-100 px-1.5 text-[11px] font-medium text-amber-900" title="Titular escrito a mano: verifica la cuenta contra la certificación bancaria antes de enviarlo a liquidar.">
+            Titular a mano · verificar
+          </span>
+        )}
       </div>
       ),
   }
@@ -1108,10 +1185,22 @@ export function ConsolidadoPagosView({
                   Liquidar sin retenciones{seleccion.size > 0 ? ` (${seleccion.size})` : ""}
                 </Button>
               )}
+              <div className="ml-auto flex flex-wrap gap-2">
+                {/* Descargar: Excel + soportes de lo que muestra la pestaña (todas las páginas). */}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={descarga !== null || ocupado !== null || pagos.length === 0}
+                  onClick={descargarZip}
+                  title="Descarga un ZIP con el Excel de esta pestaña (todas las páginas, con los filtros) y los soportes de cada pago"
+                >
+                  {descarga ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
+                  Descargar
+                </Button>
               {/* Excel de liquidación: solo Contabilidad (liquidar_pagos) y solo en Por liquidar y
                   Observados (decisión del usuario, 2026-11-25). */}
               {enLiquidacion && puedeLiquidar && (
-                <div className="ml-auto flex flex-wrap gap-2">
+                <>
                   <Button size="sm" variant="outline" disabled={ocupado !== null} onClick={descargarExcel}>
                     {ocupado === "excel" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
                     Descargar Excel de liquidación
@@ -1131,8 +1220,31 @@ export function ConsolidadoPagosView({
                       if (f) subirExcel(f)
                     }}
                   />
+                </>
+              )}
+              </div>
+            </div>
+          )}
+
+          {descarga && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+              <Loader2 className="h-4 w-4 animate-spin text-primary" />
+              <span>
+                {descarga.fase === "pagos"
+                  ? `Leyendo los pagos… ${descarga.hechos > 0 ? descarga.hechos : ""}`
+                  : descarga.fase === "soportes"
+                    ? `Descargando soportes: ${descarga.hechos} de ${descarga.total}`
+                    : "Armando el Excel…"}
+              </span>
+              {descarga.fase === "soportes" && descarga.total > 0 && (
+                <div className="h-2 w-48 overflow-hidden rounded bg-muted">
+                  <div className="h-full bg-primary transition-all" style={{ width: `${Math.round((descarga.hechos / descarga.total) * 100)}%` }} />
                 </div>
               )}
+              <span className="text-xs text-muted-foreground">No cierres ni recargues la página.</span>
+              <Button size="sm" variant="ghost" className="ml-auto h-7" onClick={() => cancelarDescargaRef.current?.abort()}>
+                Cancelar
+              </Button>
             </div>
           )}
 
