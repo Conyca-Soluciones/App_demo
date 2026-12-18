@@ -875,5 +875,8 @@ select * from (
   union all
   select '20270101010900_alquiler_soat_opcional',
          not ('soat' = any ((public.documentos_tipo_contrato('alquiler_vehiculo')).obligatorios))
+  union all
+  select '20270101011200_cupo_mano_obra_y_materiales',
+         exists (select 1 from pg_proc where proname = '_cupo_usado')
 ) t
 order by 1;

@@ -551,8 +551,13 @@ export type ItemPresupuestoContrato = {
   cantidad: number // presupuestada
   valorUnitario: number // del presupuesto (ítem completo)
   valorManoObra: number // tope de mano de obra: el valor aprobado, sin herramienta menor (0 = sin mano de obra)
-  contratado: number // ya en otros contratos
-  disponible: number // tope de la cantidad
+  contratado: number // ya en otros contratos (todo junto)
+  disponible: number // cantidad menos todo lo contratado; según el tipo: disponibleItem
+  // Lo contratado de cada parte (20270101011200): obra (todo costo), mano de obra
+  // (completa + el trabajo más contratado) y los demás tipos (materiales).
+  contratadoObra?: number
+  contratadoManoObra?: number
+  contratadoMateriales?: number
   // Líneas del APU sin resolver (20270101003600): obra y mano de obra solo
   // contratan ítems listos.
   pendientes?: number
@@ -565,6 +570,23 @@ export type ItemPresupuestoContrato = {
   // Trabajos de su mano de obra (20270101004400), si se dividió.
   trabajos?: TrabajoItemContrato[]
 }
+
+// Cupo de mano de obra aparte del de materiales (20270101011200, igual que
+// _cupo_usado): en un ítem con mano de obra en su APU, un contrato de mano de
+// obra usa su cupo, los demás tipos el de materiales y la obra los dos. Sin mano
+// de obra, un solo cupo para todos. Sin el desglose (base de antes), todo junto.
+export function contratadoPara(
+  item: Pick<ItemPresupuestoContrato, "contratado" | "valorManoObra" | "contratadoObra" | "contratadoManoObra" | "contratadoMateriales">,
+  tipo: string
+): number {
+  const { contratadoObra: t, contratadoManoObra: mo, contratadoMateriales: mat } = item
+  if (t === undefined || mo === undefined || mat === undefined || item.valorManoObra <= 0) return item.contratado
+  if (tipo === "mano_obra") return t + mo
+  if (tipo === "obra") return t + Math.max(mo, mat)
+  return t + mat
+}
+export const disponibleItem = (item: Parameters<typeof contratadoPara>[0] & { cantidad: number }, tipo: string) =>
+  Math.max(item.cantidad - contratadoPara(item, tipo), 0)
 
 // El ítem se contrata por trabajos (solo en contratos de mano de obra).
 export const tieneTrabajos = (item: { trabajos?: TrabajoItemContrato[] }, tipo: string) =>
@@ -583,7 +605,7 @@ export function cupoActividad(
     if (!t) return null
     return { disponible: t.disponible, tope: Math.min(t.valorTope, item.valorUnitario), trabajo: t }
   }
-  return { disponible: item.disponible, tope: topeValorUnitario(item, tipo), trabajo: null }
+  return { disponible: disponibleItem(item, tipo), tope: topeValorUnitario(item, tipo), trabajo: null }
 }
 
 // Por qué un ítem no se puede contratar todavía (null = listo). Igual que
@@ -630,8 +652,13 @@ export function motivoItemNoListo(
 // obra del APU, SIN herramienta menor (20270101008000); si el APU no tiene, el
 // ítem completo. Los demás tipos
 // (obra todo costo...), el ítem completo.
-export const topeValorUnitario = (item: { valorUnitario: number; valorManoObra: number }, tipo: string) =>
-  tipo === "mano_obra" && item.valorManoObra > 0 ? Math.min(item.valorManoObra, item.valorUnitario) : item.valorUnitario
+// Igual que _tope_valor_unitario_item: mano de obra = la del APU; obra = el ítem
+// completo; los demás tipos = el ítem menos su mano de obra (20270101011200).
+export function topeValorUnitario(item: { valorUnitario: number; valorManoObra: number }, tipo: string): number {
+  if (item.valorManoObra <= 0 || tipo === "obra") return item.valorUnitario
+  const manoObra = Math.min(item.valorManoObra, item.valorUnitario)
+  return tipo === "mano_obra" ? manoObra : Math.round((item.valorUnitario - manoObra) * 100) / 100
+}
 export const sinManoObraEnApu = (item: { valorManoObra: number }, tipo: string) => tipo === "mano_obra" && item.valorManoObra <= 0
 
 export type SolicitudContratoForm = {

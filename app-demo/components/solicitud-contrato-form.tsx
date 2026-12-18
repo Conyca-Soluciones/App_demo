@@ -41,6 +41,7 @@ import {
   sinManoObraEnApu,
   motivoItemNoListo,
   topeValorUnitario,
+  disponibleItem,
   cupoActividad,
   tieneTrabajos,
   totalAnexo,
@@ -645,10 +646,18 @@ export function SolicitudContratoForm({
           const extra = propia + (propiasTrabajo.get(`${i.id}|${t.categoriaId}`) ?? 0)
           return extra ? { ...t, contratado: t.contratado - extra, disponible: Math.max(i.cantidad - (t.contratado - extra), 0) } : t
         })
-        return [
-          i.id,
-          propia ? { ...i, contratado: i.contratado - propia, disponible: Math.max(i.cantidad - (i.contratado - propia), 0), trabajos } : { ...i, trabajos },
-        ]
+        if (!propia) return [i.id, { ...i, trabajos }]
+        // Lo propio sale también de la parte de su tipo (20270101011200).
+        const parte =
+          edicion?.tipo === "obra" ? "contratadoObra" : edicion?.tipo === "mano_obra" ? "contratadoManoObra" : "contratadoMateriales"
+        const ajustado = {
+          ...i,
+          contratado: i.contratado - propia,
+          disponible: Math.max(i.cantidad - (i.contratado - propia), 0),
+          trabajos,
+          ...(i[parte] !== undefined ? { [parte]: Math.max(i[parte]! - propia, 0) } : {}),
+        }
+        return [i.id, ajustado]
       })
     )
   }, [catalogo, edicion])
@@ -709,8 +718,8 @@ export function SolicitudContratoForm({
         valorUnitario: topeValorUnitario(i, f.tipo),
         // Con trabajos, el ítem sigue disponible mientras algún trabajo tenga cupo.
         disponible: tieneTrabajos(i, f.tipo)
-          ? Math.max(i.disponible, ...i.trabajos!.map((t) => t.disponible))
-          : i.disponible,
+          ? Math.max(disponibleItem(i, f.tipo), ...i.trabajos!.map((t) => t.disponible))
+          : disponibleItem(i, f.tipo),
       })),
     [catalogoAjustado, f.tipo]
   )
