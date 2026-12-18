@@ -3799,6 +3799,24 @@ para autorizar". El otrosí sigue con el tope de siempre (decisión: el otrosí 
   pendientes: `contrato_sobre_tope`. En Pre-aprobación, el filtro "En Gerencia" las incluye.
 - La migración va ANTES del código (el detalle lee las columnas nuevas).
 
+## Cupo de mano de obra aparte del de materiales (2026-12-18)
+
+`20270101011200_cupo_mano_obra_y_materiales.sql` (reversa en `supabase/reversa/`; va ANTES del código), decisión de la
+usuaria. Caso: el suministro de concreto CJ-001-0010 (Inversora Furatena) tomó toda la cantidad de 68 ítems y la mano de
+obra de esos ítems quedó sin cupo. Antes cada ítem tenía UN cupo de cantidad para todos los tipos de contrato.
+- En un ítem con mano de obra en su APU (`_tope_mano_obra_item` > 0): un contrato de **mano de obra** usa el cupo de mano
+  de obra (completa o por trabajo, como antes); **obra** (todo costo) usa los dos; los **demás tipos** (suministro,
+  alquiler...) el de materiales, y su tope de valor unitario es el valor del ítem MENOS la mano de obra
+  (`_tope_valor_unitario_item`), para que entre los dos no se pasen del ítem. Un ítem sin mano de obra sigue con un solo
+  cupo para todos.
+- La regla vive en `_cupo_usado(t, moc, mot, mat, separado, tipo)` (t = obra, moc = mano de obra completa, mot = trabajo,
+  mat = demás tipos) y `_contratado_linea(presupuesto, código, trabajo, tipo)` (la de 3 parámetros sigue: todo junto). La
+  usan `_guardar_solicitud_contrato`, `_normalizar_actividades_otrosi`, `actividades_para_otrosi` (según el tipo del
+  contrato) y `trabajos_items_contrato` (los materiales no le quitan cupo a un trabajo).
+  `items_presupuesto_para_contrato` devuelve además `contratado_obra`, `contratado_mano_obra` y `contratado_materiales`;
+  en TS `contratadoPara` / `disponibleItem` (lib/contratos.ts, pruebas en `tests/cupo-contratos.test.ts`) dan lo
+  disponible según el tipo del formulario. Pasarse sigue yendo a Gerencia. Los contratos ya hechos no cambian.
+
 ## Mano de obra dividida en trabajos (2026-11-19)
 
 `20270101004400_trabajos_mano_obra.sql` (reversa en `supabase/reversa/`; decisiones del usuario). Caso:
@@ -5657,6 +5675,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101010600` revisión de requisiciones (normales y extraordinarias) antes de Compras o Gerencia.
 `20270101010700` Financiera crea terceros sin RUT desde Pagos administrativos.
 `20270101010900` alquiler de vehículo o maquinaria: SOAT y técnico-mecánica opcionales.
+`20270101011200` cupo de mano de obra aparte del de materiales en los contratos.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

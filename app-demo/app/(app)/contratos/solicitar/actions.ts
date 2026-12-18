@@ -309,6 +309,10 @@ export async function listarItemsPresupuestoContrato(proyectoId: string): Promis
     valorManoObra: Number(f.valor_mano_obra ?? 0),
     contratado: Number(f.contratado),
     disponible: Number(f.disponible),
+    // Cupo por parte (20270101011200); sin las columnas, todo junto como antes.
+    contratadoObra: f.contratado_obra == null ? undefined : Number(f.contratado_obra),
+    contratadoManoObra: f.contratado_mano_obra == null ? undefined : Number(f.contratado_mano_obra),
+    contratadoMateriales: f.contratado_materiales == null ? undefined : Number(f.contratado_materiales),
     pendientes: pendientesPorItem.get(f.presupuesto_item_id)?.pendientes ?? 0,
     manoObraPendiente: pendientesPorItem.get(f.presupuesto_item_id)?.manoObra ?? false,
     manoObraPendienteSinDividir: pendientesPorItem.get(f.presupuesto_item_id)?.manoObraSinDividir ?? false,
