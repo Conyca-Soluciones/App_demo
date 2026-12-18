@@ -22,6 +22,7 @@ import {
   type OrigenDato,
 } from "@/lib/minuta-mano-obra"
 import { TIPOS_DOCUMENTO_ARRENDADOR, type TipoDocumentoArrendador } from "@/lib/minuta-arrendamiento"
+import { DESGLOSE_INICIAL, esTipoDesglose, type DatosDesglose } from "@/lib/desglose-valor"
 import { leerAjustesClausulas, limpiarAjustesClausulas, sinAjustes, type AjustesClausulas } from "@/lib/minuta-clausulas"
 
 export const VERSION_MINUTA_SUMINISTRO = 1
@@ -29,7 +30,8 @@ export const VERSION_MINUTA_SUMINISTRO = 1
 // Garantía de la novena: una fila de la tabla de amparos.
 export type AmparoGarantia = { amparo: string; porcentaje: string; vigencia: string }
 
-export type MinutaSuministro = {
+// AIU e IVA (lib/desglose-valor.ts): opcional, los porcentajes los escribe Jurídica.
+export type MinutaSuministro = DatosDesglose & {
   v: number
   // Firma (cierre)
   ciudadFirma: string
@@ -178,6 +180,7 @@ export function minutaSuministroPorDefecto(d: SolicitudContratoDetalle, extra: D
       : [{ actividad: sinPuntoFinal(d.objeto), unidad: "GL", cantidad: "1", valorUnitario: numeroTexto(d.valor) }]
 
   return {
+    ...DESGLOSE_INICIAL,
     v: VERSION_MINUTA_SUMINISTRO,
     ciudadFirma: ciudadProyecto,
     fechaFirma: hoy,
@@ -216,6 +219,7 @@ export function minutaSuministroPorDefecto(d: SolicitudContratoDetalle, extra: D
 
 export function minutaSuministroVacia(): MinutaSuministro {
   return {
+    ...DESGLOSE_INICIAL,
     v: VERSION_MINUTA_SUMINISTRO,
     ciudadFirma: "",
     fechaFirma: "",
@@ -282,6 +286,8 @@ export function mezclarMinutaSuministro(defecto: MinutaSuministro, guardada: unk
       if (Array.isArray(valor)) r[clave] = valor.map((x) => String(x ?? ""))
     } else if (clave === "totalEsValorGlobal") {
       if (typeof valor === "boolean") r[clave] = valor
+    } else if (clave === "desglose") {
+      if (esTipoDesglose(valor)) r[clave] = valor
     } else if (clave === "contratistaTipoPersona") {
       if (valor === "natural" || valor === "juridica") r[clave] = valor
     } else if (clave === "contratistaTipoDocumento") {
