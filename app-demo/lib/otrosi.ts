@@ -80,6 +80,9 @@ export type ActividadContratoOtrosi = {
 export type ActividadesParaOtrosi = {
   anexoTipo: string | null
   tipo: string
+  // Cómo cuenta ante el presupuesto (tope): una obra con la mano de obra en otro
+  // contrato cuenta como materiales (20270101011300). Sin dato = el tipo.
+  tipoCupo: string
   tienePresupuesto: boolean
   anexo: ActividadContratoOtrosi[]
   catalogo: ItemPresupuestoContrato[]
@@ -273,6 +276,7 @@ export function mapActividadesParaOtrosi(x: Fila): ActividadesParaOtrosi {
   return {
     anexoTipo: textoONulo(x.anexo_tipo),
     tipo: texto(x.tipo),
+    tipoCupo: texto(x.tipo_cupo) || texto(x.tipo),
     tienePresupuesto: x.tiene_presupuesto === true,
     anexo: (Array.isArray(x.anexo) ? (x.anexo as Fila[]) : []).map((a) => ({
       id: texto(a.id),

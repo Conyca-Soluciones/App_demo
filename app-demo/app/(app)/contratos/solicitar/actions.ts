@@ -126,6 +126,8 @@ async function guardarSolicitud(
       // Actividades que se pasan del presupuesto: la base decide si hace
       // falta y entonces la exige (20270101004200).
       sobre_tope_justificacion: d.sobreTopeJustificacion ?? "",
+      // Obra con la mano de obra en otro contrato: cuenta como materiales (20270101011300).
+      mano_obra_aparte: d.manoObraAparte,
       // Lista de ítems de un suministro a valor global (20270101006700).
       ...(d.itemsGlobales.length > 0
         ? {

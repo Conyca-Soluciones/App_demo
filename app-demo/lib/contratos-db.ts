@@ -91,7 +91,7 @@ export async function cargarDetalleContrato(
       ${SELECT_FILA_CONTRATO},
       anexo_tipo, valor_mensual, tiene_anticipo, anticipo_porcentaje, forma_pago, metodo_pago, pago_observaciones, pse_titular_nombre,
       correo_notificacion, observaciones,
-      domicilio_departamento, datos_tipo, requiere_poliza,
+      domicilio_departamento, datos_tipo, requiere_poliza, mano_obra_aparte,
       sobre_tope_justificacion, sobre_tope_autorizado_at,
       autorizador_tope:perfiles!contratos_sobre_tope_autorizado_por_fkey(nombre),
       contratista_completo:contratistas!contratos_contratista_id_fkey(
@@ -143,6 +143,7 @@ export async function cargarDetalleContrato(
     observaciones: x.observaciones,
     domicilioDepartamento: x.domicilio_departamento ?? null,
     datosTipo: datosTipoDesdeBase(x.datos_tipo),
+    manoObraAparte: x.mano_obra_aparte === true,
     obligaciones: [...(x.obligaciones ?? [])].sort(porOrden).map((o: any) => o.texto),
     entregables: [...(x.entregables ?? [])].sort(porOrden).map((e: any) => e.texto),
     // Solo el anexo del contrato firmado: las actividades de otrosí van aparte.
