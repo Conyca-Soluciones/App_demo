@@ -331,6 +331,8 @@ export type SolicitudContratoDetalle = SolicitudContratoFila & {
   observaciones: string | null
   domicilioDepartamento: string | null
   datosTipo: DatosTipoContrato
+  // Obra cuya mano de obra va en otro contrato (20270101011300); sin dato = no.
+  manoObraAparte?: boolean
   obligaciones: string[]
   entregables: string[]
   items: {
@@ -571,6 +573,14 @@ export type ItemPresupuestoContrato = {
   trabajos?: TrabajoItemContrato[]
 }
 
+// Cómo cuenta un contrato ante el presupuesto (igual que _tipo_cupo_contrato,
+// 20270101011300): una obra cuya mano de obra va en otro contrato cuenta como
+// los demás tipos (materiales): ese cupo, tope = ítem menos mano de obra y sin
+// la regla de la modalidad. Pasarlo a contratadoPara, topeValorUnitario,
+// cupoActividad y motivoItemNoListo en vez del tipo.
+export const tipoCupo = (tipo: string, manoObraAparte: boolean | null | undefined): string =>
+  tipo === "obra" && manoObraAparte ? "obra_materiales" : tipo
+
 // Cupo de mano de obra aparte del de materiales (20270101011200, igual que
 // _cupo_usado): en un ítem con mano de obra en su APU, un contrato de mano de
 // obra usa su cupo, los demás tipos el de materiales y la obra los dos. Sin mano
@@ -706,6 +716,9 @@ export type SolicitudContratoForm = {
   // Por qué hay actividades que se pasan del presupuesto (las
   // autoriza Gerencia, 20270101004200).
   sobreTopeJustificacion: string
+  // Obra: se van a montar otros contratos para estos ítems, como uno de mano de
+  // obra (20270101011300). Solo cuenta en obra.
+  manoObraAparte: boolean
 }
 
 export type CampoSolicitud =
@@ -768,6 +781,7 @@ export type SolicitudContratoValida = {
   departamentoDomicilio: string
   datosTipo: DatosTipoContrato
   sobreTopeJustificacion: string | null
+  manoObraAparte: boolean
 }
 
 // El objeto empieza por un verbo en infinitivo ("Desarrollar", "Ejecutar"...).
@@ -797,6 +811,9 @@ export function validarSolicitud(
 
   if (!f.tipo || !TIPO_CONTRATO_POR_VALOR.has(f.tipo)) errores.tipo = "Elige el tipo de contrato."
   if (!f.contratistaId) errores.contratistaId = "Elige el contratista."
+  // Solo una obra lleva la mano de obra aparte (20270101011300).
+  const manoObraAparte = f.tipo === "obra" && f.manoObraAparte
+  const cupoTipo = tipoCupo(f.tipo, manoObraAparte)
 
   const objeto = f.objeto.trim().replace(/\s+/g, " ")
   if (objeto.length < 10) errores.objeto = "Describe el objeto del contrato."
@@ -849,12 +866,12 @@ export function validarSolicitud(
       }
       const ref = catalogo?.get(it.presupuestoItemId)
       if (ref) {
-        const noListo = motivoItemNoListo(ref, f.tipo, trabajo)
+        const noListo = motivoItemNoListo(ref, cupoTipo, trabajo)
         if (noListo) {
           errores.items = `Ítem ${ref.codigo}: no se puede contratar todavía. ${noListo}.`
           break
         }
-        const cupo = cupoActividad(ref, f.tipo, trabajo)
+        const cupo = cupoActividad(ref, cupoTipo, trabajo)
         if (!cupo) {
           errores.items = `Ítem ${ref.codigo}: el trabajo elegido ya no está en su mano de obra. Vuelve a elegirlo.`
           break
@@ -985,6 +1002,7 @@ export function validarSolicitud(
     ok: true,
     datos: {
       sobreTopeJustificacion,
+      manoObraAparte,
       tipo: f.tipo as TipoContrato,
       contratistaId: f.contratistaId,
       objeto,

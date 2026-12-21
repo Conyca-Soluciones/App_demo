@@ -230,6 +230,17 @@ export function DetalleSolicitudContrato({
                 titulo="Datos generales"
                 filas={[
                   ["Tipo de contrato", nombreTipoContrato(detalle)],
+                  // Obra con la mano de obra en otro contrato (20270101011300).
+                  ...(detalle.tipo === "obra"
+                    ? ([
+                        [
+                          "Otros contratos para estos ítems (mano de obra)",
+                          detalle.manoObraAparte
+                            ? "Sí: toma solo los materiales de cada ítem"
+                            : "No: a todo costo (materiales y mano de obra)",
+                        ],
+                      ] as FilaDatos[])
+                    : []),
                   ["Proyecto", [detalle.proyectoCodigo, detalle.proyectoNombre].filter(Boolean).join(" — ")],
                   ["Contratista", `${detalle.contratistaNombre} · ${detalle.contratistaDocumento}`],
                   ["Correo de notificación", detalle.correoNotificacion],
