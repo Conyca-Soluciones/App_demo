@@ -126,6 +126,8 @@ async function guardarSolicitud(
       // Actividades que se pasan del presupuesto: la base decide si hace
       // falta y entonces la exige (20270101004200).
       sobre_tope_justificacion: d.sobreTopeJustificacion ?? "",
+      // Obra con la mano de obra en otro contrato: cuenta como materiales (20270101011300).
+      mano_obra_aparte: d.manoObraAparte,
       // Lista de ítems de un suministro a valor global (20270101006700).
       ...(d.itemsGlobales.length > 0
         ? {
@@ -309,6 +311,10 @@ export async function listarItemsPresupuestoContrato(proyectoId: string): Promis
     valorManoObra: Number(f.valor_mano_obra ?? 0),
     contratado: Number(f.contratado),
     disponible: Number(f.disponible),
+    // Cupo por parte (20270101011200); sin las columnas, todo junto como antes.
+    contratadoObra: f.contratado_obra == null ? undefined : Number(f.contratado_obra),
+    contratadoManoObra: f.contratado_mano_obra == null ? undefined : Number(f.contratado_mano_obra),
+    contratadoMateriales: f.contratado_materiales == null ? undefined : Number(f.contratado_materiales),
     pendientes: pendientesPorItem.get(f.presupuesto_item_id)?.pendientes ?? 0,
     manoObraPendiente: pendientesPorItem.get(f.presupuesto_item_id)?.manoObra ?? false,
     manoObraPendienteSinDividir: pendientesPorItem.get(f.presupuesto_item_id)?.manoObraSinDividir ?? false,

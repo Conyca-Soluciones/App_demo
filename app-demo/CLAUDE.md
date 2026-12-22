@@ -3852,6 +3852,51 @@ para autorizar". El otrosí sigue con el tope de siempre (decisión: el otrosí 
   pendientes: `contrato_sobre_tope`. En Pre-aprobación, el filtro "En Gerencia" las incluye.
 - La migración va ANTES del código (el detalle lee las columnas nuevas).
 
+## Cupo de mano de obra aparte del de materiales (2026-12-18)
+
+`20270101011200_cupo_mano_obra_y_materiales.sql` (reversa en `supabase/reversa/`; va ANTES del código), decisión de la
+usuaria. Caso: el suministro de concreto CJ-001-0010 (Inversora Furatena) tomó toda la cantidad de 68 ítems y la mano de
+obra de esos ítems quedó sin cupo. Antes cada ítem tenía UN cupo de cantidad para todos los tipos de contrato.
+- En un ítem con mano de obra en su APU (`_tope_mano_obra_item` > 0): un contrato de **mano de obra** usa el cupo de mano
+  de obra (completa o por trabajo, como antes); **obra** (todo costo) usa los dos; los **demás tipos** (suministro,
+  alquiler...) el de materiales, y su tope de valor unitario es el valor del ítem MENOS la mano de obra
+  (`_tope_valor_unitario_item`), para que entre los dos no se pasen del ítem. Un ítem sin mano de obra sigue con un solo
+  cupo para todos.
+- La regla vive en `_cupo_usado(t, moc, mot, mat, separado, tipo)` (t = obra, moc = mano de obra completa, mot = trabajo,
+  mat = demás tipos) y `_contratado_linea(presupuesto, código, trabajo, tipo)` (la de 3 parámetros sigue: todo junto). La
+  usan `_guardar_solicitud_contrato`, `_normalizar_actividades_otrosi`, `actividades_para_otrosi` (según el tipo del
+  contrato) y `trabajos_items_contrato` (los materiales no le quitan cupo a un trabajo).
+  `items_presupuesto_para_contrato` devuelve además `contratado_obra`, `contratado_mano_obra` y `contratado_materiales`;
+  en TS `contratadoPara` / `disponibleItem` (lib/contratos.ts, pruebas en `tests/cupo-contratos.test.ts`) dan lo
+  disponible según el tipo del formulario. Pasarse sigue yendo a Gerencia. Los contratos ya hechos no cambian.
+
+## Obra con la mano de obra en otro contrato (2026-12-21)
+
+`20270101011300_obra_mano_obra_aparte.sql` (reversa en `supabase/reversa/`; va ANTES del código: la app lee y manda
+`contratos.mano_obra_aparte`), decisión del usuario. Caso: el contratista del concreto (CJ-001-0010, suministro) pidió
+pasar a contrato de obra para que el IVA vaya sobre el AIU; Gerencia lo autorizó, pero la plataforma no dejaba: sus 67
+ítems son subcontrato de mano de obra (no van en obra) y la obra a todo costo toma también el cupo de mano de obra que
+usa el CJ-001-0011.
+- **Cambiar el tipo** de un contrato ya era posible y se sigue haciendo igual: quien lo pidió pulsa "Modificar
+  solicitud" (vuelve a devuelta) y en "Corregir y reenviar" elige otro tipo. Al pasar a obra se piden los documentos,
+  la póliza y los datos de pago de obra.
+- En un contrato de **obra** la solicitud pregunta "¿Se van a montar otros contratos para estos ítems, como un contrato
+  de mano de obra?" (casilla en la sección Tipo de contrato; el detalle lo muestra). Si sí, el contrato sigue siendo de
+  obra (minuta, documentos, póliza, AIU), pero ante el presupuesto cuenta como los demás tipos (materiales,
+  20270101011200): cupo de materiales, tope = ítem menos su mano de obra y sin la regla de la modalidad (como un
+  suministro). Sin la casilla, obra sigue a todo costo.
+- Por dentro es el tipo de cupo `'obra_materiales'`: `_tipo_cupo_contrato(tipo, mano_obra_aparte)` en SQL y
+  `tipoCupo` en `lib/contratos.ts`; se le pasa a `_cupo_usado`, `_tope_valor_unitario_item`/`_tope_linea_contrato`,
+  `_motivo_linea_no_lista` y en TS a `contratadoPara`, `topeValorUnitario`, `cupoActividad` y `motivoItemNoListo` en vez
+  del tipo. Lo contratado de un contrato así cuenta en la parte de materiales (`_contratado_linea`,
+  `items_presupuesto_para_contrato`, `actividades_para_otrosi`; `trabajos_items_contrato` no lo cuenta). El otrosí usa
+  el mismo tope (`actividades_para_otrosi` devuelve `tipo_cupo`). Pruebas en `tests/cupo-contratos.test.ts`.
+- Probada sobre la base viva en una transacción deshecha (CJ-001-0010): como obra sin la casilla, 67 ítems no listos y
+  el cupo de mano de obra de 20 ítems cambia; con la casilla, 0 no listos y cupo y tope iguales a los del suministro en
+  los 68 ítems.
+- La plantilla de la minuta de obra dice "ejecutar a todo costo" en la primera cláusula: con la casilla, Jurídica la
+  ajusta en "Cláusulas" (no se cambió la plantilla).
+
 ## Mano de obra dividida en trabajos (2026-11-19)
 
 `20270101004400_trabajos_mano_obra.sql` (reversa en `supabase/reversa/`; decisiones del usuario). Caso:
@@ -5718,6 +5763,8 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101010900` alquiler de vehículo o maquinaria: SOAT y técnico-mecánica opcionales.
 `20270101011000` Drive: factura o cuenta de cobro de cada pago pagado en Pagos/Soportes/<semana>/REF - tercero.
 `20270101011100` relación de gastos de caja menor hasta 50 MB (bucket `requisiciones_admin`).
+`20270101011200` cupo de mano de obra aparte del de materiales en los contratos.
+`20270101011300` contrato de obra con la mano de obra en otro contrato (cuenta como materiales).
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).

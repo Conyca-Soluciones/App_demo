@@ -40,7 +40,9 @@ import {
   numero,
   sinManoObraEnApu,
   motivoItemNoListo,
+  tipoCupo,
   topeValorUnitario,
+  disponibleItem,
   cupoActividad,
   tieneTrabajos,
   totalAnexo,
@@ -115,6 +117,7 @@ export const FORMULARIO_VACIO: SolicitudContratoForm = {
   actas: "",
   exigeGarantia: "",
   sobreTopeJustificacion: "",
+  manoObraAparte: false,
 }
 
 const siNo = (v: boolean | undefined): "" | "si" | "no" => (v === undefined ? "" : v ? "si" : "no")
@@ -123,6 +126,7 @@ const siNo = (v: boolean | undefined): "" | "si" | "no" => (v === undefined ? ""
 function formularioDesde(d: SolicitudContratoDetalle): SolicitudContratoForm {
   return {
     sobreTopeJustificacion: d.sobreTopeJustificacion ?? "",
+    manoObraAparte: d.manoObraAparte === true,
     tipo: d.tipo,
     contratistaId: d.contratistaId,
     objeto: d.objeto,
@@ -581,6 +585,9 @@ export function SolicitudContratoForm({
   const [f, setF] = useState<SolicitudContratoForm>(() =>
     edicion ? formularioDesde(edicion) : inicial ? inicial.form : FORMULARIO_VACIO
   )
+  // Cómo cuenta este contrato ante el presupuesto: una obra con la mano de obra
+  // en otro contrato cuenta como materiales (20270101011300).
+  const cupoTipo = tipoCupo(f.tipo, f.manoObraAparte)
   // Id del contrato que se va a crear: los documentos del borrador ya van en su carpeta.
   const [contratoNuevoId, setContratoNuevoId] = useState(() => inicial?.contratoId ?? crypto.randomUUID())
   // Borrador guardado: cuándo y qué documentos usa (los que dejen de usarse se borran).
@@ -645,10 +652,20 @@ export function SolicitudContratoForm({
           const extra = propia + (propiasTrabajo.get(`${i.id}|${t.categoriaId}`) ?? 0)
           return extra ? { ...t, contratado: t.contratado - extra, disponible: Math.max(i.cantidad - (t.contratado - extra), 0) } : t
         })
-        return [
-          i.id,
-          propia ? { ...i, contratado: i.contratado - propia, disponible: Math.max(i.cantidad - (i.contratado - propia), 0), trabajos } : { ...i, trabajos },
-        ]
+        if (!propia) return [i.id, { ...i, trabajos }]
+        // Lo propio sale también de la parte de su tipo (20270101011200).
+        // Una obra con la mano de obra aparte cuenta en materiales (20270101011300).
+        const tipoPropio = edicion ? tipoCupo(edicion.tipo, edicion.manoObraAparte) : ""
+        const parte =
+          tipoPropio === "obra" ? "contratadoObra" : tipoPropio === "mano_obra" ? "contratadoManoObra" : "contratadoMateriales"
+        const ajustado = {
+          ...i,
+          contratado: i.contratado - propia,
+          disponible: Math.max(i.cantidad - (i.contratado - propia), 0),
+          trabajos,
+          ...(i[parte] !== undefined ? { [parte]: Math.max(i[parte]! - propia, 0) } : {}),
+        }
+        return [i.id, ajustado]
       })
     )
   }, [catalogo, edicion])
@@ -675,7 +692,7 @@ export function SolicitudContratoForm({
     f.anexoTipo === "valores_unitarios" &&
     f.items.some((it) => {
       const ref = it.presupuestoItemId ? catalogoPorId.get(it.presupuestoItemId) : undefined
-      const cupo = ref ? cupoActividad(ref, f.tipo, it.manoObraCategoriaId) : null
+      const cupo = ref ? cupoActividad(ref, cupoTipo, it.manoObraCategoriaId) : null
       const v = leerNumero(it.valorUnitario)
       const c = leerNumero(it.cantidad)
       return Boolean(cupo && ((v !== null && v > cupo.tope) || (c !== null && c > cupo.disponible)))
@@ -706,13 +723,13 @@ export function SolicitudContratoForm({
     () =>
       catalogoAjustado.map((i) => ({
         ...i,
-        valorUnitario: topeValorUnitario(i, f.tipo),
+        valorUnitario: topeValorUnitario(i, cupoTipo),
         // Con trabajos, el ítem sigue disponible mientras algún trabajo tenga cupo.
         disponible: tieneTrabajos(i, f.tipo)
-          ? Math.max(i.disponible, ...i.trabajos!.map((t) => t.disponible))
-          : i.disponible,
+          ? Math.max(disponibleItem(i, cupoTipo), ...i.trabajos!.map((t) => t.disponible))
+          : disponibleItem(i, cupoTipo),
       })),
-    [catalogoAjustado, f.tipo]
+    [catalogoAjustado, f.tipo, cupoTipo]
   )
 
   function cambiar<K extends keyof SolicitudContratoForm>(campo: K, valor: SolicitudContratoForm[K], error?: CampoSolicitud) {
@@ -951,6 +968,24 @@ export function SolicitudContratoForm({
             )
           })}
         </div>
+        {f.tipo === "obra" && (
+          <div className="space-y-1 rounded-md border bg-muted/30 p-3">
+            <label className="flex cursor-pointer items-start gap-2 text-sm">
+              <Checkbox
+                checked={f.manoObraAparte}
+                onCheckedChange={(v) => cambiar("manoObraAparte", v === true, "items")}
+                disabled={enviando}
+                className="mt-0.5"
+              />
+              ¿Se van a montar otros contratos para estos ítems, como un contrato de mano de obra?
+            </label>
+            <p className="text-xs text-muted-foreground">
+              {f.manoObraAparte
+                ? "Sí: este contrato toma solo la parte de materiales de cada ítem (el valor del ítem menos su mano de obra) y la mano de obra queda libre para su propio contrato."
+                : "No: es a todo costo; toma el ítem completo (materiales y mano de obra)."}
+            </p>
+          </div>
+        )}
         <MensajeError texto={errores.tipo} />
       </Seccion>
 
@@ -1178,9 +1213,9 @@ export function SolicitudContratoForm({
                     const subtotal = c !== null && v !== null ? c * v : null
                     // Cupo de la actividad: la mano de obra completa o un trabajo (20270101004400).
                     const conTrabajos = Boolean(ref && tieneTrabajos(ref, f.tipo))
-                    const cupo = ref ? cupoActividad(ref, f.tipo, it.manoObraCategoriaId) : null
+                    const cupo = ref ? cupoActividad(ref, cupoTipo, it.manoObraCategoriaId) : null
                     // Con trabajos, lo que frena depende del trabajo elegido (20270101007900).
-                    const noListo = ref ? motivoItemNoListo(ref, f.tipo, conTrabajos ? it.manoObraCategoriaId || null : undefined) : null
+                    const noListo = ref ? motivoItemNoListo(ref, cupoTipo, conTrabajos ? it.manoObraCategoriaId || null : undefined) : null
                     const disponible = cupo?.disponible ?? 0
                     const excedeCantidad = Boolean(cupo && c !== null && c > disponible)
                     const tope = cupo?.tope ?? 0
@@ -1205,7 +1240,7 @@ export function SolicitudContratoForm({
                                     aria-label={`Trabajo ${i + 1}`}
                                     value={it.manoObraCategoriaId ?? ""}
                                     onChange={(e) => {
-                                      const nuevo = cupoActividad(ref, f.tipo, e.target.value)
+                                      const nuevo = cupoActividad(ref, cupoTipo, e.target.value)
                                       cambiarItem({
                                         manoObraCategoriaId: e.target.value,
                                         valorUnitario: nuevo ? numero(nuevo.tope) : it.valorUnitario,
@@ -1214,7 +1249,7 @@ export function SolicitudContratoForm({
                                     disabled={enviando}
                                     className={`${claseCampo(!cupo)} my-1`}
                                   >
-                                    <option value="" disabled={Boolean(motivoItemNoListo(ref, f.tipo, null))}>
+                                    <option value="" disabled={Boolean(motivoItemNoListo(ref, cupoTipo, null))}>
                                       Mano de obra completa (todos los trabajos)
                                     </option>
                                     {ref.trabajos!.map((t, k) =>
@@ -1271,7 +1306,7 @@ export function SolicitudContratoForm({
                             )}
                             <SelectorItemPresupuesto
                               etiqueta={`Ítem del presupuesto ${i + 1}`}
-                              tipo={f.tipo}
+                              tipo={cupoTipo}
                               conAgotados
                               catalogo={catalogoParaSelector}
                               excluir={itemsUsados}
@@ -1288,7 +1323,7 @@ export function SolicitudContratoForm({
                                   const libres = real.trabajos!.filter((t) => !t.pendiente && !usados.has(t.categoriaId))
                                   trabajo = (libres.find((t) => t.disponible > 0) ?? libres[0])?.categoriaId ?? ""
                                 }
-                                const cupoNuevo = real ? cupoActividad(real, f.tipo, trabajo) : null
+                                const cupoNuevo = real ? cupoActividad(real, cupoTipo, trabajo) : null
                                 cambiarItem({
                                   presupuestoItemId: item.id,
                                   manoObraCategoriaId: trabajo,

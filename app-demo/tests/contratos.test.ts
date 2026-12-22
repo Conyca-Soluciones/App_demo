@@ -60,6 +60,7 @@ const base: SolicitudContratoForm = {
   actas: "",
   exigeGarantia: "si",
   sobreTopeJustificacion: "",
+  manoObraAparte: false,
 }
 
 const errores = (f: Partial<SolicitudContratoForm>, catalogo?: Map<string, ItemPresupuestoContrato>) => {

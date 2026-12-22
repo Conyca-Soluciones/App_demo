@@ -875,5 +875,14 @@ select * from (
   union all
   select '20270101010900_alquiler_soat_opcional',
          not ('soat' = any ((public.documentos_tipo_contrato('alquiler_vehiculo')).obligatorios))
+  union all
+  select '20270101011200_cupo_mano_obra_y_materiales',
+         exists (select 1 from pg_proc where proname = '_cupo_usado')
+  union all
+  select '20270101011300_obra_mano_obra_aparte',
+         exists (select 1 from information_schema.columns
+                  where table_schema = 'public' and table_name = 'contratos' and column_name = 'mano_obra_aparte')
+         and position('v_tipo_cupo' in pg_get_functiondef(
+               'public._guardar_solicitud_contrato(uuid,jsonb,jsonb,jsonb,jsonb,jsonb,boolean)'::regprocedure)) > 0
 ) t
 order by 1;

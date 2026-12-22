@@ -340,7 +340,7 @@ function FormularioOtrosi({
       ? leerActividadesOtrosi(acts, {
           anexo: cargaActs.datos.anexo,
           catalogo: cargaActs.datos.catalogo,
-          topeDe: (item) => topeValorUnitario(item, cargaActs.datos!.tipo),
+          topeDe: (item) => topeValorUnitario(item, cargaActs.datos!.tipoCupo),
         })
       : null
   const totalActs = lecturaActs?.ok ? lecturaActs.total : 0
@@ -844,8 +844,8 @@ function ActividadesOtrosi({
 }) {
   const catalogoPorId = useMemo(() => new Map(datos.catalogo.map((c) => [c.id, c])), [datos.catalogo])
   const catalogoConTope = useMemo(
-    () => datos.catalogo.map((c) => ({ ...c, valorUnitario: topeValorUnitario(c, datos.tipo) })),
-    [datos.catalogo, datos.tipo]
+    () => datos.catalogo.map((c) => ({ ...c, valorUnitario: topeValorUnitario(c, datos.tipoCupo) })),
+    [datos.catalogo, datos.tipoCupo]
   )
   const usados = new Set(form.nuevas.map((n) => n.presupuestoItemId).filter(Boolean))
   const cambiarNueva = (i: number, cambio: Partial<ActividadesOtrosiForm["nuevas"][number]>) =>
@@ -912,7 +912,7 @@ function ActividadesOtrosi({
         <div className="space-y-2">
           {form.nuevas.map((n, i) => {
             const item = n.presupuestoItemId ? catalogoPorId.get(n.presupuestoItemId) : undefined
-            const tope = item ? topeValorUnitario(item, datos.tipo) : 0
+            const tope = item ? topeValorUnitario(item, datos.tipoCupo) : 0
             const cantidad = leerNumero(n.cantidad)
             const vu = leerNumero(n.valorUnitario)
             return (
