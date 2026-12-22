@@ -2116,6 +2116,10 @@ Salen de la revisión por roles (`docs/agentes/revisiones/2026-10-19/`, E1).
   proyecto suma el BRUTO (lo que cuesta la obra) y lo dice "(bruto)"; A&F paga
   el NETO ("Valor a pagar") y debajo muestra "Bruto del acta" (`actaBruto`, del
   embed `acta:actas(valor_bruto)`; sale solo si quien consulta lee el acta).
+- **Liquidación visible después de liquidar** (2026-12-22, decisión del usuario, para Financiera): Liquidados, PSE y
+  Dispersados llevan Valor documento y las columnas de la liquidación (`colsLiquidacion`; por eso también salen en
+  Descargar), y la ventana de un pago dispersado muestra el recuadro Liquidación solo para consulta
+  (`verLiquidacion`). "Todos" sigue igual: va sin scroll de lado.
 - **Descargar el Consolidado** (2026-12-16, decisiones del usuario; sin migración): botón "Descargar" en todas las
   pestañas. Baja un ZIP con `consolidado.xlsx` (las columnas que muestra la pestaña, de TODAS las páginas con los
   filtros, más total y columna Soportes con enlace RELATIVO al archivo o carpeta dentro del ZIP) y

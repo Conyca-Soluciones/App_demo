@@ -222,6 +222,9 @@ function Contenido({
   // Ya liquidado: sus valores no se cambian ni se observa (20270101000500).
   const liquidado = pago.liquidacionEstado === "liquidado"
   const legalizacionCaja = cajaMenor && cajaMenor.cuadro === pago.requisicionAdminId ? cajaMenor.legalizacion : null
+  // Ya dispersado o pagado: la liquidación se sigue viendo, solo para consulta.
+  const dispersado = pago.estado === "dispersado"
+  const verLiquidacion = enLiquidacion || (dispersado && pago.liquidacionEstado != null)
   const puedeLiquidarAqui = puedeLiquidar && enLiquidacion && !liquidado
   // El de caja menor no se escribe aquí: sus valores son la suma de los gastos.
   const editable = puedeLiquidarAqui && !legalizacionCaja
@@ -495,7 +498,7 @@ function Contenido({
       {error && <div className="rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
       {aviso && <div className="rounded-md border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-800">{aviso}</div>}
 
-      {enLiquidacion && (
+      {verLiquidacion && (
         <div className="space-y-3 rounded-md border p-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="text-sm font-medium">Liquidación</h3>
@@ -572,8 +575,12 @@ function Contenido({
           )}
           {liquidado && (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-muted-foreground">Liquidado: los valores se ven pero no se cambian. Para corregirlos, devuélvelo a Por liquidar.</p>
-              {(puedeLiquidar || puedeGestionar) && (
+              <p className="text-xs text-muted-foreground">
+                {dispersado
+                  ? "Ya se pagó: la liquidación es solo de consulta."
+                  : "Liquidado: los valores se ven pero no se cambian. Para corregirlos, devuélvelo a Por liquidar."}
+              </p>
+              {!dispersado && (puedeLiquidar || puedeGestionar) && (
                 <Button size="sm" variant="outline" disabled={ocupado !== null} onClick={devolverAPorLiquidar}>
                   {ocupado === "devolver" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Undo2 className="mr-1.5 h-4 w-4" />}
                   Devolver a Por liquidar

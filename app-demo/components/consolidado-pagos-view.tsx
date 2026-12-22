@@ -938,9 +938,9 @@ export function ConsolidadoPagosView({
       : enLiquidacion
         ? [...base, colDocumento, colSolicita, ...colsLiquidacion, colValorAPagar, colComentarios, colSoporte]
         : etapa === "liquidado" || enPse
-          ? [...base, colCuenta, ...(enPse ? [colInfoPse] : []), colValorAPagar, colComentarios, colSoporte]
+          ? [...base, colCuenta, ...(enPse ? [colInfoPse] : []), colDocumento, ...colsLiquidacion, colValorAPagar, colComentarios, colSoporte]
           : etapa === "dispersado"
-            ? [...base, colCuenta, colValorAPagar, colComentarios, colSoporte, colDispersor]
+            ? [...base, colCuenta, colDocumento, ...colsLiquidacion, colValorAPagar, colComentarios, colSoporte, colDispersor]
           : [...base, colCuenta, colProyecto, colSolicita, colDocumento, colValorAPagar, colEtapa, colSoporte]),
   ]
   const camposTarjeta = columnas.map((c) => c.clave).filter((c) => !["sel", "item", "semana", "empresa", "tercero"].includes(c))
