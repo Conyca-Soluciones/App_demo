@@ -382,7 +382,7 @@ function columnasDetalle({ nomina, onSoporte }: { nomina: boolean; onSoporte?: (
         ),
     },
     // Pago de cada ítem (una fila del consolidado); A&F los aprueba o rechaza
-    // juntos, con la requisición.
+    // juntos o por separado (20270101011400).
     {
       clave: "pago",
       titulo: "Pago",

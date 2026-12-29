@@ -35,7 +35,7 @@ export async function listarPagosAprobacion(
     .order("id", { ascending: true })
 
   // Una requisición administrativa sale en UNA fila (el pago de su ítem 1):
-  // se aprueba completa, como una orden de compra.
+  // una por lote. Al resolver solo algunos pagos, lo resuelto pasa a otro lote.
   query = query.or("requisicion_admin_id.is.null,requisicion_admin_principal.eq.true")
   // Saldos de actas con avance que esperan que se decida pagarlos.
   if (filtros.estado === "pendientes") query = query.in("estado", ESTADOS_PENDIENTES)
@@ -134,6 +134,26 @@ export async function obtenerRequisicionAdminAprobacion(id: string): Promise<Req
   const { data, error } = await supabase.rpc("detalle_requisicion_admin", { p_id: id })
   if (error) throw new Error(error.message)
   return mapDetalleReqAdmin(data)
+}
+
+// Solo algunos pagos de un cuadro (20270101011400): los demás siguen por aprobar.
+export async function resolverPagosRequisicionAdmin(
+  requisicionId: string,
+  pagoIds: string[],
+  aprobar: boolean,
+  motivo: string | null
+): Promise<void> {
+  await requerirAccion("aprobar_pagos")
+  if (pagoIds.length === 0) throw new Error("Marca al menos un pago.")
+  if (!aprobar && !motivo?.trim()) throw new Error("El motivo de rechazo es obligatorio.")
+  const supabase = await createClient()
+  const { error } = await supabase.rpc("resolver_pagos_requisicion_admin", {
+    p_id: requisicionId,
+    p_pagos: pagoIds,
+    p_aprobar: aprobar,
+    p_motivo: motivo?.trim() || null,
+  })
+  if (error) throw new Error(error.message)
 }
 
 // La requisición completa (todos sus pagos por aprobar a la vez, como una

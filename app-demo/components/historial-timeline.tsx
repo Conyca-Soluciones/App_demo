@@ -95,6 +95,9 @@ const EVENTOS_REQUISICION_ADMIN: Record<string, { etiqueta: string; tono: "ok" |
   reenviada: { etiqueta: "Cuadro de pagos corregido y enviado otra vez", tono: "neutro" },
   aprobada: { etiqueta: "Aprobada por A&F", tono: "ok" },
   rechazada: { etiqueta: "Rechazada por A&F", tono: "malo" },
+  // Pagos del cuadro resueltos por separado (20270101011400).
+  pagos_aprobados: { etiqueta: "Pagos aprobados por A&F", tono: "ok" },
+  pagos_rechazados: { etiqueta: "Pagos rechazados por A&F", tono: "malo" },
   cancelada: { etiqueta: "Cuadro de pagos cancelado", tono: "malo" },
   // Anticipos (20270101009200).
   saldo_solicitado: { etiqueta: "Saldo del anticipo listo para pagar", tono: "neutro" },
@@ -627,6 +630,8 @@ export function detalleEvento(e: EventoHistorial, tipo: TipoHistorial): string[]
       return [
         `${d.codigo ?? ""} · saldo ${pesosTexto(d.valor)}${d.saldo ? ` · ${d.saldo}` : ""}${d.automatico ? " · la app lo pidió por la fecha" : ""}`,
       ]
+    if (e.evento === "pagos_aprobados" || e.evento === "pagos_rechazados")
+      return [`${d.quien ?? ""} · ${pesosTexto(d.valor)}`, ...(d.quedan > 0 ? [`Quedan ${d.quedan} por aprobar`] : [])]
     if (d.saldo_de)
       return [`Saldo del anticipo ${d.saldo_de} · ${pesosTexto(d.valor)}${d.automatico ? " · la app lo pidió por la fecha" : ""}`]
     if (d.items != null && d.valor != null)

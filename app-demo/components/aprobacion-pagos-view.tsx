@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { AlertTriangle, Check, History, Loader2, RotateCcw, Split, Undo2, X } from "lucide-react"
+import { AlertTriangle, Check, History, ListChecks, Loader2, RotateCcw, Split, Undo2, X } from "lucide-react"
 import { pedirTexto } from "@/components/ui/confirmar"
 import { HistorialDialog } from "@/components/historial-timeline"
 import { Badge } from "@/components/ui/badge"
@@ -15,6 +15,7 @@ import { PanelFiltros } from "@/components/panel-filtros"
 import { ConfirmarAprobacion } from "@/components/confirmar-aprobacion"
 import { obtenerMiFirma, type MiFirma } from "@/app/(app)/firma/actions"
 import { EVENTO_ABRIR_MI_FIRMA, EVENTO_FIRMA_GUARDADA } from "@/lib/firmas"
+import { ResolverCuadroPagosDialog } from "@/components/resolver-cuadro-pagos-dialog"
 import { PaginacionSimple } from "@/components/paginacion-simple"
 import { TablaExcel, type ColumnaExcel } from "@/components/tabla-excel"
 import { OrdenCompraDetalleView } from "@/components/orden-compra-detalle-view"
@@ -24,6 +25,7 @@ import {
   aprobarPago,
   aprobarPagoActa,
   aprobarRequisicionAdminPago,
+  resolverPagosRequisicionAdmin,
   listarPagosAprobacion,
   obtenerRequisicionAdminAprobacion,
   rechazarPago,
@@ -63,8 +65,9 @@ const ESTADOS_FILTRO: { valor: FiltroEstado; etiqueta: string }[] = [
   { valor: "rechazado", etiqueta: "Rechazados" },
 ]
 
-// Una requisición administrativa sale en una fila con el total de su cuadro y
-// se aprueba o rechaza completa, como una orden de compra.
+// Una requisición administrativa sale en una fila con el total de lo que tiene
+// por resolver. Con varios pagos se marca cuáles se aprueban o se rechazan.
+const esCuadroVarios = (p: Pago) => (p.requisicionAdminLote?.items ?? 0) > 1
 const textoAnticiposLote = (p: Pago) => {
   const detalle = p.requisicionAdminLote?.detalle ?? []
   const uno = detalle.length === 1 ? textoAnticipoPa(detalle[0].tipo, detalle[0].anticipoPorcentaje) : null
@@ -86,8 +89,7 @@ const origenFila = (p: Pago) =>
     ? `${p.requisicionAdminLote.detalle.find((d) => d.codigo)?.codigo} y ${p.requisicionAdminLote.items - 1} más`
     : p.origen
 
-// Desglose de un cuadro de pagos administrativos: se aprueba completo, pero se
-// ve cada pago. Con <span> (va también dentro del texto de la confirmación).
+// Desglose de un cuadro de pagos administrativos: se ve cada pago. Con <span> (va también dentro del texto de la confirmación).
 function DesglosePa({ pago, compacto = false }: { pago: Pago; compacto?: boolean }) {
   const lote = pago.requisicionAdminLote
   if (!lote || lote.detalle.length === 0) return null
@@ -206,6 +208,9 @@ export function AprobacionPagosView({
   const [rechazando, setRechazando] = useState<Pago | null>(null)
   // Aprobar un pago pide confirmación (ver ConfirmarAprobacion): es dinero.
   const [porAprobar, setPorAprobar] = useState<Pago | null>(null)
+  // Cuadro con varios pagos: se marca cuáles se aprueban o se rechazan.
+  const [resolviendo, setResolviendo] = useState<Pago | null>(null)
+  const [errorCuadro, setErrorCuadro] = useState<string | null>(null)
   // Aprobar el pago de una OC o un acta la firma con la firma de quien aprueba.
   // Sin firma registrada se aprueba igual (sin la imagen, se completa al
   // registrarla): se avisa antes de confirmar para que no pase en silencio.
@@ -334,6 +339,22 @@ export function AprobacionPagosView({
     } finally {
       setProcesandoId(null)
       setPorAprobar(null)
+    }
+  }
+
+  async function handleResolverCuadro(pagoIds: string[], aprobar: boolean, motivo: string | null) {
+    if (!resolviendo?.requisicionAdminId) return
+    setProcesandoId(resolviendo.id)
+    setErrorCuadro(null)
+    try {
+      await resolverPagosRequisicionAdmin(resolviendo.requisicionAdminId, pagoIds, aprobar, motivo)
+      setResolviendo(null)
+      // La fila cambia (total, pagos que quedan): se vuelve a consultar.
+      cargar()
+    } catch (e) {
+      setErrorCuadro(e instanceof Error ? e.message : "No se pudieron resolver los pagos.")
+    } finally {
+      setProcesandoId(null)
     }
   }
 
@@ -559,6 +580,21 @@ export function AprobacionPagosView({
               <Check className="mr-1.5 h-4 w-4" />
               Pagar saldo
             </Button>
+          ) : puedeAprobar && p.estado === "solicitado" && esCuadroVarios(p) ? (
+            <Button
+              size="sm"
+              className="h-8 px-2.5"
+              disabled={procesandoId === p.id}
+              onClick={() => {
+                setErrorCuadro(null)
+                setResolviendo(p)
+              }}
+              title="Aprobar o rechazar cada pago del cuadro"
+              aria-label={`Revisar los pagos de ${origenFila(p) || "—"}`}
+            >
+              <ListChecks className="mr-1.5 h-4 w-4" />
+              Revisar {p.requisicionAdminLote?.items} pagos
+            </Button>
           ) : puedeAprobar && p.estado === "solicitado" ? (
           <div className="contents">
             <Button
@@ -637,7 +673,7 @@ export function AprobacionPagosView({
           cargando={cargando}
           onConsultar={handleConsultar}
           onLimpiar={limpiar}
-          ayuda="Aquí se aprueban las órdenes de compra: aprobar su pago único o su anticipo aprueba la orden y rechazarlo la rechaza (el origen la abre). También los saldos, los pagos de las actas de contratos (aprobar o rechazar el pago aprueba o rechaza el acta) y los pagos administrativos (una fila por cuadro de pagos, que se aprueba completo; el origen lo abre)."
+          ayuda="Aquí se aprueban las órdenes de compra: aprobar su pago único o su anticipo aprueba la orden y rechazarlo la rechaza (el origen la abre). También los saldos, los pagos de las actas de contratos (aprobar o rechazar el pago aprueba o rechaza el acta) y los pagos administrativos (una fila por cuadro de pagos: si trae varios, marcas cuáles apruebas o rechazas; el origen lo abre)."
         >
           <div className="space-y-1.5">
             <Label>Estado</Label>
@@ -826,24 +862,27 @@ export function AprobacionPagosView({
         </DialogContent>
       </Dialog>
 
+      {resolviendo && (
+        <ResolverCuadroPagosDialog
+          pago={resolviendo}
+          procesando={procesandoId === resolviendo.id}
+          error={errorCuadro}
+          onResolver={handleResolverCuadro}
+          onCerrar={() => setResolviendo(null)}
+        />
+      )}
+
       <ConfirmarAprobacion
         abierta={porAprobar !== null}
-        titulo={
-          porAprobar?.requisicionAdminLote
-            ? `¿Aprobar la requisición completa (${porAprobar.requisicionAdminLote.items} ${porAprobar.requisicionAdminLote.items === 1 ? "pago" : "pagos"} por ${formatoMoneda(porAprobar.requisicionAdminLote.total)})?`
-            : `¿Aprobar el pago de ${porAprobar ? formatoMoneda(porAprobar.valor) : ""}?`
-        }
+        titulo="¿Aprobar este pago?"
         detalle={
-          porAprobar?.requisicionAdminLote ? (
+          porAprobar ? (
             <>
-              Se aprueban juntos; cada pago pasa al consolidado.
-              <DesglosePa pago={porAprobar} />
-            </>
-          ) : porAprobar ? (
-            <>
-              {`${terceroFila(porAprobar) ?? "Sin tercero"}${porAprobar.origen ? ` · ${porAprobar.origen}` : ""}${
-                porAprobar.proyectoCodigo ? ` · ${porAprobar.proyectoCodigo}` : ""
-              }. ${porAprobar.concepto}`}
+              <span className="mb-2 block rounded-md border bg-muted/40 px-3 py-2 text-base font-semibold break-words text-foreground">
+                {porAprobar.requisicionAdminLote?.detalle[0]?.factura ?? terceroFila(porAprobar) ?? "Sin tercero"}
+                <span className="block text-xl tabular-nums">{formatoMoneda(valorFila(porAprobar))}</span>
+              </span>
+              {[porAprobar.origen, porAprobar.proyectoCodigo, porAprobar.concepto].filter(Boolean).join(" · ")}
               {sinFirma && (porAprobar.ordenCompraId || porAprobar.actaId) && (
                 <span className="mt-2 block rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-amber-900">
                   No tienes firma registrada: {porAprobar.actaId ? "el acta" : "la orden de compra"} queda aprobada sin tu firma
@@ -950,7 +989,7 @@ export function AprobacionPagosView({
 
 // Detalle de la requisición administrativa de un pago: sus ítems (con la cuenta
 // completa para A&F) y el estado del pago de cada uno. Se aprueban o rechazan
-// en la lista, pago por pago.
+// en la lista.
 function VerRequisicionAdminPago({ id, onCerrar, acciones }: { id: string; onCerrar: () => void; acciones?: React.ReactNode }) {
   const [carga, setCarga] = useState<{ id: string; detalle: RequisicionAdminDetalle | null; error: string | null } | null>(null)
 
