@@ -21,6 +21,7 @@
 -- Va ANTES del código. Reversa en supabase/reversa/.
 -- ---------------------------------------------------------------------------
 
+begin;
 set local lock_timeout = '10s';
 
 create or replace function public.resolver_pagos_requisicion_admin(
@@ -243,3 +244,5 @@ select pg_temp._parche('_pendientes_de',
                where g.requisicion_admin_id = ra.id and g.estado = 'solicitado') y
     ) x on x.n > 0
    where v_aprobar_pagos and ra.estado = 'por_aprobar'$b$);
+
+commit;

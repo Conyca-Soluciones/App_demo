@@ -4,6 +4,7 @@ import { after } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { congelarPdfOrdenCompra } from "@/lib/documentos-firmados"
 import { obtenerPermisosRol, requerirAccion, requerirPestana } from "@/lib/permisos"
+import type { ResultadoAccion } from "@/lib/caja-menor"
 import { cortarPagina, rangoPagina } from "@/lib/paginacion"
 import { CAMPOS_PAGO, CAMPOS_PAGO_TERCERO_INNER, conProyectos, mapPago } from "@/lib/pagos-db"
 import { ESTADOS_PENDIENTES, type FiltrosAprobacionPagos, type Pago } from "@/lib/pagos"
@@ -126,6 +127,22 @@ export async function resolicitarPago(pagoId: string): Promise<Pago> {
   return await obtenerPago(data as string)
 }
 
+// Solo el rol Gerencia (la base lo exige): el pago rechazado vuelve a por aprobar
+// junto con su cuadro, orden de compra o acta (20270101011400). Devuelve el error
+// en vez de lanzarlo: en producción Next.js esconde el mensaje y aquí dice por qué no se puede.
+export async function deshacerRechazoPago(pagoId: string): Promise<ResultadoAccion<Pago>> {
+  try {
+    const permisos = await obtenerPermisosRol()
+    if (permisos?.rolClave !== "gerencia") throw new Error("Solo Gerencia puede deshacer el rechazo de un pago.")
+    const supabase = await createClient()
+    const { error } = await supabase.rpc("deshacer_rechazo_pago", { p_pago_id: pagoId })
+    if (error) throw new Error(error.message)
+    return { ok: true, valor: await obtenerPago(pagoId) }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo deshacer el rechazo." }
+  }
+}
+
 // Requisición administrativa de un pago (sus ítems y cuentas, para revisarla
 // antes de aprobarla).
 export async function obtenerRequisicionAdminAprobacion(id: string): Promise<RequisicionAdminDetalle> {
@@ -136,7 +153,7 @@ export async function obtenerRequisicionAdminAprobacion(id: string): Promise<Req
   return mapDetalleReqAdmin(data)
 }
 
-// Solo algunos pagos de un cuadro (20270101011400): los demás siguen por aprobar.
+// Solo algunos pagos de un cuadro (20270101011500): los demás siguen por aprobar.
 export async function resolverPagosRequisicionAdmin(
   requisicionId: string,
   pagoIds: string[],

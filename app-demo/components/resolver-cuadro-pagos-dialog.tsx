@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { formatoMoneda, textoAnticipoPa, type Pago } from "@/lib/pagos"
 
-// Cuadro de pagos administrativos con varios pagos (20270101011400): se marca
+// Cuadro de pagos administrativos con varios pagos (20270101011500): se marca
 // cuáles se aprueban o se rechazan. Ninguno viene marcado, para que nadie apruebe
 // un pago sin haberlo visto; los que no se marquen siguen por aprobar.
 export function ResolverCuadroPagosDialog({

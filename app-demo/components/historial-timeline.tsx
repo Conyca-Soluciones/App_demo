@@ -26,6 +26,7 @@ const EVENTOS: Record<string, { etiqueta: string; tono: "ok" | "malo" | "aviso" 
   creada: { etiqueta: "Orden solicitada", tono: "neutro" },
   aprobada: { etiqueta: "Orden aprobada", tono: "ok" },
   rechazada: { etiqueta: "Orden rechazada", tono: "malo" },
+  rechazo_deshecho: { etiqueta: "Gerencia deshizo el rechazo: vuelve a estar por aprobar", tono: "aviso" },
   desaprobada: { etiqueta: "Orden desaprobada / devuelta a Compras", tono: "aviso" },
   cancelada: { etiqueta: "Orden cancelada", tono: "malo" },
   entrega_actualizada: { etiqueta: "Estado de entrega", tono: "neutro" },
@@ -70,6 +71,7 @@ const EVENTOS_ACTA: Record<string, { etiqueta: string; tono: "ok" | "malo" | "av
   reenviada: { etiqueta: "Acta corregida y enviada otra vez", tono: "neutro" },
   aprobada: { etiqueta: "Acta aprobada", tono: "ok" },
   rechazada: { etiqueta: "Acta rechazada", tono: "malo" },
+  rechazo_deshecho: { etiqueta: "Gerencia deshizo el rechazo: vuelve a estar por aprobar", tono: "aviso" },
   firmada_contratista: { etiqueta: "Copia firmada por el contratista subida", tono: "ok" },
   autorizacion_solicitada: { etiqueta: "Pide depositar a otro tercero (autorización en Jurídica)", tono: "aviso" },
   autorizacion_aprobada: { etiqueta: "Jurídica autorizó depositar a otro tercero", tono: "ok" },
@@ -95,9 +97,10 @@ const EVENTOS_REQUISICION_ADMIN: Record<string, { etiqueta: string; tono: "ok" |
   reenviada: { etiqueta: "Cuadro de pagos corregido y enviado otra vez", tono: "neutro" },
   aprobada: { etiqueta: "Aprobada por A&F", tono: "ok" },
   rechazada: { etiqueta: "Rechazada por A&F", tono: "malo" },
-  // Pagos del cuadro resueltos por separado (20270101011400).
+  // Pagos del cuadro resueltos por separado (20270101011500).
   pagos_aprobados: { etiqueta: "Pagos aprobados por A&F", tono: "ok" },
   pagos_rechazados: { etiqueta: "Pagos rechazados por A&F", tono: "malo" },
+  rechazo_deshecho: { etiqueta: "Gerencia deshizo el rechazo: vuelve a estar por aprobar", tono: "aviso" },
   cancelada: { etiqueta: "Cuadro de pagos cancelado", tono: "malo" },
   // Anticipos (20270101009200).
   saldo_solicitado: { etiqueta: "Saldo del anticipo listo para pagar", tono: "neutro" },
@@ -168,6 +171,7 @@ const EVENTOS_PAGO: Record<string, { etiqueta: string; tono: "ok" | "malo" | "av
   espera_factura: { etiqueta: "Pago aprobado: espera la factura del acta", tono: "ok" },
   factura_recibida: { etiqueta: "Llegó la factura del acta: pasa a pago", tono: "neutro" },
   rechazado: { etiqueta: "Pago rechazado", tono: "malo" },
+  rechazo_deshecho: { etiqueta: "Gerencia deshizo el rechazo: vuelve a estar por aprobar", tono: "aviso" },
   anulado: { etiqueta: "Pago anulado", tono: "malo" },
   enviado_liquidar: { etiqueta: "Enviado a liquidar", tono: "neutro" },
   soporte_sinco: { etiqueta: "Soporte adjuntado (cuadro de SINCO)", tono: "ok" },

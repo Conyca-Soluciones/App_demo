@@ -1,7 +1,8 @@
--- Reversa de 20270101011400_resolver_pagos_por_separado.sql. Primero se devuelve
+-- Reversa de 20270101011500_resolver_pagos_por_separado.sql. Primero se devuelve
 -- el código. No correr con cuadros resueltos a medias: la versión anterior solo
 -- sabe aprobar o rechazar lo que quede, y al rechazar marca todo el cuadro como
 -- 'rechazada' aunque tenga pagos aprobados.
+begin;
 set local lock_timeout = '10s';
 
 do $$
@@ -154,3 +155,5 @@ select pg_temp._parche('_pendientes_de',
     from requisiciones_admin ra
     left join perfiles pf on pf.id = ra.creado_por
    where v_aprobar_pagos and ra.estado = 'por_aprobar'$b$);
+
+commit;
