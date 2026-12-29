@@ -411,6 +411,7 @@ export const ETIQUETA_EVENTO_LEGALIZACION: Record<string, string> = {
   revisada: "Financiera revisó los soportes",
   aprobada_lider: "Líder Financiera la aprobó (pasa a Gerencia)",
   aprobada_gerencia: "Gerencia aprobó el pago",
+  rechazo_deshecho: "Gerencia deshizo el rechazo: vuelve a estar por aprobar",
   liquidada: "Contabilidad liquidó todos los gastos (el pago queda liquidado)",
   devuelta: "Devuelta al responsable",
   cancelada: "Cancelada",

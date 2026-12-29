@@ -18,6 +18,7 @@ export default async function AprobacionPagosPage({ searchParams }: { searchPara
       <AprobacionPagosView
         puedeAprobar={puedeAprobar}
         puedeResolicitar={puedeResolicitar}
+        puedeDeshacerRechazo={permisos?.rolClave === "gerencia"}
         estadoInicial={estado === "saldo_acta" ? "saldo_acta" : undefined}
       />
     </MarcoPagina>

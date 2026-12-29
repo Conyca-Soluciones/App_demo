@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { AlertTriangle, Check, History, Loader2, RotateCcw, Split, Undo2, X } from "lucide-react"
-import { pedirTexto } from "@/components/ui/confirmar"
+import { confirmar, pedirTexto } from "@/components/ui/confirmar"
 import { HistorialDialog } from "@/components/historial-timeline"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -30,6 +30,7 @@ import {
   rechazarRequisicionAdminPago,
   resolicitarPago,
   devolverOrdenACompras,
+  deshacerRechazoPago,
 } from "@/app/(app)/ayf/aprobacion-pagos/actions"
 import {
   ESTADOS_PENDIENTES,
@@ -50,6 +51,7 @@ import { formatearFechaSinHora } from "@/lib/fechas"
 import { lunesDeLaSemana } from "@/lib/tipo-pago-oc"
 import { DetalleRequisicionAdmin } from "@/components/detalle-requisicion-admin"
 import { leerNumero } from "@/lib/contratos"
+import { valorDe } from "@/lib/caja-menor"
 import { EtiquetasPago, textoEtiquetasPago } from "@/components/etiquetas-pago"
 import { etiquetaCuadroPa, type RequisicionAdminDetalle } from "@/lib/requisiciones-admin"
 
@@ -183,10 +185,13 @@ function BarraPago({ pago, acciones, onCerrar }: { pago: Pago; acciones: React.R
 export function AprobacionPagosView({
   puedeAprobar,
   puedeResolicitar,
+  puedeDeshacerRechazo,
   estadoInicial,
 }: {
   puedeAprobar: boolean
   puedeResolicitar: boolean
+  // Solo el rol Gerencia.
+  puedeDeshacerRechazo: boolean
   // ?estado=saldo_acta (desde Mis pendientes): abre con ese filtro y ya consultado.
   estadoInicial?: FiltroEstado
 }) {
@@ -374,6 +379,34 @@ export function AprobacionPagosView({
       })
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo volver a solicitar el pago.")
+    } finally {
+      setProcesandoId(null)
+    }
+  }
+
+  // Un cuadro corregido después del rechazo deja sus pagos viejos sin ítem (sin
+  // código): ese rechazo ya no se deshace.
+  const puedeDeshacer = (p: Pago) =>
+    puedeDeshacerRechazo &&
+    p.estado === "rechazado" &&
+    !resolicitados.has(p.id) &&
+    (!p.requisicionAdminLote || p.requisicionAdminLote.detalle.some((d) => d.codigo))
+
+  async function handleDeshacerRechazo(p: Pago) {
+    const que = p.requisicionAdminLote ? "El cuadro completo" : p.ordenCompraId ? "El pago y su orden de compra" : "El pago y su acta"
+    const ok = await confirmar(
+      `${que} (${origenFila(p) || "—"}, ${formatoMoneda(valorFila(p))}) vuelve a quedar por aprobar. Todavía no se aprueba.${
+        p.motivoRechazo ? ` Motivo del rechazo: ${p.motivoRechazo}` : ""
+      }`,
+      { titulo: "¿Deshacer el rechazo?", boton: "Deshacer rechazo" }
+    )
+    if (!ok) return
+    setProcesandoId(p.id)
+    setError(null)
+    try {
+      reflejar(valorDe(await deshacerRechazoPago(p.id)))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo deshacer el rechazo.")
     } finally {
       setProcesandoId(null)
     }
@@ -605,7 +638,20 @@ export function AprobacionPagosView({
           </div>
         ) : p.estado === "rechazado" ? (
           <div className="flex min-w-0 items-center gap-2">
-            {puedeResolicitar && p.ordenNumero != null && !resolicitados.has(p.id) && (
+            {puedeDeshacer(p) && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 shrink-0"
+                disabled={procesandoId === p.id}
+                onClick={() => handleDeshacerRechazo(p)}
+                title="El pago vuelve a quedar por aprobar, sin que nadie tenga que corregirlo ni reenviarlo"
+              >
+                <Undo2 className="mr-1.5 h-4 w-4" />
+                Deshacer rechazo
+              </Button>
+            )}
+            {puedeResolicitar && !puedeDeshacer(p) && p.ordenNumero != null && !resolicitados.has(p.id) && (
               <Button
                 size="sm"
                 variant="outline"

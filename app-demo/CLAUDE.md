@@ -2825,7 +2825,16 @@ Cambios que salieron de ahí (`20261116000000_insumo_rechazado_y_resolicitar_pag
 - **Volver a solicitar un pago de OC rechazado** (`resolicitar_pago`, acción
   `aprobar_pagos` o `gestionar_pagos`; botón en Aprobación de pagos, filtro
   Rechazados): crea un pago NUEVO por aprobar con los mismos datos; el
-  rechazado queda como registro. Los pagos de actas no (se corrige el acta).
+  rechazado queda como registro. Los pagos de actas no (se corrige el acta). En la práctica solo sirve para el
+  SALDO: rechazar el pago único o el anticipo rechaza la orden, y `resolicitar_pago` exige la orden aprobada.
+- **Deshacer rechazo** (`20270101011400_deshacer_rechazo_pago.sql`, reversa en `supabase/reversa/`; va ANTES del
+  código; decisión del usuario 2026-12-29): botón en Aprobación de pagos › Rechazados, SOLO el rol Gerencia (por la
+  clave del rol, ni el Administrador). `deshacer_rechazo_pago` devuelve a por aprobar el MISMO pago y lo que el
+  rechazo cambió: el cuadro administrativo completo (y la caja menor a `en_gerencia`), la OC (a
+  `pendiente_aprobacion`, con su saldo otra vez programado) o el acta. No se deshace, y dice por qué, si después del
+  rechazo se corrigió el cuadro o el acta, los insumos se compraron en otra orden, el saldo a favor se usó o el
+  contrato tiene otra acta. Es la única vía por la que una OC rechazada vuelve a estar activa. Evento
+  `rechazo_deshecho`; avisa a quien se le avisó el rechazo (mismo tipo de aviso, con otro título).
 
 ## IVA en el maestro de insumos (2026-10-15)
 
@@ -3231,7 +3240,8 @@ permiso y las reglas, la pantalla solo decide si muestra el botón
   `mapPedidoParaComprar` (cola de Compras y Generar OC). Antes las rechazadas
   seguían contando y la cantidad quedaba bloqueada para siempre
   (`20261006100000_liberar_ordenes_rechazadas.sql`). Es seguro porque una
-  orden rechazada no puede volver a activarse. Si se agrega un estado de
+  orden rechazada solo vuelve a activarse con `deshacer_rechazo_pago`, que revisa que nadie
+  haya comprado sus insumos. Si se agrega un estado de
   orden nuevo, revisar estos 4 lugares.
 - **Cantidad comprometida de una requisición** (tope del presupuesto): una
   sola función, `_comprometido_insumo_item`, la usan `disponible_insumo_item`
@@ -5765,6 +5775,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101011100` relación de gastos de caja menor hasta 50 MB (bucket `requisiciones_admin`).
 `20270101011200` cupo de mano de obra aparte del de materiales en los contratos.
 `20270101011300` contrato de obra con la mano de obra en otro contrato (cuenta como materiales).
+`20270101011400` Gerencia deshace el rechazo de un pago (`deshacer_rechazo_pago`).
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).
