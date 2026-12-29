@@ -212,7 +212,12 @@ function Grupo({
                   <span className="font-medium">{i.titulo}</span>
                   {i.proyecto && <span className="text-xs text-muted-foreground">{i.proyecto}</span>}
                 </div>
-                {i.detalle && <p className="truncate text-xs text-muted-foreground">{i.detalle}</p>}
+                {/* Pagos administrativos por aprobar: a quién se le paga y cuánto, completo. */}
+                {i.detalle && (
+                  <p className={grupo.tipo === "req_admin_por_aprobar" ? "break-words whitespace-pre-line" : "truncate text-xs text-muted-foreground"}>
+                    {i.detalle}
+                  </p>
+                )}
                 <p className="text-xs text-muted-foreground">
                   {[
                     textoEspera(diasDesde(i.desde)) && `Espera ${textoEspera(diasDesde(i.desde))}`,

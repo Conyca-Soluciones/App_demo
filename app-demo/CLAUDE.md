@@ -5208,7 +5208,13 @@ obra (decisiones del usuario):
   los ítems del lote (columna calculada `lote_requisicion_admin(pagos)`,
   `Pago.requisicionAdminLote`). Aprobar / Rechazar en esa fila llaman
   `aprobar_requisicion_admin` / `rechazar_requisicion_admin` (acción
-  `aprobar_pagos`): todos los pagos a la vez; aprobar da el ITEM a cada uno en
+  `aprobar_pagos`): todos los que queden a la vez. **Con varios pagos se resuelven
+  por separado** (20270101011500, `ResolverCuadroPagosDialog`, ninguno marcado):
+  `resolver_pagos_requisicion_admin(cuadro, pagos, aprobar, motivo)`. Lo resuelto
+  pasa a otro lote con su principal (un lote = un solo estado); el cuadro sigue
+  `por_aprobar` hasta el último y queda `aprobada` si se aprobó al menos uno. Un
+  pago rechazado de un cuadro aprobado se pide en un cuadro nuevo. El saldo de un
+  anticipo depende solo de que su anticipo esté aprobado, no del resto del cuadro; aprobar da el ITEM a cada uno en
   el orden de los ítems. `aprobar_pago` / `rechazar_pago` no aceptan un ítem
   suelto. La columna Origen ("Req. admin. N° X" + "· PSE") abre el detalle
   (`obtenerRequisicionAdminAprobacion`). `resolver_requisicion_admin` se borró.
@@ -5776,6 +5782,7 @@ desde otrosí · `20261121000000` otrosí en el contrato ·
 `20270101011200` cupo de mano de obra aparte del de materiales en los contratos.
 `20270101011300` contrato de obra con la mano de obra en otro contrato (cuenta como materiales).
 `20270101011400` Gerencia deshace el rechazo de un pago (`deshacer_rechazo_pago`).
+`20270101011500` aprobar o rechazar por separado los pagos de un cuadro administrativo; Mis pendientes dice a quién se le paga.
 `20270101006300` permisos de requisiciones, anexos y pedidos sin árboles anidados (memoria de la base).
 `20270101006400` permisos de lectura de Storage sin árboles anidados.
 `20270101007400` caja menor (cajas, legalizaciones, rol Líder Financiera, cuadro de pago tipo caja_menor).
