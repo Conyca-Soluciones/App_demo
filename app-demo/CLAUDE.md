@@ -5203,7 +5203,8 @@ obra (decisiones del usuario):
   `resolver_pagos_requisicion_admin(cuadro, pagos, aprobar, motivo)`. Lo resuelto
   pasa a otro lote con su principal (un lote = un solo estado); el cuadro sigue
   `por_aprobar` hasta el último y queda `aprobada` si se aprobó al menos uno. Un
-  pago rechazado de un cuadro aprobado se pide en un cuadro nuevo; aprobar da el ITEM a cada uno en
+  pago rechazado de un cuadro aprobado se pide en un cuadro nuevo. El saldo de un
+  anticipo depende solo de que su anticipo esté aprobado, no del resto del cuadro; aprobar da el ITEM a cada uno en
   el orden de los ítems. `aprobar_pago` / `rechazar_pago` no aceptan un ítem
   suelto. La columna Origen ("Req. admin. N° X" + "· PSE") abre el detalle
   (`obtenerRequisicionAdminAprobacion`). `resolver_requisicion_admin` se borró.

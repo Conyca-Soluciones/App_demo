@@ -117,11 +117,22 @@ end;
 $f$;
 
 select pg_temp._parche('_saldos_req_admin_abiertos',
-  $a$     and r.estado = 'aprobada'
-     and exists (select 1 from public.pagos g where g.requisicion_admin_item_id = i.id and g.estado in ('aprobado', 'dispersado'))
+  $a$     and exists (select 1 from public.pagos g where g.requisicion_admin_item_id = i.id and g.estado in ('aprobado', 'dispersado'))
 $a$,
   $b$     and r.estado = 'aprobada'
 $b$);
+
+select pg_temp._parche('_saldos_req_admin_abiertos',
+  $a$r.revisor_id, (select max(g.aprobado_en) from public.pagos g where g.requisicion_admin_item_id = i.id and g.estado in ('aprobado', 'dispersado')),$a$,
+  $b$r.revisor_id, r.resuelta_en,$b$);
+
+select pg_temp._parche('_crear_saldo_req_admin',
+  $a$  if not exists ($a$,
+  $b$  if v_r.estado <> 'aprobada' or not exists ($b$);
+
+select pg_temp._parche('cerrar_saldo_req_admin',
+  $a$  if not exists (select 1 from public.pagos g where g.requisicion_admin_item_id = v_i.id and g.estado in ('aprobado', 'dispersado')) then$a$,
+  $b$  if not exists (select 1 from public.requisiciones_admin r where r.id = v_i.requisicion_id and r.estado = 'aprobada') then$b$);
 
 select pg_temp._parche('_pendientes_de',
   $a$         x.lineas || case when x.n > 5 then E'\ny ' || (x.n - 5) || ' más' else '' end,
@@ -143,4 +154,3 @@ select pg_temp._parche('_pendientes_de',
     from requisiciones_admin ra
     left join perfiles pf on pf.id = ra.creado_por
    where v_aprobar_pagos and ra.estado = 'por_aprobar'$b$);
-

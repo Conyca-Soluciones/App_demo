@@ -13,7 +13,9 @@
 --   de un solo estado y lo pendiente no desaparece de la lista.
 -- * aprobar_/rechazar_requisicion_admin siguen existiendo (el cuadro completo,
 --   o lo que le quede) y usan la función nueva.
--- * El saldo de un anticipo solo se pide si ESE anticipo se aprobó.
+-- * El saldo de un anticipo depende solo de que ESE anticipo esté aprobado: se
+--   puede pedir (o cerrar) aunque los otros pagos del cuadro sigan por aprobar o
+--   se rechacen. Antes miraba el estado del cuadro.
 -- * Mis pendientes: cada cuadro dice a quién se le paga, cuánto y por qué.
 --
 -- Va ANTES del código. Reversa en supabase/reversa/.
@@ -154,8 +156,8 @@ begin
             end);
   end if;
 
-  if v_quedan = 0 and v_aprobados > 0
-     and exists (select 1 from public.requisicion_admin_items i where i.requisicion_id = p_id and i.saldo_modo = 'fecha') then
+  if p_aprobar and exists (select 1 from public.pagos g join public.requisicion_admin_items i on i.id = g.requisicion_admin_item_id
+                            where g.id = any (v_ids) and i.saldo_modo = 'fecha') then
     perform public._solicitar_saldos_admin_por_fecha();
   end if;
 end;
@@ -204,13 +206,21 @@ begin
 end;
 $f$;
 
--- Un anticipo rechazado dentro de un cuadro aprobado no tiene saldo por pagar.
+-- El saldo de un anticipo: manda el pago del anticipo, no el estado del cuadro.
 select pg_temp._parche('_saldos_req_admin_abiertos',
   $a$     and r.estado = 'aprobada'
 $a$,
-  $b$     and r.estado = 'aprobada'
-     and exists (select 1 from public.pagos g where g.requisicion_admin_item_id = i.id and g.estado in ('aprobado', 'dispersado'))
+  $b$     and exists (select 1 from public.pagos g where g.requisicion_admin_item_id = i.id and g.estado in ('aprobado', 'dispersado'))
 $b$);
+select pg_temp._parche('_saldos_req_admin_abiertos',
+  $a$r.revisor_id, r.resuelta_en,$a$,
+  $b$r.revisor_id, (select max(g.aprobado_en) from public.pagos g where g.requisicion_admin_item_id = i.id and g.estado in ('aprobado', 'dispersado')),$b$);
+select pg_temp._parche('_crear_saldo_req_admin',
+  $a$  if v_r.estado <> 'aprobada' or not exists ($a$,
+  $b$  if not exists ($b$);
+select pg_temp._parche('cerrar_saldo_req_admin',
+  $a$  if not exists (select 1 from public.requisiciones_admin r where r.id = v_i.requisicion_id and r.estado = 'aprobada') then$a$,
+  $b$  if not exists (select 1 from public.pagos g where g.requisicion_admin_item_id = v_i.id and g.estado in ('aprobado', 'dispersado')) then$b$);
 
 -- Mis pendientes: una línea por pago (los 5 de mayor valor), solo lo que falta por aprobar.
 select pg_temp._parche('_pendientes_de',
